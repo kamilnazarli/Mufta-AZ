@@ -31,7 +31,9 @@ deployment files.
   Area                              Authoritative choice
   --------------------------------- ------------------------------
   Frontend                          React + TypeScript
+  Frontend styling/components       Tailwind CSS + shadcn/ui
   Backend/API                       Python + FastAPI
+  Authentication                    Server-side sessions (cookies)
   Operational relational database   PostgreSQL
   ORM                               SQLAlchemy
   Database migrations               Alembic
@@ -69,7 +71,15 @@ PostgreSQL is the sole operational relational database for this project.
     or another backend framework without approval.
 -   React + TypeScript is the frontend stack. Do not silently replace it
     with another framework.
+-   Tailwind CSS + shadcn/ui is the styling and component approach. Do
+    not add another CSS framework or UI component library (e.g. MUI,
+    Bootstrap, Chakra) without approval.
 -   SQLAlchemy is the ORM and Alembic is the migration tool.
+-   Authentication uses server-side sessions stored in PostgreSQL and
+    identified by an opaque session cookie (`HttpOnly`, `Secure` in
+    deployed environments, `SameSite`). State-changing requests need
+    CSRF protection. Do not use JWT/bearer tokens or store credentials
+    in browser storage without approval.
 -   The architecture deck proposes S3-compatible storage and Leaflet +
     OpenStreetMap; preserve these choices unless a documented decision
     changes them.
@@ -476,6 +486,15 @@ approved source:
 
 Do not treat an assumption, suggestion, generated plan, or unapproved
 code change as an approved product decision.
+
+## Plugin and skill precedence
+
+This file overrides any installed plugin or skill. In particular, a
+"minimal change" style (e.g. ponytail) never removes required tests,
+migrations, authorization checks, or documentation updates.
+`shortcut:` comments are allowed only for deliberately deferred,
+non-critical work and must state when to revisit; they are never
+allowed for security, authorization, payments, or data integrity.
 
 ## 13. Definition of done
 
