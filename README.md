@@ -3,7 +3,6 @@
 Automotive repair marketplace for Baku: customers compare itemized garage
 quotations, book a garage, and follow repair progress.
 
-- Project rules and confirmed decisions: [`CLAUDE.md`](CLAUDE.md)
 - Draft technical design: [`DESIGN.md`](DESIGN.md)
 
 ## Layout
