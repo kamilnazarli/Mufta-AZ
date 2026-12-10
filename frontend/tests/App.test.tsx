@@ -1,33 +1,26 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 
-import { App } from "@/app/App";
-
-function stubFetch(response: Response) {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
-}
-
-function renderWithHealthyApi() {
-  stubFetch(new Response(JSON.stringify({ status: "ok" }), { status: 200 }));
-  render(<App />);
-}
+import { apiError, fakeApi, json, renderApp, USER } from "./fakeApi";
 
 describe("Landing page", () => {
-  it("shows the main headline and section navigation", () => {
-    renderWithHealthyApi();
+  it("shows the main headline, and links its sections from the footer", () => {
+    fakeApi();
+    renderApp();
 
     expect(
       screen.getByRole("heading", { level: 1, name: /compare itemized repair quotes/i }),
     ).toBeInTheDocument();
-    const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).getByRole("link", { name: "How it works" })).toHaveAttribute(
+    const about = screen.getByRole("navigation", { name: "About Mufta.az" });
+    expect(within(about).getByRole("link", { name: "How it works" })).toHaveAttribute(
       "href",
-      "#how-it-works",
+      "/#how-it-works",
     );
   });
 
   it("lists the five repair lifecycle steps in order", () => {
-    renderWithHealthyApi();
+    fakeApi();
+    renderApp();
 
     const section = screen
       .getByRole("heading", { level: 2, name: /one request connects you/i })
@@ -40,7 +33,8 @@ describe("Landing page", () => {
   });
 
   it("labels the sample quote table as an example and marks the lowest total in text", () => {
-    renderWithHealthyApi();
+    fakeApi();
+    renderApp();
 
     const table = screen.getByRole("table", { name: /example offers/i });
     expect(screen.getByText("Illustrative example")).toBeInTheDocument();
@@ -48,22 +42,32 @@ describe("Landing page", () => {
     expect(within(lowestRow).getByText("Lowest")).toBeInTheDocument();
   });
 
-  it("shows account buttons as disabled until accounts exist", () => {
-    renderWithHealthyApi();
+  it("offers log in and sign up to visitors", async () => {
+    fakeApi();
+    renderApp();
 
-    expect(screen.getByRole("button", { name: "Log in" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Sign up" })).toBeDisabled();
+    expect(await screen.findByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
+    expect(screen.getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "/register");
+  });
+
+  it("shows the My Account menu instead when logged in", async () => {
+    fakeApi({ "GET /auth/me": () => json(USER) });
+    renderApp();
+
+    expect(await screen.findByRole("button", { name: "My Account" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Log in" })).not.toBeInTheDocument();
   });
 
   it("shows the API as online when the health check succeeds", async () => {
-    renderWithHealthyApi();
+    fakeApi();
+    renderApp();
 
     expect(await screen.findByText("API online")).toBeInTheDocument();
   });
 
   it("shows the API as unavailable when the health check fails", async () => {
-    stubFetch(new Response("", { status: 503 }));
-    render(<App />);
+    fakeApi({ "GET /health": () => apiError(503, "not_ready") });
+    renderApp();
 
     expect(await screen.findByText("API unavailable")).toBeInTheDocument();
   });

@@ -4,7 +4,12 @@ from fastapi import FastAPI
 
 from app import health
 from app.core.errors import register_error_handlers
+from app.core.origin_check import OriginCheckMiddleware
 from app.core.request_id import RequestIdMiddleware
+from app.modules.accounts import api as accounts_api
+from app.modules.accounts.rate_limits import AccountLimiters
+from app.modules.garages import api as garages_api
+from app.modules.vehicles import api as vehicles_api
 
 API_PREFIX = "/api/v1"
 
@@ -17,11 +22,23 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json",
         redoc_url=None,
     )
+    # Middleware added last runs first: the request ID is set before the
+    # origin check, so its error responses carry one too.
+    app.add_middleware(OriginCheckMiddleware)
     app.add_middleware(RequestIdMiddleware)
+    # In-process rate limit counters, one set per app instance.
+    app.state.account_limiters = AccountLimiters()
+    app.state.garage_limiters = garages_api.GarageLimiters()
     register_error_handlers(app)
 
     app.include_router(health.router, prefix=API_PREFIX)
     # Domain module routers (app/modules/<module>/api.py) are registered here.
+    app.include_router(accounts_api.router, prefix=API_PREFIX)
+    app.include_router(accounts_api.users_router, prefix=API_PREFIX)
+    app.include_router(vehicles_api.router, prefix=API_PREFIX)
+    app.include_router(garages_api.categories_router, prefix=API_PREFIX)
+    app.include_router(garages_api.router, prefix=API_PREFIX)
+    app.include_router(garages_api.me_router, prefix=API_PREFIX)
 
     return app
 

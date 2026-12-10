@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.1 — pending project-owner review |
-| **Date** | 2026-12-06 |
+| **Status** | Draft v0.3: accounts (§4, §11, D-11) and marketplace scope decisions (§1.1) confirmed; garages module built (§5, §8, §10); the rest is pending project-owner review |
+| **Date** | 2026-12-11 |
 | **Scope** | MVP / Baku pilot |
 | **Related** | [`CLAUDE.md`](CLAUDE.md) (standing rules and confirmed decisions) |
 
@@ -58,6 +58,27 @@
 - Make consistency guarantees part of the design: one accepted quotation
   per request, server-side totals, an auditable record of approvals, and
   safe retries.
+
+### 1.1 Owner decisions on marketplace scope (2026-12-10)
+
+The owner asked to turn the site into a working marketplace in five
+phases: (1) navigation, garage discovery and profiles, demo data;
+(2) a community feed; (3) service requests and garage offers;
+(4) account dashboard, reviews, notifications and messaging;
+(5) hardening. Decisions taken for that work:
+
+| Topic | Decision |
+|---|---|
+| Scope | Adds a **Community** feed (car questions and advice) and **in-app messaging**, beyond the original CLAUDE.md §3 list. |
+| Offers | **Itemized** (labor, parts and diagnostic lines; the server computes the total) with an explanation, duration, appointment options, notes and an **estimate vs. confirmed** flag. |
+| Media | **Photos now, videos later** (Phase 5). |
+| Contact | **In-app messages.** A user's own phone and email are never public. Garages show their public business phone and email. |
+| Request visibility | **The customer picks** which nearby, matching garages receive a request. |
+| Cancelling | A customer can cancel a request **only before accepting an offer** (partly settles D-1). |
+| Garage accounts | **An admin creates** garages and their owner accounts (CLI for now). Garages start `PENDING`; an admin verifies them (D-16, see §16). |
+| Community moderation | Customers and garage staff can post. Reports go to an **admin review queue**; reported content stays visible until an admin hides it. |
+| Dependencies | **Approved:** `leaflet`, `react-leaflet`, `@types/leaflet`. **Not approved:** Pillow, MinIO + boto3, Sonner. Toasts use Radix Toast from the existing `radix-ui` package. Photo storage is therefore **OPEN** (D-20). |
+| Country | Every map and location feature is limited to **Azerbaijan** (§8.1). |
 
 ### Non-goals (MVP)
 
@@ -122,11 +143,12 @@ foreign keys between modules' tables are allowed.
 
 | Module | Responsibility |
 |---|---|
-| `auth` | Registration, login and logout, sessions, password hashing |
-| `users` | User profile, roles, preferred language |
+| `accounts` | Users, roles, registration, login and logout, sessions, CSRF, password hashing, own profile, admin CLI (**built**) |
 | `vehicles` | Customer vehicle profiles |
-| `garages` | Garage profiles, memberships, service categories, location, verification status |
-| `catalog` | Service categories (admin-managed) |
+| `garages` | Garage profiles, service categories and starting prices, working hours, photos, memberships, verification status, public questions and answers, saved garages, demo data and admin CLI (**built**, §5, §10) |
+| `catalog` | Merged into `garages`: service categories live there (admin management to come) |
+| `community` | Posts, comments, likes and reports (Phase 2, planned) |
+| `messaging` | One-to-one in-app conversations (Phase 4, planned) |
 | `repair_requests` | Request creation and its lifecycle |
 | `matching` | Eligibility and rule-based ranking of garages for a request |
 | `quotations` | Itemized quotes, totals, acceptance |
@@ -173,9 +195,9 @@ foreign keys between modules' tables are allowed.
 │   │   ├── shared/               # api client, ui components, hooks
 │   │   └── i18n/                 # az.json, en.json
 │   ├── tests/                    # vitest
+│   ├── e2e/                      # playwright
 │   ├── package.json
 │   └── Dockerfile
-├── e2e/                          # playwright
 ├── docker-compose.yml            # local: postgres, minio, backend, frontend
 ├── .github/workflows/            # CI
 ├── CLAUDE.md
@@ -191,20 +213,28 @@ created up front.
 
 ### Roles
 
-- `CUSTOMER`: a self-registered car owner.
-- `GARAGE_STAFF`: a user with one or more `garage_memberships`. A
-  membership role is `OWNER` or `STAFF`. Only `OWNER` can edit the
-  garage profile or manage members (**Proposed**).
-- `ADMIN`: a platform administrator, created only by another admin or
-  by a seed/CLI command. Admin accounts cannot be self-registered.
+Who creates which accounts was **confirmed by the owner on 2026-12-10**:
+
+- `CUSTOMER`: a car owner who registers through the API
+  (`POST /auth/register`). Registration always creates a `CUSTOMER`;
+  the request cannot choose a role.
+- `GARAGE_STAFF`: a user with one or more `garage_memberships`, created
+  through the garages module (not self-registered; the onboarding
+  procedure is **OPEN**, D-16). A membership role is `OWNER` or `STAFF`.
+  Only `OWNER` can edit the garage profile or manage members (**Proposed**).
+- `ADMIN`: a platform administrator, created only with the command-line
+  tool (`python -m app.modules.accounts.cli create-admin`). Admin accounts
+  cannot be self-registered.
 
 A user has exactly one platform role. Garage access is determined by the
 user's memberships.
 
 ### Enforcement
 
-- Every protected endpoint declares a role dependency
-  (`require_role(...)`).
+- Every protected endpoint depends on the logged-in user
+  (`CurrentUserDep`) or declares a role dependency
+  (`require_role(Role.ADMIN, ...)`). Roles are **not hierarchical**: an
+  admin is allowed only where `ADMIN` is listed.
 - Ownership is checked in the **service layer** against the loaded record
   (for example, `request.customer_id == current_user.id`, or the garage
   membership for `booking.garage_id`). The API layer alone is not
@@ -229,6 +259,10 @@ user's memberships.
 | Verify / suspend garage | — | — | ✅ |
 | Manage service categories, KB articles | — | — | ✅ |
 | Use FAQ assistant | ✅ | ✅ | ✅ |
+| Browse garages and profiles (**built**) | ✅ (also anonymous visitors) | ✅ | ✅ |
+| Ask a question on a garage profile (**built**) | ✅ | ✅ | ✅ |
+| Answer a garage's questions (**built**) | — | ✅ members of that garage only (others get `404`) | — |
+| Save garages (**built**) | ✅ own list | ✅ own list | ✅ own list |
 
 Admins cannot accept quotations or approve additional work on a
 customer's behalf. Admin powers for disputes are **OPEN**.
@@ -241,7 +275,8 @@ customer's behalf. Admin powers for disputes are **OPEN**.
 
 - Primary keys are `UUID` (generated in the application with `uuid4`).
 - Every table has `created_at` and `updated_at` as
-  `timestamptz NOT NULL`, stored in UTC.
+  `timestamptz NOT NULL`, stored in UTC. Exception: `sessions` has
+  `last_seen_at` instead of `updated_at`, which would duplicate it.
 - Money is stored as `BIGINT` **minor units** (qəpik, where
   1 AZN = 100 qəpik), with a `currency CHAR(3) NOT NULL DEFAULT 'AZN'`
   and a `CHECK (currency = 'AZN')` for the pilot. No floats are used for
@@ -283,25 +318,25 @@ conventions above.
 #### `users`
 | Column | Type | Notes |
 |---|---|---|
-| email | citext, unique, not null | Login identifier (**Proposed**; see §16 D-11) |
+| email | varchar(254), unique, not null, `CHECK (email = lower(email))` | Login identifier (D-11, confirmed). Stored lowercase, so the plain unique constraint is case-insensitive; no `citext` extension is needed. |
 | password_hash | text, not null | Argon2id |
-| full_name | varchar(120) | |
+| full_name | varchar(120), not null | |
 | phone | varchar(20), nullable | E.164 format |
-| role | varchar | `CUSTOMER` \| `GARAGE_STAFF` \| `ADMIN` |
-| preferred_language | varchar(2) | `az` \| `en`, default `az` |
-| is_active | bool | Admins can deactivate |
+| role | varchar(20), not null | `CUSTOMER` \| `GARAGE_STAFF` \| `ADMIN` (`CHECK`) |
+| preferred_language | varchar(2), not null | `az` \| `en` (`CHECK`), default `az` |
+| is_active | bool, not null, default true | Admins can deactivate; deactivation ends all sessions on next use |
 
-`citext` is a standard PostgreSQL contrib extension, enabled by a
-migration. If it is not wanted, use `lower(email)` with a unique index
-instead.
-
-#### `sessions` (**Proposed**; see §11)
+#### `sessions` (built; see §11)
 | Column | Type | Notes |
 |---|---|---|
-| user_id | FK users | |
-| token_hash | bytea, unique | SHA-256 of the opaque token. The raw token is never stored. |
-| expires_at | timestamptz | |
-| revoked_at | timestamptz, nullable | |
+| user_id | FK users, not null, indexed, `ON DELETE CASCADE` | |
+| token_hash | bytea(32), unique, not null | SHA-256 of the session cookie token. The raw token is never stored. |
+| csrf_token_hash | bytea(32), not null | SHA-256 of the session's CSRF token |
+| created_at | timestamptz, not null | |
+| last_seen_at | timestamptz, not null | For the 24-hour idle timeout; written at most every 5 minutes |
+| expires_at | timestamptz, not null, `CHECK (expires_at > created_at)` | Absolute expiry: `created_at` + 7 days |
+
+Logout, expiry and revocation delete the row; there is no `revoked_at`.
 
 #### `vehicles`
 | Column | Type | Notes |
@@ -314,34 +349,67 @@ instead.
 | plate_number | varchar(15), nullable | Optional; collected only if needed |
 | vin | varchar(17), nullable | Optional |
 
-#### `service_categories`
+#### `service_categories` (built)
 | Column | Type | Notes |
 |---|---|---|
-| code | varchar(40), unique | e.g. `BRAKES` |
-| name_az, name_en | varchar(120) | |
+| code | varchar(40), unique | `CHECK` upper-case, e.g. `BRAKES` |
+| name_en, name_az | varchar(80) | |
+| position | smallint | Display order |
 | is_active | bool | |
 
-The final category list for the pilot is **OPEN** (D-6). Admins manage
-it as data, so no code change is needed when it changes.
+Seeded by the migration with 10 categories: Diagnostics, Engine, Brakes,
+Suspension, Electrical, Oil & service, Tyres, Bodywork & paint, Air
+conditioning, Transmission. The final pilot list is still **OPEN** (D-6);
+it is data, so changing it needs no code change.
 
-#### `garages`
+#### `garages` (built)
 | Column | Type | Notes |
 |---|---|---|
+| slug | varchar(80), unique | URL name, `CHECK` format; made from the name with Azerbaijani letters transliterated |
 | name | varchar(120), not null | |
 | description | text | |
-| phone | varchar(20) | |
-| address_line | varchar(255) | |
-| district | varchar(80) | Baku district, used for the coarse location shown to customers |
-| latitude, longitude | numeric(9,6), not null | `CHECK` within valid ranges |
-| service_radius_km | numeric(5,1), not null, default 15 | **Proposed** default |
+| phone, email, website | nullable | **Public business** contacts only |
+| address_line | varchar(255), not null | Azerbaijani style, e.g. "Səməd Vurğun küç. 41" |
+| city | varchar(80), not null, indexed | Filter options come from the data |
+| district | varchar(80) | e.g. "Nəsimi r." |
+| latitude, longitude | numeric(9,6), not null | `CHECK` inside the Azerbaijan box (§8.1) |
+| service_radius_km | numeric(5,1), default 15 | `CHECK` > 0; for request matching (Phase 3) |
 | verification_status | varchar | `PENDING` \| `VERIFIED` \| `SUSPENDED` |
+| is_demo | bool | Fictional demo garage (§14.1); never `VERIFIED` |
 | is_accepting_requests | bool | Simple availability toggle; full definition **OPEN** (D-5) |
 
-#### `garage_memberships`
+#### `garage_working_hours` (built)
+`(garage_id, weekday)` primary key, weekday 0 = Monday; `opens_at`,
+`closes_at` (`CHECK` closes after opens) in **Baku time**. A missing
+weekday means closed. A garage with no rows has "hours not listed", and
+its open-now status is `null`.
+
+#### `garage_services` (built)
+`(garage_id, service_category_id)` primary key; `price_from` bigint in
+qəpik (nullable = price on request, `CHECK` ≥ 0) and `currency`
+(`CHECK = 'AZN'`). Replaces the planned `garage_service_categories`.
+
+#### `garage_photos` (built)
+`garage_id`, `url`, `alt`, `position` (unique per garage). For now only
+static demo images; uploaded photos wait for D-20.
+
+#### `garage_memberships` (built)
 `(user_id, garage_id)` unique; `role` is `OWNER` \| `STAFF`.
 
-#### `garage_service_categories`
-`(garage_id, service_category_id)` composite primary key.
+#### `garage_reviews` (built, demo only for now)
+`garage_id`, `rating` 1–5, `comment`, `is_demo`, `created_at`, and
+either `author_id` (real review) or `author_name` (demo review), enforced
+by a `CHECK`. Only demo reviews exist until verified reviews of
+completed requests arrive in Phase 4 (they will follow the `reviews`
+rules below).
+
+#### `garage_questions` (built)
+`garage_id`, `author_id`, `question` (5–1000 characters), and `answer`
+(≤ 2000), `answered_by`, `answered_at`, which are set together (`CHECK`).
+Public output shows the author's display name ("Aysel M."), never an email.
+
+#### `saved_garages` (built)
+`(user_id, garage_id)` primary key, `created_at`. Saving twice is a no-op.
 
 #### `repair_requests`
 | Column | Type | Notes |
@@ -491,7 +559,7 @@ machines. The **customer-facing status** is derived:
 
 Allowed transitions are defined in each module's `domain.py` as an
 explicit table. Any transition not listed there is rejected with
-`409 Conflict` (`INVALID_STATE_TRANSITION`).
+`409 Conflict` (`invalid_state_transition`).
 
 ### 6.1 Repair request
 
@@ -619,7 +687,7 @@ Layers of protection:
    request.
 2. The partial unique index on accepted quotes and the unique
    `bookings.repair_request_id` act as a backstop. A violation is mapped
-   to `409 QUOTE_ALREADY_ACCEPTED`.
+   to `409 quote_already_accepted`.
 3. Retries: if the same customer re-sends the accept for the **same**
    quote after it already succeeded, the server returns `200` with the
    existing booking. This makes the operation naturally idempotent.
@@ -676,6 +744,36 @@ again when a quote is submitted. At pilot scale (tens of garages), plain
 SQL with a haversine expression is enough. **PostGIS is not introduced**
 without approval.
 
+### Garage listing (built)
+
+`GET /garages` lists `VERIFIED` garages, plus demo garages when demo data
+is visible (§14.1). `PENDING` and `SUSPENDED` garages are never listed.
+Filters: name search, city, service category and minimum rating. Sorts:
+highest rated (default), lowest starting price, or nearest. Nearest needs
+a location (`location_required` otherwise). Ties are broken by name.
+Rating averages and distances are computed in SQL (haversine, no PostGIS).
+
+### 8.1 Location rules: Azerbaijan
+
+- One shared definition: `backend/app/core/geo.py` and
+  `frontend/src/shared/map/azerbaijan.ts`. Default centre Baku
+  (40.4093, 49.8671). Azerbaijan box: latitude 38.3–42.0, longitude
+  44.7–50.9 (includes Nakhchivan).
+- Garage coordinates must be inside the box (database `CHECK`). Search
+  locations outside it get `422 location_outside_azerbaijan`. The browser
+  refuses a device or map location outside it and says why.
+- The box is a rectangle, so it also covers border areas of neighbouring
+  countries (Tbilisi is inside it). It is a sanity check, not a border.
+  Exact border polygons would need a data file (not added).
+- Maps open on Baku and cannot be panned away from Azerbaijan. Map data
+  is © OpenStreetMap contributors, and the attribution is always shown.
+  Directions links open OpenStreetMap, not Google.
+- The visitor's location stays in browser memory only. It is never
+  stored, and is sent only as `lat`/`lon` query parameters to compute
+  distances.
+- Times use Baku time (UTC+4, no daylight saving); phone numbers use
+  +994; prices are in AZN.
+
 ### Ranking (for the customer's quote comparison and garage listing)
 
 The customer can sort by total price, estimated duration, distance, or
@@ -701,6 +799,14 @@ added only once reliable data exists.
 
 New dependency: **Pillow**, for content validation and EXIF stripping.
 
+> **OPEN (D-20).** On 2026-12-10 the owner did not approve Pillow,
+> MinIO or boto3. The design above stays a proposal. Before Phase 2, the
+> owner chooses between approving those packages or a dependency-free
+> path (a private local-disk storage adapter behind a storage interface,
+> file-signature checks, and pure-Python JPEG metadata stripping). No
+> user uploads exist until then. Garage photos today are static demo
+> images.
+
 ---
 
 ## 10. API design
@@ -724,26 +830,31 @@ New dependency: **Pillow**, for content validation and EXIF stripping.
 ```json
 {
   "error": {
-    "code": "QUOTE_ALREADY_ACCEPTED",
+    "code": "quote_already_accepted",
     "message": "This repair request already has an accepted quotation.",
-    "details": {}
+    "details": [],
+    "request_id": "6f1c2e..."
   }
 }
 ```
 
-`code` is a stable, language-neutral string that the frontend translates.
+`code` is a stable, language-neutral `snake_case` string that the frontend
+translates. `details` is always a list; for validation errors (`422`,
+`validation_error`) each entry is `{"loc", "msg", "type"}`, and the
+submitted value is never echoed back. `request_id` matches the
+`X-Request-ID` response header.
 `message` is an English fallback for debugging. Internal exception text
 is never returned.
 
 | Status | Use |
 |---|---|
-| 400 / 422 | Malformed input / validation errors (`details.fields`) |
-| 401 | Not authenticated |
-| 403 | Authenticated but the role is not allowed for this endpoint |
+| 422 | Malformed input (`validation_error`) or a rule that input breaks (for example `password_too_short`) |
+| 401 | Not authenticated (`not_authenticated`, `invalid_credentials`) |
+| 403 | Role not allowed (`forbidden`), CSRF or Origin check failed (`csrf_failed`), account disabled (`account_disabled`) |
 | 404 | Not found **or not visible to the caller** |
-| 409 | State conflicts (`INVALID_STATE_TRANSITION`, `QUOTE_ALREADY_ACCEPTED`, `PENDING_PROPOSAL_EXISTS`) |
+| 409 | State conflicts (`invalid_state_transition`, `quote_already_accepted`, `pending_proposal_exists`) |
 | 413 | File too large |
-| 429 | Rate limited |
+| 429 | Rate limited (`rate_limited`, with a `Retry-After` header) |
 
 ### Idempotency
 
@@ -758,7 +869,8 @@ complete) are idempotent by design, as described in §7.3.
 
 | Group | Endpoints |
 |---|---|
-| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
+| Auth (**built**) | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` |
+| Users (**built**) | `PATCH /users/me` (own name, phone, language) |
 | Vehicles | `GET/POST /vehicles`, `GET/PATCH/DELETE /vehicles/{id}` (delete is blocked if the vehicle is referenced by a request) |
 | Repair requests (customer) | `GET/POST /repair-requests`, `GET/PATCH /repair-requests/{id}`, `POST /repair-requests/{id}/cancel`, `POST /repair-requests/{id}/attachments` |
 | Quotations (customer) | `GET /repair-requests/{id}/quotations`, `POST /repair-requests/{id}/quotations/{qid}/accept` |
@@ -767,17 +879,24 @@ complete) are idempotent by design, as described in §7.3.
 | Bookings | `GET /bookings`, `GET /bookings/{id}` (customer); `GET /garage/{garage_id}/bookings`, `POST /garage/{garage_id}/bookings/{id}/status` (garage) |
 | Tracking | `GET /bookings/{id}/progress`, `POST /garage/{garage_id}/bookings/{id}/progress` |
 | Additional work | `POST /garage/{garage_id}/bookings/{id}/additional-work`, `POST .../{pid}/withdraw`; `POST /bookings/{id}/additional-work/{pid}/approve`, `POST .../reject` |
-| Reviews | `POST /bookings/{id}/review`, `GET /garages/{id}/reviews` |
-| Garages (public) | `GET /garages/{id}` (public profile) |
+| Reviews | `POST /bookings/{id}/review` (Phase 4); `GET /garages/{slug}/reviews` (**built**) |
+| Garages (public, **built**) | `GET /service-categories`; `GET /garages` (filters `q`, `city`, `category`, `min_rating`, `sort=rating\|price\|distance`, optional `lat`/`lon`, paginated); `GET /garages/cities`; `GET /garages/{slug}` (profile; optional `lat`/`lon` adds the distance) |
+| Garage questions (**built**) | `GET /garages/{slug}/questions` (public); `POST /garages/{slug}/questions` (logged in, CSRF, 10 per user per hour); `POST /garages/{slug}/questions/{id}/answer` (`GARAGE_STAFF` member of that garage) |
+| Saved garages (**built**) | `GET /users/me/saved-garages`; `PUT` and `DELETE /users/me/saved-garages/{garage_id}` (idempotent); `GET /users/me/garages` (own memberships) |
 | Garage management | `GET/PATCH /garage/{garage_id}/profile`, membership management (`OWNER`) |
 | Attachments | `GET /attachments/{id}` |
 | Notifications | `GET /notifications`, `POST /notifications/{id}/read` |
 | Assistant | `POST /assistant/ask` |
 | Admin | `/admin/users`, `/admin/garages` (+ `/verify`, `/suspend`), `/admin/service-categories`, `/admin/kb-articles`, `/admin/reviews/{id}/hide`, `/admin/audit-log`, `/admin/bookings/{id}/history` |
-| Health | `GET /health/live`, `GET /health/ready` (unauthenticated, no sensitive data) |
+| Health (**built**) | `GET /health` (liveness), `GET /health/ready` (database reachable); unauthenticated, no sensitive data |
 
 Garage endpoints carry `garage_id` in the path because a user may belong
-to several garages. Membership is checked on every call.
+to several garages. Membership is checked on every call. (The built
+question-answer endpoint uses the public `slug` instead, and checks
+membership the same way.)
+
+Money in responses is `{"amount": "25.50", "currency": "AZN"}`: a decimal
+string, never a float.
 
 FastAPI's generated OpenAPI spec is the reference API documentation. It
 is published only in non-production environments, or behind admin
@@ -787,24 +906,58 @@ authentication (**Proposed**).
 
 ## 11. Authentication and security
 
-### Authentication (**Proposed**; owner to confirm, D-11)
+### Authentication (confirmed and built; D-11)
 
-- Users log in with email and password. Passwords are hashed with
-  **Argon2id** (`argon2-cffi`). The minimum password length is 10
-  characters, checked against a small common-password list.
-- **Server-side sessions**: an opaque random token (32 bytes) is stored
-  in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie, and only its SHA-256
-  hash is stored in `sessions`. Sessions last 7 days, with a rolling
-  idle timeout of 24 hours. Logout and admin deactivation revoke
-  sessions immediately.
+Decisions confirmed by the owner on 2026-12-10: login is email + password;
+sessions last at most 7 days and end after 24 hours of inactivity; a new
+customer is logged in straight after registering; registering an email that
+is already used returns `email_taken` (the user-enumeration trade-off is
+accepted); password reset waits for the email-provider decision (D-4).
+
+- **Passwords:** hashed with **Argon2id** (`argon2-cffi` defaults).
+  10–128 characters, and a short list of common passwords is refused
+  (`password_too_short`, `password_too_long`, `password_too_common`).
+  Hashes with outdated parameters are upgraded at the next login.
+- **Sessions:** server-side, in `sessions`. Login creates a new session
+  (ending the one the browser had); register creates one too. Every
+  request that needs a user checks both expiries; expired sessions and
+  sessions of deactivated users are deleted on their next use. Activity is
+  recorded at most every 5 minutes, so the idle timeout can end a session
+  up to 5 minutes early, never late.
+- **Cookies:** `mufta_session` (the session token; `HttpOnly`) and
+  `mufta_csrf` (the CSRF token; readable by the frontend). Both are
+  `SameSite=Lax`, `Path=/`, last 7 days, and are `Secure` in every
+  environment except `local` and `ci`. Token values are 32 random bytes;
+  only SHA-256 hashes are stored.
 - **Why not JWT:** sessions are simpler to revoke and keep tokens out of
   JavaScript. The SPA and API are served from the same site.
-- **CSRF:** `SameSite=Lax` plus a double-submit CSRF token header on
-  state-changing requests.
-- Login is rate-limited per IP and per account. Error messages are
-  generic and do not reveal whether an email exists.
-- Email verification and password reset depend on the notification
-  channel decision (D-4). They are designed as follow-ups.
+- **CSRF**, two layers:
+  1. Every `POST`/`PUT`/`PATCH`/`DELETE` by a logged-in user must send
+     `X-CSRF-Token` equal to its session's CSRF token (checked against the
+     stored hash, so a token from another session fails). This is part of
+     the current-user dependency, so every protected endpoint gets it.
+     Logout needs it too while the session is live.
+  2. An `Origin` check middleware refuses any state-changing request whose
+     `Origin` header is neither the API's own origin nor in
+     `ALLOWED_ORIGINS` (default `http://localhost:5173`). This protects
+     login and register, which have no session yet.
+- **Login errors** are generic: unknown email and wrong password both give
+  `invalid_credentials` and take the same time. `account_disabled` is only
+  returned to someone who gave the correct password.
+- **Rate limits** (in-process, per backend instance; values **Proposed**,
+  adjustable in `accounts/rate_limits.py`): 10 failed logins per email per
+  15 minutes (a successful login resets it; wrong current passwords in
+  change-password count too), 20 login attempts per IP per 5 minutes, and
+  10 registrations per IP per hour. Behind a reverse proxy, uvicorn must
+  run with `--proxy-headers` and trusted `--forwarded-allow-ips`, or every
+  client shares the proxy's address.
+- **Own account:** `PATCH /users/me` changes name, phone and language.
+  Email cannot be changed until email verification exists (D-4).
+  `POST /auth/change-password` needs the current password and logs out the
+  user's other sessions; the current one stays logged in.
+- **Not built yet** (waiting on D-4): email verification and password
+  reset. An audit trail for account events comes with the `audit_log`
+  table in the admin module.
 
 ### Other controls
 
@@ -838,8 +991,12 @@ authentication (**Proposed**).
   `name_en` columns. KB articles are written per language (§13).
   User-generated content (symptoms, quote notes, reviews) is not
   translated.
-- Formatting: money uses the `₼` symbol with a comma decimal separator
-  for `az`. The display timezone is `Asia/Baku`, and storage is UTC.
+- Formatting: the display timezone is `Asia/Baku`, and storage is UTC.
+  The built pages show prices as "25 AZN". The `₼` sign is not used
+  because the site font lacks it and it rendered badly.
+- Current state: the built pages are in English only, with Azerbaijani
+  category names shown alongside. Translation (`az` default) is not
+  built yet.
 - Searching Azerbaijani text in PostgreSQL uses the `simple` text-search
   configuration, because no Azerbaijani stemmer exists. Basic
   case-folding handles the special letters (ə, ı, ö, ü, ğ, ş, ç).
@@ -903,12 +1060,30 @@ default CI run.
 | Configuration | Environment variables validated at startup with `pydantic-settings`. The app fails fast if any are missing. |
 | Migrations | Alembic, run as a separate deploy step before new app instances start. Migrations use expand/contract so they stay backward-compatible. |
 | CI (GitHub Actions) | Backend: ruff (lint and format), mypy, pytest against a Postgres service container. Frontend: eslint, `tsc --noEmit`, vitest, build. E2E: Playwright against the docker compose stack, run on the main branch and on pull requests that touch flows. |
-| Health | `/health/live` checks the process. `/health/ready` checks the database and storage. |
+| Health | `/health` checks the process. `/health/ready` checks the database (and storage, once it exists). |
 | Observability | Structured JSON logs with a request ID. Error tracking tool: **OPEN**. |
 | Backups | Daily PostgreSQL backups plus point-in-time recovery if the host supports it. Restore is tested before launch. Retention and RPO/RTO targets are **OPEN** (D-7). |
 | Seed data | A CLI command creates the first admin and the service categories. No production data is ever used in tests. |
 
 ---
+
+### 14.1 Demo data
+
+- Ten fictional garages (seven in Baku, one each in Sumgait, Khirdalan and
+  Ganja) with hours, prices, demo reviews and photos live in
+  `backend/app/modules/garages/demo_data.py`.
+- They are stored with `is_demo = true`, labelled "Demo" everywhere,
+  and can never be verified. Phones use the unassigned +994 00 range and
+  emails the reserved `.example` domain. Street names are real, house
+  numbers invented.
+- Visibility: `SHOW_DEMO_DATA` (unset = shown when `ENVIRONMENT` is
+  `local` or `ci`, hidden otherwise). Production must keep them hidden or
+  removed.
+- Photos are generic CC0 stock photos from Wikimedia Commons
+  (`frontend/public/demo/garages/CREDITS.md`), not pictures of the
+  garages.
+- `seed-demo` is idempotent and never overwrites a real garage;
+  `remove-demo` deletes all demo garages.
 
 ## 15. Testing strategy
 
@@ -930,7 +1105,7 @@ default CI run.
 Tests use a dedicated PostgreSQL database. Each test runs inside a
 transaction that is rolled back, or uses a truncation fixture. SQLite is
 never used as a substitute, because partial indexes, `FOR UPDATE`, and
-`citext` behave differently.
+`CHECK` constraints behave differently.
 
 ---
 
@@ -941,7 +1116,7 @@ these may be implemented until the owner decides them.
 
 | ID | Decision | Impact on design | Current draft position |
 |---|---|---|---|
-| D-1 | Cancellation rules and windows (request, booking, no-shows) | Adds `CANCELLED` booking states and possibly fees | Only request cancellation before booking is designed |
+| D-1 | Cancellation rules and windows (request, booking, no-shows) | Adds `CANCELLED` booking states and possibly fees | **Partly decided 2026-12-10:** a customer cancels a request only before accepting an offer. Booking cancellation is still open. |
 | D-2 | Dispute workflow and responsibility | Adds a `DISPUTED` state and admin tools | Not designed |
 | D-3 | **Payments and refunds** (pay garage directly vs. platform integration) | `payments` module, booking payment status | Not implemented. Agreed price is derived for display only. |
 | D-4 | Notification channels (email / SMS / push) and providers | Email verification, password reset, `Notifier` adapters | In-app notifications only |
@@ -951,15 +1126,17 @@ these may be implemented until the owner decides them.
 | D-8 | LLM provider; pgvector approval; assistant log retention | `LLMClient` implementation, retrieval | Full-text search retrieval, provider behind adapter |
 | D-9 | Quote validity and request expiry | `EXPIRED` states, scheduled job | Not designed |
 | D-10 | Must the garage confirm a booking after acceptance? | Extra booking state | No: acceptance confirms the booking |
-| D-11 | Login identifier (email vs. phone/OTP) and session approach | `auth` module | Email + password, server-side sessions |
+| D-11 | Login identifier (email vs. phone/OTP) and session approach | `accounts` module | **Decided 2026-12-10:** email + password, server-side sessions (7 days, 24 h idle). See §11. |
 | D-12 | Must the customer confirm completion? | Booking states, review eligibility | No: the garage marks completion |
 | D-13 | Review editing and time window | `reviews` rules | No edits, no window |
 | D-14 | HEIC upload support | Image-processing dependency | Not supported |
 | D-15 | Hosting provider / region (data residency) | Deployment, S3 provider | Open |
-| D-16 | Garage verification and onboarding procedure | Admin workflow, required documents | Admin sets `VERIFIED` manually |
+| D-16 | Garage verification and onboarding procedure | Admin workflow, required documents | **Partly decided 2026-12-10:** an admin creates garages and their owner accounts (CLI); garages start `PENDING` and the admin sets `VERIFIED`. Required documents are still open. |
 | D-17 | Legal / privacy terms; garage partner agreement | Consent records, data retention | Open |
 | D-18 | Subscriptions in MVP or later? | Billing model | Excluded from MVP |
-| D-19 | Contact disclosure: exact address and phone shown to the garage only after booking | Privacy, garage UX | Yes (proposed) |
+| D-19 | Contact disclosure: exact address and phone shown to the garage only after booking | Privacy, garage UX | Yes (proposed). **Decided 2026-12-10** that a user's own phone and email are never public; contact goes through in-app messages. |
+| D-20 | Photo storage and image dependencies (Pillow, MinIO + boto3 not approved) | §9, all uploads (community, requests, progress) | **Open**: needed before Phase 2 |
+| D-21 | Map tile provider for production | Map pages | Public OpenStreetMap tiles in development. Their usage policy does not allow heavy production traffic; choose a provider before launch. |
 
 ---
 
@@ -968,3 +1145,5 @@ these may be implemented until the owner decides them.
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-12-06 | Initial draft for owner review |
+| 0.2 | 2026-12-10 | Owner decisions on accounts recorded (D-11, sessions, who can register, password reset deferred). Single `accounts` module replaces `auth` + `users`. Error codes are `snake_case` and `details` is a list. Health path is `/health`. Playwright lives in `frontend/e2e/`. `users`/`sessions` tables and §11 match the implementation. |
+| 0.3 | 2026-12-11 | Marketplace scope decisions recorded (§1.1, D-1, D-16, D-19). New open decisions D-20 (photo storage) and D-21 (map tiles). Garages module documented as built: tables (§5), listing and Azerbaijan location rules (§8, §8.1), endpoints (§10), demo data (§14.1). Service categories moved into `garages`. Prices shown as "AZN". |

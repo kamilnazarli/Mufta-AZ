@@ -1,0 +1,422 @@
+"""Garage use cases. This is the module's public interface for other modules.
+
+Visibility: verified real garages are public; demo garages are public only
+while demo data is enabled (`include_demo`). A garage that is not visible
+behaves as if it does not exist (404).
+
+Answering a question needs a membership of that garage; for anyone else the
+question is "not found", so garage IDs and question IDs cannot be probed.
+"""
+
+import uuid
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, time
+
+from sqlalchemy.orm import Session
+
+from app.core.errors import AppError
+from app.core.geo import in_azerbaijan
+from app.modules.accounts import service as accounts
+from app.modules.garages import repository
+from app.modules.garages.domain import (
+    OpeningSlot,
+    SortOrder,
+    VerificationStatus,
+    is_open_at,
+)
+from app.modules.garages.models import (
+    Garage,
+    GaragePhoto,
+    GarageQuestion,
+    GarageReview,
+    GarageWorkingHours,
+    ServiceCategory,
+)
+from app.modules.garages.repository import GarageRow, ListQuery
+
+# --- Views (no ORM objects leave this module) ---------------------------------
+
+
+@dataclass(frozen=True)
+class CategoryView:
+    id: uuid.UUID
+    code: str
+    name_en: str
+    name_az: str
+
+
+@dataclass(frozen=True)
+class PhotoView:
+    url: str
+    alt: str
+
+
+@dataclass(frozen=True)
+class RatingView:
+    average: float | None
+    count: int
+
+
+@dataclass(frozen=True)
+class CityView:
+    city: str
+    garage_count: int
+
+
+@dataclass(frozen=True)
+class GarageCardView:
+    id: uuid.UUID
+    slug: str
+    name: str
+    address_line: str
+    city: str
+    district: str | None
+    latitude: float
+    longitude: float
+    phone: str | None
+    is_demo: bool
+    is_verified: bool
+    cover_photo: PhotoView | None
+    rating: RatingView
+    distance_km: float | None
+    services: list[CategoryView]
+    starting_price: int | None  # qəpik
+    is_open_now: bool | None
+
+
+@dataclass(frozen=True)
+class ServicePriceView:
+    category: CategoryView
+    starting_price: int | None  # qəpik; None = price on request
+
+
+@dataclass(frozen=True)
+class HoursView:
+    weekday: int
+    opens_at: time
+    closes_at: time
+
+
+@dataclass(frozen=True)
+class GarageProfileView(GarageCardView):
+    description: str | None
+    email: str | None
+    website: str | None
+    is_accepting_requests: bool
+    photos: list[PhotoView] = field(default_factory=list)
+    service_prices: list[ServicePriceView] = field(default_factory=list)
+    working_hours: list[HoursView] = field(default_factory=list)
+    rating_breakdown: dict[int, int] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ReviewView:
+    id: uuid.UUID
+    rating: int
+    comment: str | None
+    author_name: str
+    is_demo: bool
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class QuestionView:
+    id: uuid.UUID
+    question: str
+    author_name: str
+    created_at: datetime
+    answer: str | None
+    answered_at: datetime | None
+
+
+@dataclass(frozen=True)
+class MembershipView:
+    garage_id: uuid.UUID
+    slug: str
+    name: str
+    role: str
+
+
+@dataclass(frozen=True)
+class GarageFilters:
+    """Validated listing input (the API layer checks types and ranges)."""
+
+    q: str | None = None
+    city: str | None = None
+    category: str | None = None
+    min_rating: float | None = None
+    sort: SortOrder = SortOrder.RATING
+    origin: tuple[float, float] | None = None
+
+
+# --- Catalogue -----------------------------------------------------------------
+
+
+def list_categories(db: Session) -> list[CategoryView]:
+    return [_category(c) for c in repository.list_categories(db)]
+
+
+def list_cities(db: Session, *, include_demo: bool) -> list[CityView]:
+    return [CityView(city, n) for city, n in repository.list_cities(db, include_demo=include_demo)]
+
+
+def list_garages(
+    db: Session,
+    *,
+    filters: GarageFilters,
+    include_demo: bool,
+    now: datetime,
+    limit: int,
+    offset: int,
+) -> tuple[list[GarageCardView], int]:
+    _check_origin(filters.origin)
+    if filters.sort is SortOrder.DISTANCE and filters.origin is None:
+        raise AppError(422, "location_required", "Share or pick a location to sort by distance.")
+    if filters.category is not None and not repository.category_exists(db, filters.category):
+        raise AppError(422, "unknown_category", "Unknown service category.")
+    query = ListQuery(
+        include_demo=include_demo,
+        q=filters.q,
+        city=filters.city,
+        category_code=filters.category,
+        min_rating=filters.min_rating,
+        sort=filters.sort,
+        origin=filters.origin,
+    )
+    rows, total = repository.list_garages(db, query, limit=limit, offset=offset)
+    return _cards(db, rows, now), total
+
+
+def get_profile(
+    db: Session,
+    *,
+    slug: str,
+    include_demo: bool,
+    now: datetime,
+    origin: tuple[float, float] | None = None,
+) -> GarageProfileView:
+    _check_origin(origin)
+    row = repository.get_row_by_slug(db, ListQuery(include_demo=include_demo, origin=origin), slug)
+    if row is None:
+        raise _garage_not_found()
+    garage = row.garage
+    services = repository.services_of(db, [garage.id])
+    photos = repository.photos_of(db, [garage.id])
+    hours = repository.hours_of(db, [garage.id])
+    card = _card(row, services=[s for _, s, _ in services], photos=photos, hours=hours, now=now)
+    breakdown = repository.rating_breakdown(db, garage.id)
+    return GarageProfileView(
+        **{name: getattr(card, name) for name in GarageCardView.__dataclass_fields__},
+        description=garage.description,
+        email=garage.email,
+        website=garage.website,
+        is_accepting_requests=garage.is_accepting_requests,
+        photos=[PhotoView(p.url, p.alt) for p in photos],
+        service_prices=[ServicePriceView(_category(c), price) for _, c, price in services],
+        working_hours=[HoursView(h.weekday, h.opens_at, h.closes_at) for h in hours],
+        rating_breakdown={stars: breakdown.get(stars, 0) for stars in range(1, 6)},
+    )
+
+
+# --- Reviews and questions ---------------------------------------------------------
+
+
+def list_reviews(
+    db: Session, *, slug: str, include_demo: bool, limit: int, offset: int
+) -> tuple[list[ReviewView], int]:
+    garage = _visible_by_slug(db, slug, include_demo)
+    reviews, total = repository.list_reviews(db, garage.id, limit=limit, offset=offset)
+    names = accounts.public_names(db, (r.author_id for r in reviews if r.author_id))
+    return [_review(r, names) for r in reviews], total
+
+
+def list_questions(
+    db: Session, *, slug: str, include_demo: bool, limit: int, offset: int
+) -> tuple[list[QuestionView], int]:
+    garage = _visible_by_slug(db, slug, include_demo)
+    questions, total = repository.list_questions(db, garage.id, limit=limit, offset=offset)
+    names = accounts.public_names(db, (q.author_id for q in questions))
+    return [_question(q, names) for q in questions], total
+
+
+def ask_question(
+    db: Session, *, slug: str, include_demo: bool, author_id: uuid.UUID, text: str
+) -> QuestionView:
+    garage = _visible_by_slug(db, slug, include_demo)
+    question = GarageQuestion(garage_id=garage.id, author_id=author_id, question=text)
+    db.add(question)
+    db.commit()
+    db.refresh(question)
+    return _question(question, accounts.public_names(db, [author_id]))
+
+
+def answer_question(
+    db: Session,
+    *,
+    slug: str,
+    question_id: uuid.UUID,
+    user_id: uuid.UUID,
+    text: str,
+    now: datetime,
+) -> QuestionView:
+    """Answer (or correct the answer to) a question about the user's own garage."""
+    garage = repository.get_by_slug(db, slug)
+    if garage is None or repository.membership_role(db, user_id, garage.id) is None:
+        raise _question_not_found()
+    question = repository.get_question(db, garage.id, question_id, for_update=True)
+    if question is None:
+        raise _question_not_found()
+    question.answer = text
+    question.answered_by = user_id
+    question.answered_at = now
+    db.commit()
+    db.refresh(question)
+    return _question(question, accounts.public_names(db, [question.author_id]))
+
+
+# --- Saved garages and memberships -----------------------------------------------
+
+
+def list_saved(
+    db: Session, *, user_id: uuid.UUID, include_demo: bool, now: datetime, limit: int, offset: int
+) -> tuple[list[GarageCardView], int]:
+    """The user's saved garages that are still listed, most recently saved first."""
+    query = ListQuery(include_demo=include_demo, saved_by=user_id)
+    rows, total = repository.list_garages(db, query, limit=limit, offset=offset)
+    return _cards(db, rows, now), total
+
+
+def save_garage(
+    db: Session, *, user_id: uuid.UUID, garage_id: uuid.UUID, include_demo: bool
+) -> None:
+    if repository.get_visible(db, include_demo=include_demo, garage_id=garage_id) is None:
+        raise _garage_not_found()
+    repository.save(db, user_id, garage_id)
+    db.commit()
+
+
+def unsave_garage(db: Session, *, user_id: uuid.UUID, garage_id: uuid.UUID) -> None:
+    """Idempotent: removing a garage that is not saved changes nothing."""
+    repository.unsave(db, user_id, garage_id)
+    db.commit()
+
+
+def my_memberships(db: Session, *, user_id: uuid.UUID) -> list[MembershipView]:
+    return [
+        MembershipView(garage.id, garage.slug, garage.name, role)
+        for garage, role in repository.memberships_of(db, user_id)
+    ]
+
+
+# --- Helpers -----------------------------------------------------------------------
+
+
+def _check_origin(origin: tuple[float, float] | None) -> None:
+    if origin is not None and not in_azerbaijan(*origin):
+        raise AppError(
+            422, "location_outside_azerbaijan", "Mufta.az works with locations in Azerbaijan."
+        )
+
+
+def _visible_by_slug(db: Session, slug: str, include_demo: bool) -> Garage:
+    garage = repository.get_visible_by_slug(db, include_demo=include_demo, slug=slug)
+    if garage is None:
+        raise _garage_not_found()
+    return garage
+
+
+def _cards(db: Session, rows: list[GarageRow], now: datetime) -> list[GarageCardView]:
+    ids = [row.garage.id for row in rows]
+    services: dict[uuid.UUID, list[ServiceCategory]] = defaultdict(list)
+    for garage_id, category, _ in repository.services_of(db, ids):
+        services[garage_id].append(category)
+    photos: dict[uuid.UUID, list[GaragePhoto]] = defaultdict(list)
+    for photo in repository.photos_of(db, ids):
+        photos[photo.garage_id].append(photo)
+    hours: dict[uuid.UUID, list[GarageWorkingHours]] = defaultdict(list)
+    for slot in repository.hours_of(db, ids):
+        hours[slot.garage_id].append(slot)
+    return [
+        _card(
+            row,
+            services=services[row.garage.id],
+            photos=photos[row.garage.id],
+            hours=hours[row.garage.id],
+            now=now,
+        )
+        for row in rows
+    ]
+
+
+def _card(
+    row: GarageRow,
+    *,
+    services: Sequence[ServiceCategory],
+    photos: Sequence[GaragePhoto],
+    hours: Sequence[GarageWorkingHours],
+    now: datetime,
+) -> GarageCardView:
+    garage = row.garage
+    cover = photos[0] if photos else None
+    return GarageCardView(
+        id=garage.id,
+        slug=garage.slug,
+        name=garage.name,
+        address_line=garage.address_line,
+        city=garage.city,
+        district=garage.district,
+        latitude=float(garage.latitude),
+        longitude=float(garage.longitude),
+        phone=garage.phone,
+        is_demo=garage.is_demo,
+        # Demo garages are never presented as verified businesses.
+        is_verified=(
+            not garage.is_demo and garage.verification_status == VerificationStatus.VERIFIED.value
+        ),
+        cover_photo=PhotoView(cover.url, cover.alt) if cover else None,
+        rating=RatingView(
+            average=round(row.rating_average, 1) if row.rating_average is not None else None,
+            count=row.rating_count,
+        ),
+        distance_km=round(row.distance_km, 1) if row.distance_km is not None else None,
+        services=[_category(c) for c in services],
+        starting_price=row.starting_price,
+        is_open_now=is_open_at(
+            (OpeningSlot(h.weekday, h.opens_at, h.closes_at) for h in hours), now
+        ),
+    )
+
+
+def _category(category: ServiceCategory) -> CategoryView:
+    return CategoryView(category.id, category.code, category.name_en, category.name_az)
+
+
+def _review(review: GarageReview, names: dict[uuid.UUID, str]) -> ReviewView:
+    if review.author_id is not None:
+        author = names.get(review.author_id, "Mufta user")
+    else:
+        author = review.author_name or "Mufta user"
+    return ReviewView(
+        review.id, review.rating, review.comment, author, review.is_demo, review.created_at
+    )
+
+
+def _question(question: GarageQuestion, names: dict[uuid.UUID, str]) -> QuestionView:
+    return QuestionView(
+        id=question.id,
+        question=question.question,
+        author_name=names.get(question.author_id, "Mufta user"),
+        created_at=question.created_at,
+        answer=question.answer,
+        answered_at=question.answered_at,
+    )
+
+
+def _garage_not_found() -> AppError:
+    return AppError(404, "not_found", "Garage not found.")
+
+
+def _question_not_found() -> AppError:
+    return AppError(404, "not_found", "Question not found.")

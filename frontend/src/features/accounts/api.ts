@@ -1,0 +1,38 @@
+/** Accounts API calls and types (mirrors backend accounts schemas). */
+
+import { apiGet, apiPost } from "@/shared/api/client";
+
+export type Role = "CUSTOMER" | "GARAGE_STAFF" | "ADMIN";
+export type Language = "az" | "en";
+
+export type User = {
+  id: string;
+  email: string;
+  full_name: string;
+  phone: string | null;
+  role: Role;
+  preferred_language: Language;
+  created_at: string;
+};
+
+export type RegisterInput = {
+  email: string;
+  password: string;
+  full_name: string;
+};
+
+export type LoginInput = {
+  email: string;
+  password: string;
+};
+
+export const accountsApi = {
+  me: (init?: RequestInit) => apiGet<User>("/auth/me", init),
+  register: (input: RegisterInput) => apiPost<User>("/auth/register", input),
+  login: (input: LoginInput) => apiPost<User>("/auth/login", input),
+  logout: () => apiPost<void>("/auth/logout"),
+};
+
+/** Password length rule, mirrored from the backend for instant feedback. */
+export const PASSWORD_MIN_LENGTH = 10;
+export const PASSWORD_MAX_LENGTH = 128;

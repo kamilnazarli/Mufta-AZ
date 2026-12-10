@@ -1,4 +1,5 @@
-import type { ComponentType, ReactNode, SVGProps } from "react";
+import { useState } from "react";
+import type { ComponentType, FormEvent, ReactNode, SVGProps } from "react";
 import {
   ArrowRight,
   Camera,
@@ -6,25 +7,20 @@ import {
   ClipboardList,
   MapPin,
   Receipt,
+  Search,
   ShieldCheck,
   Wrench,
 } from "lucide-react";
+import { Link, useNavigate } from "react-router";
 
-import { ApiStatus } from "@/app/ApiStatus";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 import { HeroIllustration } from "./HeroIllustration";
 import { SAMPLE_QUOTES } from "./sampleQuotes";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
-
-const NAV_LINKS = [
-  { href: "#why", label: "Why Mufta.az" },
-  { href: "#how-it-works", label: "How it works" },
-  { href: "#compare", label: "Compare quotes" },
-  { href: "#garages", label: "For garages" },
-] as const;
 
 const BENEFITS: readonly { title: string; body: string; icon: Icon }[] = [
   {
@@ -64,87 +60,16 @@ const GARAGE_POINTS: readonly { text: string; icon: Icon }[] = [
   { text: "Upload progress photos so customers can see the work.", icon: Camera },
 ];
 
+/** The home page. Header, navigation and footer come from the app shell. */
 export function LandingPage() {
   return (
-    // Copy is English until i18n is approved; without lang="en" the document's
-    // lang="az" makes CSS uppercase render "i" as the Azerbaijani dotted "İ".
-    <div lang="en" className="min-h-screen bg-white text-slate-900">
-      <a
-        href="#main"
-        className="sr-only z-50 rounded-md bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
-      >
-        Skip to content
-      </a>
-
-      <SiteHeader />
-
-      <main id="main">
-        <Hero />
-        <WhySection />
-        <HowItWorksSection />
-        <CompareSection />
-        <GaragesSection />
-      </main>
-
-      <SiteFooter />
-    </div>
-  );
-}
-
-function Logo({ inverted = false }: { inverted?: boolean }) {
-  return (
-    <a href="#top" className="inline-flex items-center gap-2 rounded-md">
-      <span className="grid size-8 place-items-center rounded-lg bg-sky-500 text-navy-950">
-        <Wrench className="size-4.5" aria-hidden="true" />
-      </span>
-      <span
-        className={cn("text-lg font-bold tracking-tight", inverted ? "text-white" : "text-slate-900")}
-      >
-        Mufta<span className="text-sky-400">.az</span>
-      </span>
-    </a>
-  );
-}
-
-function SiteHeader() {
-  return (
-    <header id="top" className="sticky top-0 z-40 border-b border-white/10 bg-navy-950/90 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-5">
-        <Logo inverted />
-        <nav aria-label="Main" className="hidden md:block">
-          <ul className="flex items-center gap-7 text-sm text-slate-300">
-            {NAV_LINKS.map((link) => (
-              <li key={link.href}>
-                <a href={link.href} className="rounded-sm transition-colors hover:text-white">
-                  {link.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <AccountButtons />
-      </div>
-    </header>
-  );
-}
-
-/** Accounts are not built yet, so these are shown but disabled. */
-function AccountButtons() {
-  return (
-    <div className="flex items-center gap-2" title="Accounts are coming soon">
-      <Button
-        variant="ghost"
-        size="lg"
-        disabled
-        className="text-slate-200 hover:bg-white/10 hover:text-white"
-      >
-        Log in
-      </Button>
-      <Button size="lg" disabled className="bg-sky-400 px-3.5 text-navy-950 hover:bg-sky-300">
-        Sign up
-      </Button>
-      <span className="sr-only">Accounts are coming soon.</span>
-    </div>
+    <>
+      <Hero />
+      <WhySection />
+      <HowItWorksSection />
+      <CompareSection />
+      <GaragesSection />
+    </>
   );
 }
 
@@ -169,31 +94,71 @@ function Hero() {
             Describe what&apos;s wrong with your car, get itemized quotes from independent garages,
             and follow the repair with photo updates. No more calling around for vague estimates.
           </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Button
-              asChild
-              size="lg"
-              className="h-11 bg-sky-400 px-5 text-base text-navy-950 hover:bg-sky-300"
-            >
-              <a href="#how-it-works">
-                See how it works
-                <ArrowRight data-icon="inline-end" aria-hidden="true" />
-              </a>
-            </Button>
-            <Button
-              asChild
-              size="lg"
-              variant="outline"
-              className="h-11 border-white/20 bg-transparent px-5 text-base text-white hover:bg-white/10 hover:text-white"
-            >
-              <a href="#compare">View a sample quote</a>
-            </Button>
+          <HeroSearch />
+          <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            <Link to="/garages" className="font-medium text-sky-300 hover:text-sky-200">
+              Browse all garages
+              <ArrowRight className="ml-1 inline size-4" aria-hidden="true" />
+            </Link>
+            <a href="#how-it-works" className="text-slate-300 hover:text-white">
+              See how it works
+            </a>
+            <a href="#compare" className="text-slate-300 hover:text-white">
+              View a sample quote
+            </a>
           </div>
         </div>
 
         <HeroVisual />
       </div>
     </section>
+  );
+}
+
+/** Garage name search; opens the Garages page with the search filled in. */
+function HeroSearch() {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const q = query.trim();
+    void navigate(q ? `/garages?${new URLSearchParams({ q }).toString()}` : "/garages");
+  }
+
+  return (
+    <form
+      role="search"
+      aria-label="Find a garage"
+      onSubmit={handleSubmit}
+      className="mt-8 flex max-w-xl flex-col gap-2 rounded-2xl bg-white/5 p-2 ring-1 ring-white/10 sm:flex-row"
+    >
+      <label htmlFor="hero-garage-search" className="sr-only">
+        Garage name
+      </label>
+      <div className="relative flex-1">
+        <Search
+          className="pointer-events-none absolute top-1/2 left-3 size-4.5 -translate-y-1/2 text-slate-400"
+          aria-hidden="true"
+        />
+        <Input
+          id="hero-garage-search"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search garages by name"
+          maxLength={100}
+          className="h-11 border-0 bg-white pl-10 text-base text-slate-900 placeholder:text-slate-400"
+        />
+      </div>
+      <Button
+        type="submit"
+        size="lg"
+        className="h-11 bg-sky-400 px-5 text-base text-navy-950 hover:bg-sky-300"
+      >
+        Find a garage
+      </Button>
+    </form>
   );
 }
 
@@ -436,22 +401,5 @@ function GaragesSection() {
         </ul>
       </div>
     </section>
-  );
-}
-
-function SiteFooter() {
-  return (
-    <footer className="border-t border-white/10 bg-navy-950 text-slate-400">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-10 md:flex-row md:items-center md:justify-between">
-        <div>
-          <Logo inverted />
-          <p className="mt-3 text-sm">Car repair quotes from independent garages in Baku.</p>
-        </div>
-        <div className="flex flex-col gap-2 text-sm md:items-end">
-          <p>© {new Date().getFullYear()} Mufta.az</p>
-          <ApiStatus />
-        </div>
-      </div>
-    </footer>
   );
 }

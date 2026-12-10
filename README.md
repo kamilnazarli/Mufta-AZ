@@ -26,12 +26,18 @@ docker/     Local container helpers (Postgres init scripts)
 ```sh
 cp .env.example .env                    # set a local Postgres password
 docker compose up -d db                 # PostgreSQL (also creates mufta_test)
+# Port 5432 already used (e.g. by a locally installed Postgres)? Set
+# POSTGRES_PORT=5433 in .env and use port 5433 in backend/.env too.
 
 cd backend
 cp .env.example .env                    # same password as above
 uv sync
 uv run alembic upgrade head
 uv run uvicorn app.main:app --reload    # http://localhost:8000/api/docs
+# Create the first admin (prompts for the password twice):
+uv run python -m app.modules.accounts.cli create-admin --email admin@example.com --full-name "Admin"
+# Optional: add the 10 fictional demo garages (safe to repeat):
+uv run python -m app.modules.garages.cli seed-demo
 
 cd ../frontend
 npm install
@@ -39,6 +45,44 @@ npm run dev                             # http://localhost:5173
 ```
 
 Or run Postgres and the API together: `docker compose up --build`.
+
+## Share the dev version (Cloudflare quick tunnel)
+
+Lets teammates try the app from your PC over HTTPS. It is for feedback only,
+not production: it uses your dev database, and stops when your PC or the
+tunnel stops. Install the tunnel tool once:
+`winget install --id Cloudflare.cloudflared`.
+
+Peers get the **production build** (`vite preview`), not the dev server. The
+dev server sends about 10 MB of unminified code per page, which took about 50
+seconds through the tunnel, and it would also expose the source files.
+
+In PowerShell, using three terminals, in this order:
+
+```powershell
+# 1. Frontend: build, then serve the build on port 4173 (rebuild after changes)
+cd frontend
+npm run build
+npm run preview -- --port 4173 --strictPort
+
+# 2. Tunnel: prints a new https://<random>.trycloudflare.com address each time
+cloudflared tunnel --no-autoupdate --url http://localhost:4173
+
+# 3. Backend, with that address allowed (paste it in place of <random>)
+cd backend
+$env:ENVIRONMENT = "staging"        # HTTPS-only cookies
+$env:SHOW_DEMO_DATA = "true"        # staging hides demo garages unless this is set
+$env:ALLOWED_ORIGINS = '["http://localhost:5173","https://<random>.trycloudflare.com"]'
+uv run uvicorn app.main:app --port 8000
+```
+
+These settings last only for that terminal; `backend/.env` is unchanged. To go
+back to normal local development, close that terminal and start the backend in
+a new one. Login cookies are then HTTPS-only (`staging`): to log in on your own
+PC at the same time, use Chrome, Edge or Firefox at `http://localhost:4173`.
+
+Stop the tunnel (Ctrl+C) when the review is over. Anyone with the address can
+use the site while it runs.
 
 ## Checks
 
@@ -68,4 +112,87 @@ generated into `frontend/src/components/ui/`.
 - Every error uses one envelope:
   `{"error": {"code", "message", "details", "request_id"}}`.
 - Every response carries an `X-Request-ID` header.
+- Error `code`s are stable `snake_case` strings (e.g. `email_taken`, `csrf_failed`);
+  `details` is always a list.
 - Health: `GET /api/v1/health` (liveness), `GET /api/v1/health/ready` (database reachable).
+
+## Accounts
+
+Email + password login with server-side sessions (details: `DESIGN.md` §11).
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/auth/register` | Create a customer account and log in |
+| `POST /api/v1/auth/login` | Log in |
+| `POST /api/v1/auth/logout` | Log out |
+| `GET /api/v1/auth/me` | The logged-in user |
+| `POST /api/v1/auth/change-password` | Change password; logs out other sessions |
+| `PATCH /api/v1/users/me` | Update own name, phone, language |
+
+- Sessions live in the `mufta_session` cookie (`HttpOnly`) and last at most
+  7 days, ending after 24 hours without activity.
+- Every `POST`/`PUT`/`PATCH`/`DELETE` by a logged-in user must send the
+  `X-CSRF-Token` header with the value of the `mufta_csrf` cookie. In the API
+  docs, paste it under **Authorize**.
+- State-changing requests from other sites are refused by an `Origin` check.
+  Allowed frontend origins come from `ALLOWED_ORIGINS` (JSON list; default
+  `["http://localhost:5173"]`).
+- Admins are created only with the CLI above; garage staff accounts only with
+  the garages CLI below.
+- Frontend pages: `/login`, `/register`, `/account` (redirects to `/login` when
+  logged out). The frontend learns who is logged in from `GET /auth/me`; it never
+  stores tokens itself.
+
+## Garages
+
+Garage search, profiles, questions and saved garages (details: `DESIGN.md`
+§5, §8 and §10).
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/service-categories` | Service categories (English and Azerbaijani names) |
+| `GET /api/v1/garages` | List and filter: `q`, `city`, `category`, `min_rating`, `sort=rating\|price\|distance`, `lat`/`lon`, `limit`/`offset` |
+| `GET /api/v1/garages/cities` | Cities that have listed garages |
+| `GET /api/v1/garages/{slug}` | Garage profile (optional `lat`/`lon` adds the distance) |
+| `GET /api/v1/garages/{slug}/reviews` | Reviews, newest first |
+| `GET`/`POST /api/v1/garages/{slug}/questions` | Read questions; ask one (logged in, 10 per hour) |
+| `POST /api/v1/garages/{slug}/questions/{id}/answer` | Answer (staff of that garage only) |
+| `GET /api/v1/users/me/saved-garages` | Own saved garages |
+| `PUT`/`DELETE /api/v1/users/me/saved-garages/{garage_id}` | Save or unsave (repeats are harmless) |
+| `GET /api/v1/users/me/garages` | Garages the user works for |
+
+Only `VERIFIED` garages are listed, plus demo garages when demo data is shown.
+Locations must be in Azerbaijan; others get `location_outside_azerbaijan`.
+
+Frontend pages: `/garages` (search, filters, list or map, "use my location")
+and `/garages/{slug}` (profile). Filters live in the URL, so a filtered page
+can be shared. The visitor's location is kept in memory only.
+
+### Garage administration (CLI, from `backend/`)
+
+```sh
+# Create a PENDING garage and its owner account (prompts for the password):
+uv run python -m app.modules.garages.cli create-garage --name "Garage name"   --city "Bakı" --address "Street 1" --lat 40.40 --lon 49.86   --phone +994501234567 --owner-email owner@example.com --owner-name "Owner Name"
+uv run python -m app.modules.garages.cli verify-garage --slug garage-name    # list it
+uv run python -m app.modules.garages.cli suspend-garage --slug garage-name   # hide it
+uv run python -m app.modules.garages.cli seed-demo     # add or refresh demo garages
+uv run python -m app.modules.garages.cli remove-demo   # delete all demo garages
+```
+
+### Demo data
+
+- Ten fictional garages, each labelled "Demo" and never verified. Phones use the
+  unassigned `+994 00` range and emails the reserved `.example` domain.
+- `SHOW_DEMO_DATA` decides whether they are listed. Unset: shown when
+  `ENVIRONMENT` is `local` or `ci`, hidden everywhere else. Keep them hidden or
+  removed in production.
+- Their photos are CC0 stock photos from Wikimedia Commons; sources are listed
+  in `frontend/public/demo/garages/CREDITS.md`.
+
+### Maps
+
+Maps use Leaflet with OpenStreetMap tiles, stay within Azerbaijan, and always
+show the "© OpenStreetMap contributors" credit. The public
+`tile.openstreetmap.org` servers are fine for development, but their usage
+policy does not allow heavy production traffic. Choose a tile provider before
+launch (`DESIGN.md` D-21).

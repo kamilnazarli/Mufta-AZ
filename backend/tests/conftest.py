@@ -1,12 +1,34 @@
 import os
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
+from alembic.config import Config
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
+from alembic import command
 from app.core.config import get_settings
 from app.db.session import get_engine, get_sessionmaker
 from app.main import create_app
+
+ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
+
+# Tables emptied after each API test, children before parents.
+_DATA_TABLES = (
+    "saved_garages",
+    "garage_questions",
+    "garage_reviews",
+    "garage_memberships",
+    "garage_photos",
+    "garage_services",
+    "garage_working_hours",
+    "garages",
+    "vehicles",
+    "sessions",
+    "users",
+)
 
 
 def _clear_db_caches() -> None:
@@ -33,3 +55,31 @@ def database_url(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     _clear_db_caches()
     yield url
     _clear_db_caches()
+
+
+@pytest.fixture
+def api_client(database_url: str) -> Iterator[TestClient]:
+    """An app client on the migrated test database. Tables are emptied afterwards."""
+    command.upgrade(Config(str(ALEMBIC_INI)), "head")
+    try:
+        with TestClient(create_app(), raise_server_exceptions=False) as test_client:
+            yield test_client
+    finally:
+        with get_engine().begin() as connection:
+            # service_categories is reference data from the migration: kept.
+            connection.execute(text(f"TRUNCATE {', '.join(_DATA_TABLES)}"))
+
+
+@pytest.fixture
+def db_session(database_url: str) -> Iterator[Session]:
+    """A session on the migrated test database; everything it writes is rolled back."""
+    command.upgrade(Config(str(ALEMBIC_INI)), "head")
+    with get_engine().connect() as connection:
+        transaction = connection.begin()
+        # Savepoints let a test hit a constraint error and keep using the session.
+        session = Session(bind=connection, join_transaction_mode="create_savepoint")
+        try:
+            yield session
+        finally:
+            session.close()
+            transaction.rollback()

@@ -1,0 +1,82 @@
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
+
+import { Button } from "@/components/ui/button";
+
+import { AccountLayout } from "./AccountLayout";
+import { useAuth } from "./AuthProvider";
+import { describeError } from "./errorMessages";
+import { FormError, FormField } from "./FormField";
+
+/** Where to go after logging in: the page that sent the visitor here, or the account page. */
+function useReturnPath(): string {
+  const location = useLocation();
+  const from: unknown = (location.state as { from?: unknown } | null)?.from;
+  // Only same-site paths, never a full URL.
+  return typeof from === "string" && from.startsWith("/") && !from.startsWith("//")
+    ? from
+    : "/account";
+}
+
+export function LoginPage() {
+  const { state, login } = useAuth();
+  const navigate = useNavigate();
+  const returnPath = useReturnPath();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  if (state.status === "authenticated" && !pending) return <Navigate to={returnPath} replace />;
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setPending(true);
+    try {
+      await login({ email, password });
+      void navigate(returnPath, { replace: true });
+    } catch (err) {
+      setError(describeError(err).text);
+      setPending(false);
+    }
+  }
+
+  return (
+    <AccountLayout
+      title="Log in"
+      intro={
+        <>
+          New to Mufta.az?{" "}
+          <Link to="/register" className="font-medium text-sky-700 underline-offset-4 hover:underline">
+            Create an account
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit} noValidate className="grid gap-4">
+        <FormError message={error} />
+        <FormField
+          label="Email"
+          type="email"
+          autoComplete="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <FormField
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <Button type="submit" size="lg" className="mt-2 h-10" disabled={pending || !email || !password}>
+          {pending ? "Logging in…" : "Log in"}
+        </Button>
+      </form>
+    </AccountLayout>
+  );
+}

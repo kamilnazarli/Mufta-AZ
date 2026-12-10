@@ -1,0 +1,152 @@
+"""API request/response schemas for garages. Separate from the ORM models.
+
+Responses are built from the service's view dataclasses (`from_attributes`).
+Money is `{"amount": "25.50", "currency": "AZN"}`: a decimal string, never a float.
+"""
+
+import uuid
+from datetime import datetime, time
+from typing import Annotated
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
+
+from app.modules.garages.domain import (
+    ANSWER_MAX_LENGTH,
+    CURRENCY,
+    QUESTION_MAX_LENGTH,
+    QUESTION_MIN_LENGTH,
+    azn_amount,
+)
+
+
+class _FromView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Money(BaseModel):
+    amount: str = Field(examples=["25.00"])
+    currency: str = Field(default=CURRENCY, examples=[CURRENCY])
+
+
+def _from_qepik(value: object) -> object:
+    return Money(amount=azn_amount(value)) if isinstance(value, int) else value
+
+
+# Views carry whole qəpik (int); responses show Money.
+MoneyFromQepik = Annotated[Money | None, BeforeValidator(_from_qepik)]
+
+
+class ServiceCategoryResponse(_FromView):
+    id: uuid.UUID
+    code: str
+    name_en: str
+    name_az: str
+
+
+class PhotoResponse(_FromView):
+    url: str
+    alt: str
+
+
+class RatingResponse(_FromView):
+    average: float | None = Field(description="Average stars (1-5), one decimal; null if none")
+    count: int
+
+
+class CityResponse(_FromView):
+    city: str
+    garage_count: int
+
+
+class GarageCardResponse(_FromView):
+    """A garage in a list: what a card and a map marker need."""
+
+    id: uuid.UUID
+    slug: str
+    name: str
+    address_line: str
+    city: str
+    district: str | None
+    latitude: float
+    longitude: float
+    phone: str | None = Field(description="Public business phone")
+    is_demo: bool = Field(description="Fictional garage for development; not a real business")
+    is_verified: bool = Field(description="Verified by Mufta.az (never true for demo garages)")
+    cover_photo: PhotoResponse | None
+    rating: RatingResponse
+    distance_km: float | None = Field(description="Only when a location was given")
+    services: list[ServiceCategoryResponse]
+    starting_price: MoneyFromQepik = Field(
+        description="Lowest 'from' price; for the chosen category when filtering by one"
+    )
+    is_open_now: bool | None = Field(description="Baku time; null when hours are not listed")
+
+
+class ServicePriceResponse(_FromView):
+    category: ServiceCategoryResponse
+    starting_price: MoneyFromQepik = Field(description="'From' price; null = price on request")
+
+
+class WorkingHoursResponse(_FromView):
+    weekday: int = Field(ge=0, le=6, description="0 = Monday")
+    opens_at: time
+    closes_at: time
+
+
+class GarageProfileResponse(GarageCardResponse):
+    description: str | None
+    email: str | None
+    website: str | None
+    is_accepting_requests: bool
+    photos: list[PhotoResponse]
+    service_prices: list[ServicePriceResponse]
+    working_hours: list[WorkingHoursResponse] = Field(description="Baku time; missing day = closed")
+    rating_breakdown: dict[int, int] = Field(description="Number of reviews per star value")
+
+
+class ReviewResponse(_FromView):
+    id: uuid.UUID
+    rating: int
+    comment: str | None
+    author_name: str = Field(description="Public display name, e.g. 'Aysel M.'")
+    is_demo: bool
+    created_at: datetime
+
+
+class QuestionResponse(_FromView):
+    id: uuid.UUID
+    question: str
+    author_name: str
+    created_at: datetime
+    answer: str | None
+    answered_at: datetime | None
+
+
+class MembershipResponse(_FromView):
+    garage_id: uuid.UUID
+    slug: str
+    name: str
+    role: str
+
+
+QuestionText = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=QUESTION_MIN_LENGTH, max_length=QUESTION_MAX_LENGTH
+    ),
+]
+AnswerText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=ANSWER_MAX_LENGTH)
+]
+
+
+class AskQuestionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: QuestionText
+
+
+class AnswerQuestionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answer: AnswerText

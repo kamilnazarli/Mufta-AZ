@@ -8,8 +8,10 @@ from alembic import context
 from app.core.config import get_settings
 from app.db.base import Base
 
-# Import each module's models here so autogenerate can see them, e.g.:
-# from app.modules.vehicles import models as _vehicles_models  # noqa: F401
+# Import each module's models here so autogenerate can see them.
+from app.modules.accounts import models as _accounts_models  # noqa: F401
+from app.modules.garages import models as _garages_models  # noqa: F401
+from app.modules.vehicles import models as _vehicles_models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

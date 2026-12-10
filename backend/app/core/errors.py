@@ -18,11 +18,18 @@ logger = logging.getLogger("app.errors")
 class AppError(Exception):
     """A domain/application error that is safe to show to the caller."""
 
-    def __init__(self, status_code: int, code: str, message: str) -> None:
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
+        self.headers = headers
 
 
 _HTTP_CODES = {
@@ -38,15 +45,18 @@ _HTTP_CODES = {
 }
 
 
-def _envelope(
+def error_response(
     request: Request,
     status_code: int,
     code: str,
     message: str,
     details: list[dict[str, Any]] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
+    """Build the standard error envelope (also used by middleware)."""
     return JSONResponse(
         status_code=status_code,
+        headers=headers,
         content={
             "error": {
                 "code": code,
@@ -61,13 +71,13 @@ def _envelope(
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
-        return _envelope(request, exc.status_code, exc.code, exc.message)
+        return error_response(request, exc.status_code, exc.code, exc.message, headers=exc.headers)
 
     @app.exception_handler(StarletteHTTPException)
     async def handle_http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         code = _HTTP_CODES.get(exc.status_code, "http_error")
         message = exc.detail if isinstance(exc.detail, str) else "Request failed."
-        return _envelope(request, exc.status_code, code, message)
+        return error_response(request, exc.status_code, code, message)
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(
@@ -82,11 +92,11 @@ def register_error_handlers(app: FastAPI) -> None:
             }
             for err in exc.errors()
         ]
-        return _envelope(request, 422, "validation_error", "Invalid request.", details)
+        return error_response(request, 422, "validation_error", "Invalid request.", details)
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
         logger.exception(
             "Unhandled error (request_id=%s)", getattr(request.state, "request_id", None)
         )
-        return _envelope(request, 500, "internal_error", "Something went wrong.")
+        return error_response(request, 500, "internal_error", "Something went wrong.")

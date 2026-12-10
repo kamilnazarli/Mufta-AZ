@@ -80,6 +80,40 @@ PostgreSQL is the sole operational relational database for this project.
     deployed environments, `SameSite`). State-changing requests need
     CSRF protection. Do not use JWT/bearer tokens or store credentials
     in browser storage without approval.
+-   Accounts (owner decisions, 2026-12-10): users log in with email +
+    password. Sessions last at most 7 days and expire after 24 hours of
+    inactivity. Customers self-register and are logged in immediately;
+    admins are created only through the CLI; garage staff only through
+    the garages module. Registering a used email returns `email_taken`
+    (enumeration trade-off accepted). Password reset and email
+    verification wait for the email-provider decision. Details:
+    `DESIGN.md` §4 and §11.
+-   Marketplace scope (owner decisions, 2026-12-10; details in
+    `DESIGN.md` §1.1):
+    -   Offers are itemized (labor, parts and diagnostic lines; the
+        server computes the total) and flagged as an estimate or
+        confirmed.
+    -   Photos now, videos later.
+    -   Contact goes through in-app messages. A user's own phone and
+        email are never public; garages show their public business
+        contacts.
+    -   The customer picks which garages receive a request, and can
+        cancel only before accepting an offer.
+    -   Admins create garages and their owner accounts (CLI); garages
+        start `PENDING` and an admin verifies them.
+    -   Community posts by customers and garage staff; reports go to an
+        admin review queue.
+    -   Approved new frontend dependencies: `leaflet`, `react-leaflet`,
+        `@types/leaflet`. **Not approved:** Pillow, MinIO + boto3,
+        Sonner. How uploaded photos are stored is open (`DESIGN.md`
+        D-20): ask before building any upload.
+-   Country: Azerbaijan. Maps open on Baku and stay within Azerbaijan;
+    locations outside it are refused (`DESIGN.md` §8.1). Times are Baku
+    time, phones +994, prices AZN.
+-   Demo data: fictional demo garages are always labelled "Demo", are
+    never verified, and are hidden unless `SHOW_DEMO_DATA` is on
+    (default: on for `local` and `ci` only). Never present demo data as
+    real businesses (`DESIGN.md` §14.1).
 -   The architecture deck proposes S3-compatible storage and Leaflet +
     OpenStreetMap; preserve these choices unless a documented decision
     changes them.
@@ -142,6 +176,13 @@ Authorized administrators should be able to:
 
 Do not give ordinary users administrative privileges. Enforce
 authorization on the server, not only in the frontend.
+
+### 3.4 Community and messaging (added by the owner, 2026-12-10)
+
+Users can post car questions and advice, comment, like and report posts
+(Phase 2), and message garages and other users in the app (Phase 4).
+Admins review reported content. Details are planned per phase in
+`DESIGN.md`.
 
 ## 4. Core marketplace workflow
 
@@ -373,9 +414,14 @@ These are not yet reconciled. Until explicitly decided:
 
 ### Other decisions requiring confirmation
 
--   Exact cancellation rules and allowed cancellation windows.
+-   Exact cancellation rules and allowed cancellation windows (decided
+    so far: a customer cancels a request only before accepting an
+    offer).
 -   Dispute-resolution workflow and responsibility.
--   Garage verification and onboarding procedure.
+-   Garage verification and onboarding procedure (decided so far: the
+    admin creates and verifies garages; required documents are open).
+-   How uploaded photos are stored and validated (`DESIGN.md` D-20).
+-   The map tile provider for production (`DESIGN.md` D-21).
 -   Exact notification channels and provider choices (email, SMS, push).
 -   Availability definition and how garages maintain it.
 -   Final repair categories for the pilot.

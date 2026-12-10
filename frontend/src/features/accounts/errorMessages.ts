@@ -1,0 +1,33 @@
+import { ApiError } from "@/shared/api/client";
+
+/** Which form field a server error belongs to, if any. */
+export type ErrorField = "email" | "password" | "full_name" | "form";
+
+const MESSAGES: Record<string, { field: ErrorField; text: string }> = {
+  invalid_credentials: { field: "form", text: "Email or password is incorrect." },
+  account_disabled: { field: "form", text: "This account has been disabled. Please contact support." },
+  email_taken: { field: "email", text: "An account with this email already exists. Try logging in." },
+  password_too_short: { field: "password", text: "Use at least 10 characters." },
+  password_too_long: { field: "password", text: "Use at most 128 characters." },
+  password_too_common: { field: "password", text: "This password is too common. Choose another." },
+  rate_limited: { field: "form", text: "Too many attempts. Please wait a few minutes and try again." },
+  validation_error: { field: "form", text: "Please check the details you entered." },
+  csrf_failed: { field: "form", text: "Your session could not be verified. Reload the page and try again." },
+  not_authenticated: { field: "form", text: "Please log in and try again." },
+  not_found: { field: "form", text: "This item no longer exists." },
+  location_outside_azerbaijan: {
+    field: "form",
+    text: "That location is outside Azerbaijan. Mufta.az works with locations in Azerbaijan.",
+  },
+  location_required: { field: "form", text: "Share or pick your location to sort by distance." },
+  unknown_category: { field: "form", text: "That service category does not exist." },
+  location_incomplete: { field: "form", text: "The location was incomplete. Pick it again." },
+};
+
+export function describeError(error: unknown): { field: ErrorField; text: string } {
+  if (error instanceof ApiError) {
+    const known = MESSAGES[error.code];
+    if (known) return known;
+  }
+  return { field: "form", text: "Something went wrong. Please try again." };
+}
