@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.3: accounts (§4, §11, D-11) and marketplace scope decisions (§1.1) confirmed; garages module built (§5, §8, §10); the rest is pending project-owner review |
-| **Date** | 2026-12-11 |
+| **Status** | Draft v0.6: accounts (§4, §11, D-11), marketplace scope (§1.1) and repair workflow decisions confirmed; garages, repair requests, quotations, bookings and booking reviews built (§5, §6, §7.6, §8, §10); the rest is pending project-owner review |
+| **Date** | 2026-12-13 |
 | **Scope** | MVP / Baku pilot |
 | **Related** | [`CLAUDE.md`](CLAUDE.md) (standing rules and confirmed decisions) |
 
@@ -79,6 +79,12 @@ phases: (1) navigation, garage discovery and profiles, demo data;
 | Community moderation | Customers and garage staff can post. Reports go to an **admin review queue**; reported content stays visible until an admin hides it. |
 | Dependencies | **Approved:** `leaflet`, `react-leaflet`, `@types/leaflet`. **Not approved:** Pillow, MinIO + boto3, Sonner. Toasts use Radix Toast from the existing `radix-ui` package. Photo storage is therefore **OPEN** (D-20). |
 | Country | Every map and location feature is limited to **Azerbaijan** (§8.1). |
+| Phase order (2026-12-13) | **Phase 3 before Phase 2.** |
+| Recipients (2026-12-13) | A request goes to **at most 5** garages the customer picks (setting `MAX_REQUEST_RECIPIENTS`). Premium users are to get 10 once subscriptions and payments are decided (D-18, D-3). |
+| Booking confirmation (2026-12-13) | Accepting a quote **confirms the booking at once** (D-10). |
+| Completion (2026-12-13) | The garage marks the repair **done**; the **customer confirms** it. Without an answer it **completes automatically 3 days** after the garage marked it done (D-12). |
+| Disputes (2026-12-13) | Instead of confirming, the customer can **open a dispute** with a reason. It goes to an **admin queue**; the admin decides: completed, or back to repair (partly settles D-2). |
+| Exact address (2026-12-13) | Shown **only to the booked garage** (D-19). |
 
 ### Non-goals (MVP)
 
@@ -144,17 +150,14 @@ foreign keys between modules' tables are allowed.
 | Module | Responsibility |
 |---|---|
 | `accounts` | Users, roles, registration, login and logout, sessions, CSRF, password hashing, own profile, admin CLI (**built**) |
-| `vehicles` | Customer vehicle profiles |
+| `vehicles` | Customer vehicle profiles (**built**) |
 | `garages` | Garage profiles, service categories and starting prices, working hours, photos, memberships, verification status, public questions and answers, saved garages, demo data and admin CLI (**built**, §5, §10) |
 | `catalog` | Merged into `garages`: service categories live there (admin management to come) |
 | `community` | Posts, comments, likes and reports (Phase 2, planned) |
 | `messaging` | One-to-one in-app conversations (Phase 4, planned) |
-| `repair_requests` | Request creation and its lifecycle |
-| `matching` | Eligibility and rule-based ranking of garages for a request |
-| `quotations` | Itemized quotes, totals, acceptance |
-| `bookings` | Booking lifecycle and status history |
-| `tracking` | Progress updates and evidence photos |
-| `additional_work` | Proposals for extra work and customer decisions |
+| `repair_requests` | Requests, chosen recipient garages, itemized quotations and their totals, the garage feed, and acceptance as a building block for bookings (**built**). The planned `quotations` module is merged here: quotes never exist without their request. |
+| `matching` | Merged into `garages`: `eligible_garages` applies the §8 rules; offers are compared by price, duration, distance or rating |
+| `bookings` | Booking lifecycle and status history, progress updates, additional-work proposals, completion confirmation and auto-confirmation, disputes and the admin dispute queue (**built**). The planned `tracking` and `additional_work` modules are merged here because every rule they enforce locks the booking row. Progress photos wait for D-20. |
 | `reviews` | Reviews of completed bookings |
 | `media` | Upload validation, storage, authorized access |
 | `notifications` | In-app notifications (external channels are **OPEN**) |
@@ -399,9 +402,11 @@ static demo images; uploaded photos wait for D-20.
 #### `garage_reviews` (built, demo only for now)
 `garage_id`, `rating` 1–5, `comment`, `is_demo`, `created_at`, and
 either `author_id` (real review) or `author_name` (demo review), enforced
-by a `CHECK`. Only demo reviews exist until verified reviews of
-completed requests arrive in Phase 4 (they will follow the `reviews`
-rules below).
+by a `CHECK`. Real reviews written in the app also carry `booking_id`
+(FK bookings, **unique**: one review per booking; a `CHECK` keeps demo
+reviews without one). They follow the `reviews` rules below (§7.6). This
+table is the `reviews` table of the original draft; no separate table was
+created. Admin hiding (`is_hidden`) is not built yet.
 
 #### `garage_questions` (built)
 `garage_id`, `author_id`, `question` (5–1000 characters), and `answer`
@@ -411,7 +416,7 @@ Public output shows the author's display name ("Aysel M."), never an email.
 #### `saved_garages` (built)
 `(user_id, garage_id)` primary key, `created_at`. Saving twice is a no-op.
 
-#### `repair_requests`
+#### `repair_requests` (built)
 | Column | Type | Notes |
 |---|---|---|
 | customer_id | FK users, indexed | |
@@ -421,13 +426,20 @@ Public output shows the author's display name ("Aysel M."), never an email.
 | symptoms | text, not null | |
 | latitude, longitude | numeric(9,6) | Where the car is or where the customer wants service |
 | district | varchar(80) | Coarse location shown to garages before booking |
-| address_details | text, nullable | Exact address. Shown to the garage **only after booking** (**Proposed**). |
+| address_details | text, nullable | Exact address. Shown only to the booked garage (**decided 2026-12-13**). |
 | status | varchar | See §6.1 |
-| quote_deadline_at | timestamptz, nullable | Quote expiry rules are **OPEN** (D-9) |
+| cancelled_at | timestamptz, nullable | Set exactly when `status = 'CANCELLED'` (CHECK) |
 
-Index: `(status, service_category_id)` for the garage feed.
+A `CHECK` keeps the location inside Azerbaijan (§8.1). Quote expiry is
+not built (D-9).
 
-#### `quotations`
+#### `repair_request_recipients` (built)
+Primary key `(repair_request_id, garage_id)`. The garages the customer
+chose, at most `MAX_REQUEST_RECIPIENTS` (default 5; premium users are to
+get 10 once subscriptions exist, D-18). Each must be eligible (§8) when
+the request is created. Only recipients see the request in their feed.
+
+#### `quotations` (built)
 | Column | Type | Notes |
 |---|---|---|
 | repair_request_id | FK, indexed | |
@@ -436,9 +448,13 @@ Index: `(status, service_category_id)` for the garage feed.
 | status | varchar | See §6.2 |
 | labor_total, parts_total, diagnostic_total, total | bigint (qəpik) | **Computed by the server** from items |
 | currency | char(3) | `AZN` |
+| price_type | varchar | `ESTIMATE` \| `CONFIRMED` (owner decision 2026-12-10) |
 | estimated_duration_hours | integer, `CHECK > 0` | |
 | notes | text | |
-| valid_until | timestamptz, nullable | **OPEN** (D-9) |
+| appointment_options | timestamptz[] | Up to 3 start times the garage offers, within 60 days; the customer picks one on acceptance |
+| decided_at | timestamptz, nullable | When it was accepted, not selected or withdrawn |
+
+Quote validity (`valid_until`) is not built (D-9).
 
 Constraints:
 - `UNIQUE (repair_request_id, garage_id) WHERE status IN ('SUBMITTED','ACCEPTED')`:
@@ -446,9 +462,9 @@ Constraints:
 - `UNIQUE (repair_request_id) WHERE status = 'ACCEPTED'`: **at most one
   accepted quote per request** (partial unique index).
 - `CHECK (total = labor_total + parts_total + diagnostic_total)`.
-- `CHECK` that each total is `>= 0`.
+- `CHECK` that each total is `>= 0` and `total > 0`.
 
-#### `quotation_items`
+#### `quotation_items` (built)
 | Column | Type | Notes |
 |---|---|---|
 | quotation_id | FK, cascade | |
@@ -462,29 +478,32 @@ Quotes are **immutable once submitted**. To change a quote, the garage
 withdraws it and submits a new one. This keeps what the customer compared
 auditable.
 
-#### `bookings`
+#### `bookings` (built)
 | Column | Type | Notes |
 |---|---|---|
 | repair_request_id | FK, **unique** | One booking per request |
 | quotation_id | FK, **unique** | |
 | customer_id, garage_id | FK, indexed | Denormalized for authorization queries |
 | status | varchar | See §6.3 |
-| scheduled_for | timestamptz, nullable | Scheduling and availability are **OPEN** (D-5) |
+| scheduled_for | timestamptz, nullable | The appointment the customer picked from the quote's options. A full calendar is **OPEN** (D-5) |
+| done_marked_at | timestamptz, nullable | When the garage last marked the repair done; starts the 3-day auto-confirm clock |
 | completed_at | timestamptz, nullable | |
+| completion_source | varchar, nullable | `CUSTOMER` \| `AUTO` \| `ADMIN`; set exactly when `COMPLETED` (CHECK) |
 
 The agreed price is **derived**, not stored: the accepted quotation's
 `total` plus the sum of `APPROVED` additional-work proposals.
 
-#### `booking_status_events` (append-only)
-`booking_id`, `from_status`, `to_status`, `actor_id`, `note`,
-`created_at`. Rows are written in the same transaction as every status
+#### `booking_status_events` (append-only, built)
+`booking_id`, `from_status`, `to_status`, `actor_id`, `actor_role`
+(`GARAGE` \| `CUSTOMER` \| `ADMIN` \| `SYSTEM`; `actor_id` is NULL
+exactly for `SYSTEM`), `note`, `created_at`. Rows are written in the same transaction as every status
 change. The application never updates or deletes them.
 
-#### `progress_updates`
-`booking_id`, `author_id`, `message` (text), `created_at`, plus attached
-photos via `attachments`.
+#### `progress_updates` (built)
+`booking_id`, `author_id`, `message` (text), `created_at`. Photos will
+attach via `attachments` once D-20 is decided.
 
-#### `additional_work_proposals`
+#### `additional_work_proposals` (built)
 | Column | Type | Notes |
 |---|---|---|
 | booking_id | FK, indexed | |
@@ -498,9 +517,16 @@ photos via `attachments`.
 
 `CHECK ((status = 'PENDING') = (decided_at IS NULL))`. A withdrawal also
 sets `decided_at` and `decided_by` to the garage user who withdrew it. Items live in `additional_work_items`, which has the same
-shape as `quotation_items`.
+shape as `quotation_items` but only `LABOR` and `PART` kinds.
 
-#### `reviews`
+#### `booking_disputes` (built)
+`booking_id`, `raised_by`, `reason`, `status` (`OPEN` \| `RESOLVED`),
+`resolution` (`COMPLETED` \| `BACK_TO_REPAIR`), `resolved_by`,
+`resolved_at`, `resolution_note`, `created_at`. A partial unique index
+allows one `OPEN` dispute per booking; CHECKs keep the resolution fields
+set exactly when `RESOLVED`.
+
+#### `reviews` (built as `garage_reviews` with `booking_id`, see above)
 | Column | Type | Notes |
 |---|---|---|
 | booking_id | FK, **unique** | One review per booking |
@@ -554,7 +580,7 @@ machines. The **customer-facing status** is derived:
 | Requested | request `OPEN`, no live quotes |
 | Quoted | request `OPEN`, ≥ 1 `SUBMITTED` quote |
 | Booked | booking `CONFIRMED` |
-| In Repair | booking `IN_REPAIR` |
+| In Repair | booking `IN_REPAIR`, `AWAITING_CONFIRMATION` or `DISPUTED` |
 | Completed | booking `COMPLETED` |
 
 Allowed transitions are defined in each module's `domain.py` as an
@@ -593,29 +619,34 @@ stateDiagram-v2
 
 `EXPIRED` is added only once D-9 is decided.
 
-### 6.3 Booking
+### 6.3 Booking (built; decisions 2026-12-13)
 
 ```mermaid
 stateDiagram-v2
-    [*] --> CONFIRMED : created on quote acceptance
+    [*] --> CONFIRMED : created on quote acceptance (D-10)
     CONFIRMED --> IN_REPAIR : garage starts work
-    IN_REPAIR --> COMPLETED : garage marks complete
+    IN_REPAIR --> AWAITING_CONFIRMATION : garage marks done
+    AWAITING_CONFIRMATION --> COMPLETED : customer confirms / 3 days pass (SYSTEM)
+    AWAITING_CONFIRMATION --> DISPUTED : customer reports a problem
+    DISPUTED --> COMPLETED : admin decides completed
+    DISPUTED --> IN_REPAIR : admin sends back to repair
     note right of IN_REPAIR
-      Cannot complete while an
-      additional-work proposal
-      is PENDING
+      Cannot be marked done while an
+      additional-work proposal is PENDING
     end note
 ```
 
-- Whether the garage must also confirm the booking (for example a
-  `PENDING_GARAGE_CONFIRMATION` state) is **OPEN** (D-10). The draft
-  assumes that submitting a quote is the garage's commitment, so
-  acceptance confirms the booking immediately.
-- Booking cancellation, no-shows, and disputes are **OPEN** (D-1, D-2).
-  No `CANCELLED` or `DISPUTED` states exist until they are decided.
-- Customer "completion confirmation" is not modelled. Completion is set
-  by the garage and is visible to the customer with evidence.
-  **OPEN**: should the customer confirm completion? (D-12)
+- The transition table, with the actors allowed for each move, is
+  `bookings/domain.py: TRANSITIONS`.
+- **Auto-confirm (D-12):** `AUTO_CONFIRM_DAYS` (default 3) after
+  `done_marked_at`, an `AWAITING_CONFIRMATION` booking becomes
+  `COMPLETED` with `completion_source = 'AUTO'`. There is no background
+  worker: overdue bookings are settled lazily whenever bookings are read
+  or changed, and `python -m app.modules.bookings.cli complete-overdue`
+  settles them all (run it on a schedule in deployed environments).
+- Completing a booking closes its request (`BOOKED → CLOSED`).
+- Booking cancellation and no-shows are still **OPEN** (D-1). Disputes
+  at other stages, and any money consequence, are **OPEN** (D-2).
 
 ### 6.4 Additional work proposal
 
@@ -708,20 +739,26 @@ UI action can do both, in one API call that runs one transaction.
 2. The customer is notified and approves or rejects it. The decision row
    records `decided_by`, `decided_at`, `decision_note`, and the amounts
    as they stood when decided. Amounts are immutable after submission.
-3. The booking cannot transition to `COMPLETED` while a proposal is
-   `PENDING`.
+3. The garage cannot mark the booking done (`AWAITING_CONFIRMATION`)
+   while a proposal is `PENDING`.
 4. The platform cannot technically stop a garage from doing unapproved
    physical work. The design guarantees that unapproved work never
    enters the agreed price and that the approval trail is auditable.
-   How disputes over this are resolved is **OPEN** (D-2).
+   A customer who disagrees with the finished repair opens a dispute
+   (§6.3); an admin decides. Money consequences remain **OPEN** (D-2, D-3).
 
-### 7.6 Review
+### 7.6 Review (built)
 
 A review is allowed only when `booking.status = 'COMPLETED'` and
 `booking.customer_id = current_user`. The unique index on `booking_id`
 allows one review per booking. A time window for reviewing and whether
 reviews can be edited are **OPEN** (D-13). The draft allows neither a
 window nor edits.
+
+The use case lives in `bookings` (it locks the booking and checks its
+status) and writes the row through `garages.add_booking_review`. The
+review appears on the booking for the customer, the booked garage and
+admins, on the garage's public reviews, and in its rating.
 
 ---
 
@@ -871,15 +908,16 @@ complete) are idempotent by design, as described in §7.3.
 |---|---|
 | Auth (**built**) | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` |
 | Users (**built**) | `PATCH /users/me` (own name, phone, language) |
-| Vehicles | `GET/POST /vehicles`, `GET/PATCH/DELETE /vehicles/{id}` (delete is blocked if the vehicle is referenced by a request) |
-| Repair requests (customer) | `GET/POST /repair-requests`, `GET/PATCH /repair-requests/{id}`, `POST /repair-requests/{id}/cancel`, `POST /repair-requests/{id}/attachments` |
-| Quotations (customer) | `GET /repair-requests/{id}/quotations`, `POST /repair-requests/{id}/quotations/{qid}/accept` |
-| Garage feed | `GET /garage/{garage_id}/repair-requests` (eligible, open), `GET /garage/{garage_id}/repair-requests/{id}` |
-| Quotations (garage) | `POST /garage/{garage_id}/repair-requests/{id}/quotations`, `POST /garage/{garage_id}/quotations/{qid}/withdraw`, `GET /garage/{garage_id}/quotations` |
-| Bookings | `GET /bookings`, `GET /bookings/{id}` (customer); `GET /garage/{garage_id}/bookings`, `POST /garage/{garage_id}/bookings/{id}/status` (garage) |
-| Tracking | `GET /bookings/{id}/progress`, `POST /garage/{garage_id}/bookings/{id}/progress` |
-| Additional work | `POST /garage/{garage_id}/bookings/{id}/additional-work`, `POST .../{pid}/withdraw`; `POST /bookings/{id}/additional-work/{pid}/approve`, `POST .../reject` |
-| Reviews | `POST /bookings/{id}/review` (Phase 4); `GET /garages/{slug}/reviews` (**built**) |
+| Vehicles (**built**) | `GET/POST /vehicles`, `GET/PATCH/DELETE /vehicles/{id}`. `DELETE` archives the vehicle: it leaves the owner's list and new requests, and requests and bookings that used it keep showing it. Managed on the customer's **My cars** page (`/cars`). |
+| Repair requests (customer, **built**) | `GET /repair-requests/eligible-garages?category_id&lat&lon`; `GET/POST /repair-requests` (POST: 10 per customer per hour); `GET /repair-requests/{id}`; `POST /repair-requests/{id}/cancel`. Editing (`PATCH`) and attachments are not built. |
+| Quotations (customer, **built**) | `GET /repair-requests/{id}/quotations?sort=price\|duration\|distance\|rating`; `POST /repair-requests/{id}/quotations/{qid}/accept` (body `{appointment}`; 201 new booking, 200 on a repeat) |
+| Garage feed (**built**) | `GET /garage/{garage_id}/repair-requests?status=` (requests sent to this garage), `GET /garage/{garage_id}/repair-requests/{id}` (approximate location only) |
+| Quotations (garage, **built**) | `POST /garage/{garage_id}/repair-requests/{id}/quotations`, `POST /garage/{garage_id}/quotations/{qid}/withdraw`, `GET /garage/{garage_id}/quotations` |
+| Bookings (**built**) | Customer: `GET /bookings?status&repair_request_id`, `GET /bookings/{id}`, `POST /bookings/{id}/confirm-completion`, `POST /bookings/{id}/dispute`. Garage: `GET /garage/{garage_id}/bookings`, `GET /garage/{garage_id}/bookings/{id}`, `POST /garage/{garage_id}/bookings/{id}/status` (`IN_REPAIR` or `AWAITING_CONFIRMATION`) |
+| Tracking (**built**) | `POST /garage/{garage_id}/bookings/{id}/progress`; updates are returned inside the booking |
+| Additional work (**built**) | `POST /garage/{garage_id}/bookings/{id}/additional-work`, `POST .../{pid}/withdraw`; `POST /bookings/{id}/additional-work/{pid}/approve`, `POST .../reject` |
+| Disputes (admin, **built**) | `GET /admin/disputes?status=OPEN\|RESOLVED`, `POST /admin/disputes/{id}/resolve` (`COMPLETED` or `BACK_TO_REPAIR`, with a note), `GET /admin/bookings/{id}` |
+| Reviews (**built**) | `POST /bookings/{id}/review` (customer, completed booking only, once: `{rating 1–5, comment?}`, 201 with the booking; `booking_not_completed`, `review_exists`); `GET /garages/{slug}/reviews` |
 | Garages (public, **built**) | `GET /service-categories`; `GET /garages` (filters `q`, `city`, `category`, `min_rating`, `sort=rating\|price\|distance`, optional `lat`/`lon`, paginated); `GET /garages/cities`; `GET /garages/{slug}` (profile; optional `lat`/`lon` adds the distance) |
 | Garage questions (**built**) | `GET /garages/{slug}/questions` (public); `POST /garages/{slug}/questions` (logged in, CSRF, 10 per user per hour); `POST /garages/{slug}/questions/{id}/answer` (`GARAGE_STAFF` member of that garage) |
 | Saved garages (**built**) | `GET /users/me/saved-garages`; `PUT` and `DELETE /users/me/saved-garages/{garage_id}` (idempotent); `GET /users/me/garages` (own memberships) |
@@ -913,6 +951,9 @@ sessions last at most 7 days and end after 24 hours of inactivity; a new
 customer is logged in straight after registering; registering an email that
 is already used returns `email_taken` (the user-enumeration trade-off is
 accepted); password reset waits for the email-provider decision (D-4).
+Until then an operator can set a new password with
+`python -m app.modules.accounts.cli set-password --email …` (prompted
+twice, never an argument); it logs the account out everywhere.
 
 - **Passwords:** hashed with **Argon2id** (`argon2-cffi` defaults).
   10–128 characters, and a short list of common passwords is refused
@@ -1064,6 +1105,8 @@ default CI run.
 | Observability | Structured JSON logs with a request ID. Error tracking tool: **OPEN**. |
 | Backups | Daily PostgreSQL backups plus point-in-time recovery if the host supports it. Restore is tested before launch. Retention and RPO/RTO targets are **OPEN** (D-7). |
 | Seed data | A CLI command creates the first admin and the service categories. No production data is ever used in tests. |
+| Garage setup | `garages.cli create-garage`, `verify-garage`, then `set-services --slug … --categories BRAKES ENGINE [--radius-km 15]`: a garage receives requests only when verified and offering the category. |
+| Scheduled job | `python -m app.modules.bookings.cli complete-overdue` completes bookings the customer left unconfirmed for `AUTO_CONFIRM_DAYS` (also settled lazily on use). |
 
 ---
 
@@ -1117,7 +1160,7 @@ these may be implemented until the owner decides them.
 | ID | Decision | Impact on design | Current draft position |
 |---|---|---|---|
 | D-1 | Cancellation rules and windows (request, booking, no-shows) | Adds `CANCELLED` booking states and possibly fees | **Partly decided 2026-12-10:** a customer cancels a request only before accepting an offer. Booking cancellation is still open. |
-| D-2 | Dispute workflow and responsibility | Adds a `DISPUTED` state and admin tools | Not designed |
+| D-2 | Dispute workflow and responsibility | Adds a `DISPUTED` state and admin tools | **Partly decided 2026-12-13:** a customer disputes a repair the garage marked done; an admin decides (completed or back to repair). Disputes at other stages, and any money consequence, are still open. |
 | D-3 | **Payments and refunds** (pay garage directly vs. platform integration) | `payments` module, booking payment status | Not implemented. Agreed price is derived for display only. |
 | D-4 | Notification channels (email / SMS / push) and providers | Email verification, password reset, `Notifier` adapters | In-app notifications only |
 | D-5 | Availability definition and maintenance; appointment scheduling | Garage calendar, `scheduled_for` semantics | `is_accepting_requests` toggle only |
@@ -1125,15 +1168,15 @@ these may be implemented until the owner decides them.
 | D-7 | SLAs, availability target, backup RPO/RTO | Hosting and backup configuration | Daily backups proposed |
 | D-8 | LLM provider; pgvector approval; assistant log retention | `LLMClient` implementation, retrieval | Full-text search retrieval, provider behind adapter |
 | D-9 | Quote validity and request expiry | `EXPIRED` states, scheduled job | Not designed |
-| D-10 | Must the garage confirm a booking after acceptance? | Extra booking state | No: acceptance confirms the booking |
+| D-10 | Must the garage confirm a booking after acceptance? | Extra booking state | **Decided 2026-12-13:** no, acceptance confirms the booking. |
 | D-11 | Login identifier (email vs. phone/OTP) and session approach | `accounts` module | **Decided 2026-12-10:** email + password, server-side sessions (7 days, 24 h idle). See §11. |
-| D-12 | Must the customer confirm completion? | Booking states, review eligibility | No: the garage marks completion |
+| D-12 | Must the customer confirm completion? | Booking states, review eligibility | **Decided 2026-12-13:** yes. The garage marks it done, the customer confirms or disputes; it completes automatically after 3 days. |
 | D-13 | Review editing and time window | `reviews` rules | No edits, no window |
 | D-14 | HEIC upload support | Image-processing dependency | Not supported |
 | D-15 | Hosting provider / region (data residency) | Deployment, S3 provider | Open |
 | D-16 | Garage verification and onboarding procedure | Admin workflow, required documents | **Partly decided 2026-12-10:** an admin creates garages and their owner accounts (CLI); garages start `PENDING` and the admin sets `VERIFIED`. Required documents are still open. |
 | D-17 | Legal / privacy terms; garage partner agreement | Consent records, data retention | Open |
-| D-18 | Subscriptions in MVP or later? | Billing model | Excluded from MVP |
+| D-18 | Subscriptions in MVP or later? | Billing model | Excluded from MVP. The owner wants premium users to send a request to 10 garages instead of 5 (2026-12-13), once subscriptions exist. |
 | D-19 | Contact disclosure: exact address and phone shown to the garage only after booking | Privacy, garage UX | Yes (proposed). **Decided 2026-12-10** that a user's own phone and email are never public; contact goes through in-app messages. |
 | D-20 | Photo storage and image dependencies (Pillow, MinIO + boto3 not approved) | §9, all uploads (community, requests, progress) | **Open**: needed before Phase 2 |
 | D-21 | Map tile provider for production | Map pages | Public OpenStreetMap tiles in development. Their usage policy does not allow heavy production traffic; choose a provider before launch. |
@@ -1147,3 +1190,6 @@ these may be implemented until the owner decides them.
 | 0.1 | 2026-12-06 | Initial draft for owner review |
 | 0.2 | 2026-12-10 | Owner decisions on accounts recorded (D-11, sessions, who can register, password reset deferred). Single `accounts` module replaces `auth` + `users`. Error codes are `snake_case` and `details` is a list. Health path is `/health`. Playwright lives in `frontend/e2e/`. `users`/`sessions` tables and §11 match the implementation. |
 | 0.3 | 2026-12-11 | Marketplace scope decisions recorded (§1.1, D-1, D-16, D-19). New open decisions D-20 (photo storage) and D-21 (map tiles). Garages module documented as built: tables (§5), listing and Azerbaijan location rules (§8, §8.1), endpoints (§10), demo data (§14.1). Service categories moved into `garages`. Prices shown as "AZN". |
+| 0.4 | 2026-12-13 | Repair workflow decisions recorded (§1.1, D-2, D-10, D-12, D-18). Built: `repair_requests` (requests, chosen recipients, quotations; the planned `quotations` and `matching` modules merged) and `bookings` (status history, progress, additional work, completion confirmation with 3-day auto-confirm, disputes; `tracking` and `additional_work` merged). §5 tables, §6.3 state machine, §7.5 and §10 endpoints match the implementation. Customer, garage and admin screens built in the web client. |
+| 0.5 | 2026-12-13 | Booking reviews built (§5 `garage_reviews.booking_id`, §7.6, §10). Operator `set-password` command (§11). `app/db/models.py` registers every module's tables for sessions and Alembic, so cross-module foreign keys resolve from any entry point. Garage staff and admins get their own navigation link. |
+| 0.6 | 2026-12-13 | Customer **My cars** page (add, edit, remove). §10 corrected: removing a vehicle archives it rather than being blocked. |

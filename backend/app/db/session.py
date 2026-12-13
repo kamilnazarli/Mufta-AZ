@@ -25,6 +25,10 @@ def get_engine() -> Engine:
 
 @lru_cache
 def get_sessionmaker() -> sessionmaker[Session]:
+    # Register every module's tables so cross-module foreign keys resolve,
+    # whichever entry point (API or command-line tool) opened the session.
+    import app.db.models  # noqa: F401, PLC0415
+
     return sessionmaker(bind=get_engine(), autoflush=False, expire_on_commit=False)
 
 

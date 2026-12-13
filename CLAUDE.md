@@ -103,6 +103,22 @@ PostgreSQL is the sole operational relational database for this project.
         start `PENDING` and an admin verifies them.
     -   Community posts by customers and garage staff; reports go to an
         admin review queue.
+-   Repair workflow (owner decisions, 2026-12-13; details in
+    `DESIGN.md` §1.1 and §6):
+    -   Phase 3 (requests, quotes, bookings) is built before Phase 2
+        (community).
+    -   A request goes to at most 5 garages the customer picks. Premium
+        users are to get 10 once subscriptions and payments are
+        decided; until then the limit is one setting for everyone.
+    -   Accepting a quote confirms the booking at once (D-10).
+    -   The garage marks the repair done; the customer then confirms
+        it. It completes automatically 3 days after the garage marked
+        it done if the customer does nothing (D-12).
+    -   A customer who disagrees opens a dispute instead of confirming.
+        It goes to an admin queue, and the admin decides: completed, or
+        back to repair (partly settles D-2).
+    -   The exact address is shown only to the booked garage; other
+        garages see the district and an approximate location.
     -   Approved new frontend dependencies: `leaflet`, `react-leaflet`,
         `@types/leaflet`. **Not approved:** Pillow, MinIO + boto3,
         Sonner. How uploaded photos are stored is open (`DESIGN.md`

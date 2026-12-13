@@ -176,8 +176,8 @@ class GarageReview(UUIDPrimaryKey, Base):
     """A garage review.
 
     Demo reviews carry a fictional author name and no user. Real reviews have
-    an author; from Phase 4 they also link the completed service request
-    (one review per request).
+    an author; those written through the app also link the completed booking
+    (one review per booking, DESIGN.md §7.6).
     """
 
     __tablename__ = "garage_reviews"
@@ -188,6 +188,7 @@ class GarageReview(UUIDPrimaryKey, Base):
             " OR (NOT is_demo AND author_id IS NOT NULL AND author_name IS NULL)",
             name="author_matches_demo_flag",
         ),
+        CheckConstraint("booking_id IS NULL OR NOT is_demo", name="demo_has_no_booking"),
     )
 
     garage_id: Mapped[uuid.UUID] = mapped_column(
@@ -197,6 +198,9 @@ class GarageReview(UUIDPrimaryKey, Base):
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=True, index=True
     )
     author_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    booking_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("bookings.id", ondelete="RESTRICT"), nullable=True, unique=True
+    )
     rating: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     comment: Mapped[str | None] = mapped_column(String(REVIEW_COMMENT_MAX_LENGTH), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())

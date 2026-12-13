@@ -1,4 +1,4 @@
-import { ClipboardList, UsersRound } from "lucide-react";
+import { UsersRound } from "lucide-react";
 import { BrowserRouter, Link, Route, Routes } from "react-router";
 
 import { AppShell } from "@/app/AppShell";
@@ -12,6 +12,18 @@ import { RequireAuth } from "@/features/accounts/RequireAuth";
 import { GarageProfilePage } from "@/features/garages/GarageProfilePage";
 import { GaragesPage } from "@/features/garages/GaragesPage";
 import { LandingPage } from "@/features/landing/LandingPage";
+import { AdminDisputesPage } from "@/features/repairs/AdminDisputesPage";
+import { BookingPage, MyBookingsPage } from "@/features/repairs/BookingPage";
+import {
+  GarageBookingPage,
+  GarageDashboardPage,
+  GarageHomePage,
+  GarageRequestPage,
+} from "@/features/repairs/GarageWorkspace";
+import { MyCarsPage } from "@/features/repairs/MyCarsPage";
+import { MyRequestsPage } from "@/features/repairs/MyRequestsPage";
+import { NewRequestPage } from "@/features/repairs/NewRequestPage";
+import { RequestDetailPage } from "@/features/repairs/RequestDetailPage";
 import { LocationProvider } from "@/shared/map/LocationProvider";
 import { ToastProvider } from "@/shared/ui/toaster";
 
@@ -40,23 +52,38 @@ export function AppRoutes() {
         />
         <Route
           path="/requests"
-          element={
-            <RequireAuth>
-              {() => (
-                <ComingSoonPage
-                  icon={ClipboardList}
-                  title="My Requests"
-                  intro="Describe a repair once and receive itemized offers from garages you choose."
-                  planned={[
-                    "Repair requests with your car, the problem, location and budget",
-                    "Nearby garages on a map, and choosing who receives your request",
-                    "Comparing garage offers side by side, and accepting one",
-                    "Following each request from open to completed",
-                  ]}
-                />
-              )}
-            </RequireAuth>
-          }
+          element={<RequireAuth>{(user) => <MyRequestsPage user={user} />}</RequireAuth>}
+        />
+        <Route
+          path="/requests/new"
+          element={<RequireAuth>{() => <NewRequestPage />}</RequireAuth>}
+        />
+        <Route
+          path="/requests/:requestId"
+          element={<RequireAuth>{() => <RequestDetailPage />}</RequireAuth>}
+        />
+        <Route path="/cars" element={<RequireAuth>{(user) => <MyCarsPage user={user} />}</RequireAuth>} />
+        <Route path="/bookings" element={<RequireAuth>{() => <MyBookingsPage />}</RequireAuth>} />
+        <Route
+          path="/bookings/:bookingId"
+          element={<RequireAuth>{() => <BookingPage />}</RequireAuth>}
+        />
+        <Route path="/garage" element={<RequireAuth>{(user) => <GarageHomePage user={user} />}</RequireAuth>} />
+        <Route
+          path="/garage/:garageId"
+          element={<RequireAuth>{() => <GarageDashboardPage />}</RequireAuth>}
+        />
+        <Route
+          path="/garage/:garageId/requests/:requestId"
+          element={<RequireAuth>{() => <GarageRequestPage />}</RequireAuth>}
+        />
+        <Route
+          path="/garage/:garageId/bookings/:bookingId"
+          element={<RequireAuth>{() => <GarageBookingPage />}</RequireAuth>}
+        />
+        <Route
+          path="/admin/disputes"
+          element={<RequireAuth>{(user) => <AdminDisputesPage user={user} />}</RequireAuth>}
         />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />

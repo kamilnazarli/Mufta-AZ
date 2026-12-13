@@ -4,10 +4,13 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, time
-from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 
 from app.core.geo import BAKU_TZ
+from app.core.money import CURRENCY, azn_amount, qepik_from_azn
+
+# Money helpers live in app.core.money; re-exported for existing imports.
+__all__ = ["CURRENCY", "azn_amount", "qepik_from_azn"]
 
 
 class VerificationStatus(StrEnum):
@@ -84,23 +87,6 @@ def is_open_at(slots: Iterable[OpeningSlot], moment: datetime) -> bool | None:
     return any(
         slot.weekday == local.weekday() and slot.opens_at <= now < slot.closes_at for slot in slots
     )
-
-
-# --- Money ----------------------------------------------------------------
-
-CURRENCY = "AZN"
-
-
-def qepik_from_azn(azn: int | float | str) -> int:
-    """Whole qəpik (1 AZN = 100 qəpik)."""
-    return int((Decimal(str(azn)) * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
-
-
-def azn_amount(qepik: int) -> str:
-    """2550 -> "25.50": a decimal string, so clients never parse money as a float."""
-    sign = "-" if qepik < 0 else ""
-    whole, minor = divmod(abs(qepik), 100)
-    return f"{sign}{whole}.{minor:02d}"
 
 
 # --- Listing ------------------------------------------------------------------

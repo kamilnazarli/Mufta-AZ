@@ -32,6 +32,10 @@ def delete_other_sessions(db: Session, *, user_id: uuid.UUID, keep_session_id: u
     )
 
 
+def delete_all_sessions(db: Session, *, user_id: uuid.UUID) -> None:
+    db.execute(delete(UserSession).where(UserSession.user_id == user_id))
+
+
 def get_session_with_user(db: Session, token_hash: bytes) -> tuple[UserSession, User] | None:
     row = db.execute(
         select(UserSession, User)

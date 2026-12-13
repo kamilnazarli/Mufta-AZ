@@ -1,0 +1,363 @@
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { FormError } from "@/features/accounts/FormField";
+import { formatDate, formatDistance, formatRating } from "@/features/garages/format";
+import { useResource } from "@/shared/api/useResource";
+import { useToast } from "@/shared/ui/toaster";
+
+import { bookingsApi, requestsApi } from "./api";
+import type { Quotation, QuoteSort, RepairRequest } from "./api";
+import { describeRepairError } from "./errors";
+import { Amount, Card, Detail, Empty, formatDateTime, formatHours, Loaded, Page, SelectField, StatusBadge } from "./ui";
+
+/** /requests/:id: the customer's request, its offers side by side, accept one. */
+export function RequestDetailPage() {
+  const { requestId = "" } = useParams();
+  const request = useResource(`request:${requestId}`, (signal) => requestsApi.get(requestId, { signal }));
+
+  return (
+    <Loaded resource={request}>
+      {(data) => <RequestView request={data} onChange={request.set} />}
+    </Loaded>
+  );
+}
+
+function RequestView({ request, onChange }: { request: RepairRequest; onChange: (r: RepairRequest) => void }) {
+  const toast = useToast();
+  const [cancelling, setCancelling] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function cancel() {
+    setCancelling(true);
+    setError(null);
+    try {
+      onChange(await requestsApi.cancel(request.id));
+      setConfirmCancel(false);
+      toast({ title: "Request cancelled" });
+    } catch (err) {
+      setError(describeRepairError(err));
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  return (
+    <Page
+      title={request.title}
+      intro={
+        <span className="flex flex-wrap items-center gap-2">
+          <StatusBadge status={request.status} /> Sent {formatDate(request.created_at)}
+        </span>
+      }
+      back={{ to: "/requests", label: "My Requests" }}
+      actions={
+        request.status === "OPEN" ? (
+          <Button variant="outline" onClick={() => setConfirmCancel(true)}>
+            Cancel request
+          </Button>
+        ) : null
+      }
+    >
+      {request.status !== "OPEN" && request.status !== "CANCELLED" ? <BookingLink requestId={request.id} /> : null}
+
+      <Card title="Request">
+        <dl className="grid gap-4 sm:grid-cols-2">
+          <Detail term="Car">
+            {request.vehicle
+              ? `${request.vehicle.make} ${request.vehicle.model} (${request.vehicle.year})`
+              : "—"}
+          </Detail>
+          <Detail term="Service">{request.category?.name_en ?? "—"}</Detail>
+          <Detail term="District">{request.district}</Detail>
+          <Detail term="Exact address">{request.address_details ?? "Not given"}</Detail>
+          <div className="sm:col-span-2">
+            <Detail term="Problem">
+              <span className="whitespace-pre-line">{request.symptoms}</span>
+            </Detail>
+          </div>
+          <div className="sm:col-span-2">
+            <Detail term="Sent to">{request.recipients.map((g) => g.name).join(", ") || "—"}</Detail>
+          </div>
+        </dl>
+      </Card>
+
+      {request.status === "CANCELLED" ? null : <Offers request={request} />}
+
+      <Dialog open={confirmCancel} onOpenChange={setConfirmCancel}>
+        <DialogContent>
+          <DialogTitle>Cancel this request?</DialogTitle>
+          <DialogDescription>
+            Garages can no longer send offers, and offers already sent are closed. This cannot be undone.
+          </DialogDescription>
+          <FormError message={error} />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setConfirmCancel(false)}>
+              Keep request
+            </Button>
+            <Button variant="destructive" onClick={() => void cancel()} disabled={cancelling}>
+              {cancelling ? "Cancelling…" : "Cancel request"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </Page>
+  );
+}
+
+function BookingLink({ requestId }: { requestId: string }) {
+  const booking = useResource(`booking-for:${requestId}`, (signal) => bookingsApi.forRequest(requestId, { signal }));
+  if (booking.status !== "ready" || !booking.data) return null;
+  return (
+    <Card tone="attention">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p>
+          <span className="font-semibold">Booked with {booking.data.garage?.name ?? "the garage"}.</span>{" "}
+          <StatusBadge status={booking.data.status} />
+        </p>
+        <Button asChild>
+          <Link to={`/bookings/${booking.data.id}`}>Follow the repair</Link>
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+const SORTS: { value: QuoteSort; label: string }[] = [
+  { value: "price", label: "Lowest total" },
+  { value: "duration", label: "Fastest" },
+  { value: "distance", label: "Nearest" },
+  { value: "rating", label: "Best rated" },
+];
+
+function Offers({ request }: { request: RepairRequest }) {
+  const [sort, setSort] = useState<QuoteSort>("price");
+  const [accepting, setAccepting] = useState<Quotation | null>(null);
+  const quotes = useResource(`quotes:${request.id}:${sort}:${request.status}`, (signal) =>
+    requestsApi.quotations(request.id, sort, { signal }),
+  );
+
+  return (
+    <Card
+      title={
+        <span className="flex flex-wrap items-center justify-between gap-3">
+          Offers
+          <SelectField
+            label="Sort offers"
+            className="w-44 text-sm font-normal"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as QuoteSort)}
+          >
+            {SORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </SelectField>
+        </span>
+      }
+    >
+      <Loaded resource={quotes}>
+        {(list) =>
+          list.length === 0 ? (
+            <Empty>No offers yet. Garages you chose can send one while the request is open.</Empty>
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {list.map((quote) => (
+                <QuoteCard
+                  key={quote.id}
+                  quote={quote}
+                  canAccept={request.status === "OPEN" && quote.status === "SUBMITTED"}
+                  onAccept={() => setAccepting(quote)}
+                />
+              ))}
+            </div>
+          )
+        }
+      </Loaded>
+      {accepting ? (
+        <AcceptDialog requestId={request.id} quote={accepting} onClose={() => setAccepting(null)} />
+      ) : null}
+    </Card>
+  );
+}
+
+export function QuoteCard({
+  quote,
+  canAccept,
+  onAccept,
+}: {
+  quote: Quotation;
+  canAccept?: boolean;
+  onAccept?: () => void;
+}) {
+  const closed = quote.status !== "SUBMITTED" && quote.status !== "ACCEPTED";
+  return (
+    <article
+      className={`rounded-xl border p-4 ${quote.status === "ACCEPTED" ? "border-emerald-400 bg-emerald-50/40" : "border-slate-200"} ${closed ? "opacity-70" : ""}`}
+      aria-label={`Offer from ${quote.garage?.name ?? "garage"}`}
+    >
+      <header className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="font-semibold">
+            {quote.garage ? (
+              <Link to={`/garages/${quote.garage.slug}`} className="hover:underline">
+                {quote.garage.name}
+              </Link>
+            ) : (
+              "Garage"
+            )}
+          </h3>
+          <p className="text-sm text-slate-600">
+            {quote.garage?.rating.average != null
+              ? `★ ${formatRating(quote.garage.rating.average)} (${quote.garage.rating.count})`
+              : "No reviews yet"}
+            {quote.distance_km != null ? ` · ${formatDistance(quote.distance_km)}` : ""}
+          </p>
+        </div>
+        <div className="flex flex-col items-end gap-1">
+          <StatusBadge status={quote.status} />
+          <span className="text-xs font-medium text-slate-600">
+            {quote.price_type === "CONFIRMED" ? "Confirmed price" : "Estimate – may change after inspection"}
+          </span>
+        </div>
+      </header>
+
+      <table className="mt-3 w-full text-sm">
+        <caption className="sr-only">Itemized price</caption>
+        <thead>
+          <tr className="text-left text-xs text-slate-500">
+            <th className="py-1 font-medium">Item</th>
+            <th className="py-1 text-right font-medium">Qty</th>
+            <th className="py-1 text-right font-medium">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {quote.items.map((item, i) => (
+            <tr key={i} className="border-t border-slate-100">
+              <td className="py-1.5">
+                <span className="mr-1 text-xs text-slate-500">{KIND_LABEL[item.kind]}</span>
+                {item.description}
+              </td>
+              <td className="py-1.5 text-right tabular-nums">{trimQty(item.quantity)}</td>
+              <td className="py-1.5 text-right">
+                <Amount money={item.line_total} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <dl className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-3 text-sm">
+        <Detail term="Labor">
+          <Amount money={quote.labor_total} />
+        </Detail>
+        <Detail term="Parts">
+          <Amount money={quote.parts_total} />
+        </Detail>
+        <Detail term="Diagnostic">
+          <Amount money={quote.diagnostic_total} />
+        </Detail>
+      </dl>
+      <div className="mt-3 flex items-end justify-between gap-2">
+        <div>
+          <p className="text-xs text-slate-500">Total</p>
+          <Amount money={quote.total} className="text-2xl font-bold" />
+        </div>
+        <p className="text-sm text-slate-700">Takes about {formatHours(quote.estimated_duration_hours)}</p>
+      </div>
+      {quote.notes ? <p className="mt-3 text-sm whitespace-pre-line text-slate-700">{quote.notes}</p> : null}
+      {quote.appointment_options.length > 0 ? (
+        <p className="mt-2 text-sm text-slate-600">
+          Can start: {quote.appointment_options.map(formatDateTime).join(" · ")}
+        </p>
+      ) : null}
+      {canAccept && onAccept ? (
+        <Button className="mt-4 w-full" onClick={onAccept}>
+          Accept this offer
+        </Button>
+      ) : null}
+    </article>
+  );
+}
+
+export const KIND_LABEL: Record<"LABOR" | "PART" | "DIAGNOSTIC", string> = {
+  LABOR: "Labor",
+  PART: "Part",
+  DIAGNOSTIC: "Diagnostic",
+};
+
+/** "1.00" -> "1", "1.50" -> "1.5". */
+export function trimQty(quantity: string): string {
+  return quantity.replace(/\.?0+$/, "");
+}
+
+function AcceptDialog({ requestId, quote, onClose }: { requestId: string; quote: Quotation; onClose: () => void }) {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [appointment, setAppointment] = useState<string>(quote.appointment_options[0] ?? "");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function accept() {
+    setPending(true);
+    setError(null);
+    try {
+      const booking = await requestsApi.accept(requestId, quote.id, appointment || null);
+      toast({ title: "Booked", description: `${quote.garage?.name ?? "The garage"} has your booking.` });
+      void navigate(`/bookings/${booking.id}`);
+    } catch (err) {
+      setError(describeRepairError(err));
+      setPending(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
+      <DialogContent>
+        <DialogTitle>Accept the offer from {quote.garage?.name ?? "this garage"}?</DialogTitle>
+        <DialogDescription>
+          This books the garage right away. The other offers are closed and you can no longer cancel the request.
+        </DialogDescription>
+        <dl className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3">
+          <Detail term="Total">
+            <Amount money={quote.total} className="font-semibold" />
+          </Detail>
+          <Detail term="Price">{quote.price_type === "CONFIRMED" ? "Confirmed" : "Estimate"}</Detail>
+          <Detail term="Takes about">{formatHours(quote.estimated_duration_hours)}</Detail>
+        </dl>
+        {quote.appointment_options.length > 0 ? (
+          <fieldset className="grid gap-2">
+            <legend className="mb-1 font-medium">When should the garage start?</legend>
+            {quote.appointment_options.map((option) => (
+              <label key={option} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="appointment"
+                  value={option}
+                  checked={appointment === option}
+                  onChange={() => setAppointment(option)}
+                />
+                {formatDateTime(option)}
+              </label>
+            ))}
+          </fieldset>
+        ) : (
+          <p className="text-slate-600">The garage did not offer start times.</p>
+        )}
+        <FormError message={error} />
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Not now
+          </Button>
+          <Button onClick={() => void accept()} disabled={pending}>
+            {pending ? "Booking…" : `Accept and book`}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

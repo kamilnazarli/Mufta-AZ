@@ -10,7 +10,7 @@ question is "not found", so garage IDs and question IDs cannot be probed.
 
 import uuid
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, time
 
@@ -21,6 +21,7 @@ from app.core.geo import in_azerbaijan
 from app.modules.accounts import service as accounts
 from app.modules.garages import repository
 from app.modules.garages.domain import (
+    MembershipRole,
     OpeningSlot,
     SortOrder,
     VerificationStatus,
@@ -232,6 +233,42 @@ def list_reviews(
     return [_review(r, names) for r in reviews], total
 
 
+def add_booking_review(
+    db: Session,
+    *,
+    garage_id: uuid.UUID,
+    booking_id: uuid.UUID,
+    author_id: uuid.UUID,
+    rating: int,
+    comment: str | None,
+) -> None:
+    """Add the customer's review of a completed booking (not committed).
+
+    Only the bookings module calls this, after checking that the booking is
+    the author's and is completed; it owns the transaction. The unique
+    `booking_id` keeps it to one review per booking.
+    """
+    db.add(
+        GarageReview(
+            garage_id=garage_id,
+            booking_id=booking_id,
+            author_id=author_id,
+            rating=rating,
+            comment=comment,
+        )
+    )
+    db.flush()
+
+
+def reviews_by_booking(
+    db: Session, booking_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, ReviewView]:
+    """The review of each booking that has one."""
+    reviews = repository.reviews_by_booking(db, booking_ids)
+    names = accounts.public_names(db, (r.author_id for r in reviews.values() if r.author_id))
+    return {booking_id: _review(r, names) for booking_id, r in reviews.items()}
+
+
 def list_questions(
     db: Session, *, slug: str, include_demo: bool, limit: int, offset: int
 ) -> tuple[list[QuestionView], int]:
@@ -308,6 +345,97 @@ def my_memberships(db: Session, *, user_id: uuid.UUID) -> list[MembershipView]:
         MembershipView(garage.id, garage.slug, garage.name, role)
         for garage, role in repository.memberships_of(db, user_id)
     ]
+
+
+# --- Public interface for other modules (matching, summaries, membership) -------
+
+
+@dataclass(frozen=True)
+class GarageSummaryView:
+    """What other modules show about a garage next to a request, quote or booking.
+
+    Only public business details: name, address and business contacts.
+    """
+
+    id: uuid.UUID
+    slug: str
+    name: str
+    city: str
+    district: str | None
+    address_line: str
+    phone: str | None
+    email: str | None
+    latitude: float
+    longitude: float
+    rating: RatingView
+    verification_status: VerificationStatus
+
+
+@dataclass(frozen=True)
+class EligibleGarageView:
+    garage: GarageSummaryView
+    distance_km: float
+
+
+def get_active_category(db: Session, category_id: uuid.UUID) -> CategoryView | None:
+    category = repository.get_active_category(db, category_id)
+    return _category(category) if category is not None else None
+
+
+def categories_by_id(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, CategoryView]:
+    return {c.id: _category(c) for c in repository.categories_by_id(db, ids)}
+
+
+def eligible_garages(
+    db: Session,
+    *,
+    category_id: uuid.UUID,
+    lat: float,
+    lon: float,
+    garage_ids: Iterable[uuid.UUID] | None = None,
+    limit: int | None = None,
+) -> list[EligibleGarageView]:
+    """Garages eligible for a request at (lat, lon) in the category, nearest first.
+
+    Rule-based (DESIGN.md §8): verified, real, accepting requests, offers the
+    category, and the location is within the garage's service radius.
+    """
+    rows = repository.eligible_for_request(
+        db, category_id=category_id, lat=lat, lon=lon, garage_ids=garage_ids, limit=limit
+    )
+    return [
+        EligibleGarageView(_summary(garage, average, count), distance)
+        for garage, distance, average, count in rows
+    ]
+
+
+def garage_summaries(
+    db: Session, garage_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, GarageSummaryView]:
+    return {g.id: _summary(g, a, c) for g, a, c in repository.summaries(db, garage_ids)}
+
+
+def member_role(db: Session, *, user_id: uuid.UUID, garage_id: uuid.UUID) -> MembershipRole | None:
+    """The user's role in the garage, or None when they are not a member."""
+    role = repository.membership_role(db, user_id, garage_id)
+    return MembershipRole(role) if role is not None else None
+
+
+def _summary(garage: Garage, average: float | None, count: int) -> GarageSummaryView:
+    return GarageSummaryView(
+        id=garage.id,
+        slug=garage.slug,
+        name=garage.name,
+        city=garage.city,
+        district=garage.district,
+        address_line=garage.address_line,
+        phone=garage.phone,
+        email=garage.email,
+        latitude=float(garage.latitude),
+        longitude=float(garage.longitude),
+        rating=RatingView(round(average, 2) if average is not None else None, count),
+        verification_status=VerificationStatus(garage.verification_status),
+    )
 
 
 # --- Helpers -----------------------------------------------------------------------

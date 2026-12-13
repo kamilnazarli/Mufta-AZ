@@ -275,3 +275,39 @@ def test_cli_rejects_existing_email(
 def _login_status(client: TestClient, email: str) -> int:
     response = client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
     return int(response.status_code)
+
+
+# --- set-password CLI -------------------------------------------------------
+
+
+def _set_password(monkeypatch: pytest.MonkeyPatch, email: str, password: str) -> int:
+    monkeypatch.setattr("sys.stdin", io.StringIO(f"{password}\n"))
+    return cli.main(["set-password", "--email", email, "--password-stdin"])
+
+
+def test_cli_set_password_replaces_it_and_logs_out_everywhere(
+    api_client: TestClient, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _register(api_client)
+    assert api_client.get("/api/v1/auth/me").status_code == 200
+
+    code = _set_password(monkeypatch, "KAMAL@example.az", NEW_PASSWORD)
+
+    assert code == 0
+    assert NEW_PASSWORD not in capsys.readouterr().out
+    # The existing session is gone, the old password no longer works, the new one does.
+    assert api_client.get("/api/v1/auth/me").status_code == 401
+    assert _login_status(api_client, "kamal@example.az") == 401
+    response = api_client.post(
+        "/api/v1/auth/login", json={"email": "kamal@example.az", "password": NEW_PASSWORD}
+    )
+    assert response.status_code == 200
+
+
+def test_cli_set_password_rejects_unknown_email_and_weak_password(
+    api_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _set_password(monkeypatch, "nobody@example.az", NEW_PASSWORD) == 1
+    _register(api_client)
+    assert _set_password(monkeypatch, "kamal@example.az", "short") == 1
+    assert _login_status(api_client, "kamal@example.az") == 200
