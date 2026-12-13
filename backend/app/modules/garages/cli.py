@@ -131,6 +131,22 @@ def _set_status(status: VerificationStatus) -> Callable[[argparse.Namespace], in
     return handler
 
 
+def _set_services(args: argparse.Namespace) -> int:
+    try:
+        radius = Decimal(args.radius_km) if args.radius_km else None
+    except InvalidOperation:
+        print("Invalid radius.", file=sys.stderr)
+        return 1
+    codes = [c.strip().upper() for c in args.categories if c.strip()]
+
+    def action() -> str:
+        with get_sessionmaker()() as db:
+            admin.set_services(db, slug=args.slug, category_codes=codes, service_radius_km=radius)
+        return f"{args.slug}: offers {', '.join(codes) or 'nothing'}"
+
+    return _run(action)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="garages", description="Garage administration")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -156,6 +172,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--password-stdin", action="store_true", help="Read the owner password from stdin"
     )
     create.set_defaults(handler=_create_garage)
+
+    services = commands.add_parser(
+        "set-services", help="Set the service categories a garage offers (and its radius)"
+    )
+    services.add_argument("--slug", required=True)
+    services.add_argument(
+        "--categories", nargs="*", default=[], help="Category codes, e.g. BRAKES ENGINE"
+    )
+    services.add_argument("--radius-km", help="Service radius in km (default 15)")
+    services.set_defaults(handler=_set_services)
 
     for name, status, help_text in (
         ("verify-garage", VerificationStatus.VERIFIED, "Mark a garage verified (listed)"),

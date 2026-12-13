@@ -110,6 +110,46 @@ def set_verification(db: Session, *, slug: str, status: VerificationStatus) -> N
     db.commit()
 
 
+def set_services(
+    db: Session,
+    *,
+    slug: str,
+    category_codes: Sequence[str],
+    service_radius_km: Decimal | None = None,
+) -> None:
+    """Replace the categories a garage offers (no prices), and optionally its service radius.
+
+    These decide which repair requests the garage is eligible for (DESIGN.md §8).
+    """
+    garage = db.scalars(select(Garage).where(Garage.slug == slug)).one_or_none()
+    if garage is None:
+        raise AppError(404, "not_found", "Garage not found.")
+    codes = list(dict.fromkeys(category_codes))
+    categories = db.scalars(
+        select(ServiceCategory).where(
+            ServiceCategory.code.in_(codes), ServiceCategory.is_active.is_(True)
+        )
+    ).all()
+    unknown = set(codes) - {c.code for c in categories}
+    if unknown:
+        raise AppError(422, "unknown_category", f"Unknown categories: {', '.join(sorted(unknown))}")
+    if service_radius_km is not None and not (0 < service_radius_km <= 500):
+        raise AppError(422, "invalid_radius", "The service radius must be between 0 and 500 km.")
+    existing = {
+        s.service_category_id: s
+        for s in db.scalars(select(GarageService).where(GarageService.garage_id == garage.id))
+    }
+    wanted = {c.id for c in categories}
+    for category_id, row in existing.items():
+        if category_id not in wanted:
+            db.delete(row)
+    for category_id in wanted - existing.keys():
+        db.add(GarageService(garage_id=garage.id, service_category_id=category_id))
+    if service_radius_km is not None:
+        garage.service_radius_km = service_radius_km
+    db.commit()
+
+
 def seed_demo(db: Session, garages: Sequence[DemoGarage], *, now: datetime) -> SeedResult:
     """Insert or refresh the demo garages (matched by slug). Safe to repeat.
 

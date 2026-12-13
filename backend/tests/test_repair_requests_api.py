@@ -1,0 +1,347 @@
+"""API tests for repair requests and quotations against the PostgreSQL test database."""
+
+import threading
+import uuid
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
+from app.core.config import get_settings
+from app.db.session import get_sessionmaker
+from app.modules.repair_requests.models import Quotation
+from tests.market import API, HERE, Market, error, market
+
+__all__ = ["market"]
+
+
+def _created(market: Market, **overrides: Any) -> dict[str, Any]:
+    response = market.new_request(**overrides)
+    assert response.status_code == 201, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+# --- Eligible garages ----------------------------------------------------------------
+
+
+def test_eligible_garages_follow_the_matching_rules(market: Market) -> None:
+    response = market.customer.get(
+        "/repair-requests/eligible-garages",
+        params={"category_id": str(market.categories["BRAKES"]), "lat": HERE[0], "lon": HERE[1]},
+    )
+    assert response.status_code == 200
+    ids = [g["garage"]["id"] for g in response.json()]
+    # Verified, offers brakes, within radius; pending, far, tyres-only and demo are excluded.
+    assert set(ids) == {str(market.garage_a), str(market.garage_b)}
+    distances = [g["distance_km"] for g in response.json()]
+    assert distances == sorted(distances)
+
+
+def test_eligible_garages_refuse_locations_outside_azerbaijan(market: Market) -> None:
+    response = market.customer.get(
+        "/repair-requests/eligible-garages",
+        params={"category_id": str(market.categories["BRAKES"]), "lat": 41.7, "lon": 44.8},
+    )
+    assert response.status_code == 200  # Tbilisi is inside the box (a sanity check only)
+    response = market.customer.get(
+        "/repair-requests/eligible-garages",
+        params={"category_id": str(market.categories["BRAKES"]), "lat": 55.75, "lon": 37.6},
+    )
+    assert response.status_code == 422
+    assert error(response) == "location_outside_azerbaijan"
+
+
+# --- Creating requests --------------------------------------------------------------------
+
+
+def test_customer_creates_a_request(market: Market) -> None:
+    body = _created(market)
+    assert body["status"] == "OPEN"
+    assert body["address_details"] == "Füzuli küç. 10, mənzil 5"
+    assert {g["id"] for g in body["recipients"]} == {str(market.garage_a), str(market.garage_b)}
+    assert body["vehicle"]["plate_number"] == "10-AB-123"
+    assert body["category"]["code"] == "BRAKES"
+    assert body["live_quote_count"] == 0
+    assert "customer_id" not in body
+
+
+@pytest.mark.parametrize(
+    ("garage", "code"),
+    [
+        ("garage_pending", "garage_not_eligible"),
+        ("garage_far", "garage_not_eligible"),
+        ("garage_tyres", "garage_not_eligible"),
+        ("garage_demo", "garage_not_eligible"),
+    ],
+)
+def test_only_eligible_garages_can_receive_a_request(
+    market: Market, garage: str, code: str
+) -> None:
+    response = market.new_request(garage_ids=[str(getattr(market, garage))])
+    assert response.status_code == 422
+    assert error(response) == code
+
+
+def test_recipient_limit_comes_from_settings(
+    market: Market, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MAX_REQUEST_RECIPIENTS", "1")
+    get_settings.cache_clear()
+    response = market.new_request()
+    assert response.status_code == 422
+    assert error(response) == "too_many_garages"
+    # Duplicates count once.
+    assert market.new_request(garage_ids=[str(market.garage_a)] * 3).status_code == 201
+
+
+def test_request_input_is_validated(market: Market) -> None:
+    other_car = market.other_customer.post(
+        "/vehicles", {"make": "Lada", "model": "Niva", "year": 2010}
+    ).json()["id"]
+    cases = [
+        ({"vehicle_id": other_car}, "invalid_vehicle"),
+        ({"vehicle_id": str(uuid.uuid4())}, "invalid_vehicle"),
+        ({"service_category_id": str(uuid.uuid4())}, "invalid_category"),
+        ({"latitude": 55.75, "longitude": 37.6}, "location_outside_azerbaijan"),
+        ({"garage_ids": []}, "validation_error"),
+        ({"symptoms": "short"}, "validation_error"),
+        ({"total": "10"}, "validation_error"),
+        ({"status": "BOOKED"}, "validation_error"),
+    ]
+    for overrides, code in cases:
+        response = market.new_request(**overrides)
+        assert response.status_code == 422, (overrides, response.text)
+        assert error(response) == code, overrides
+
+
+def test_only_customers_create_requests(market: Market) -> None:
+    response = market.staff_a.post("/repair-requests", {})
+    assert response.status_code == 403
+    anonymous = TestClient(market.customer.client.app)
+    assert anonymous.post(f"{API}/repair-requests", json={}).status_code == 401
+
+
+def test_create_needs_csrf(market: Market) -> None:
+    response = market.customer.client.post(f"{API}/repair-requests", json={})
+    assert response.status_code == 403
+    assert error(response) == "csrf_failed"
+
+
+def test_customers_see_only_their_own_requests(market: Market) -> None:
+    request_id = _created(market)["id"]
+    listing = market.customer.get("/repair-requests").json()
+    assert [r["id"] for r in listing["items"]] == [request_id]
+    assert market.other_customer.get("/repair-requests").json()["total"] == 0
+    assert market.other_customer.get(f"/repair-requests/{request_id}").status_code == 404
+    assert market.other_customer.post(f"/repair-requests/{request_id}/cancel").status_code == 404
+    assert market.other_customer.get(f"/repair-requests/{request_id}/quotations").status_code == 404
+
+
+def test_status_filter(market: Market) -> None:
+    first = _created(market)["id"]
+    _created(market)
+    market.customer.post(f"/repair-requests/{first}/cancel")
+    cancelled = market.customer.get("/repair-requests", params={"status": "CANCELLED"}).json()
+    assert [r["id"] for r in cancelled["items"]] == [first]
+
+
+# --- Garage feed ------------------------------------------------------------------------
+
+
+def test_garage_sees_requests_sent_to_it_without_the_exact_address(market: Market) -> None:
+    request_id = _created(market, garage_ids=[str(market.garage_a)])["id"]
+    feed = market.staff_a.get(f"/garage/{market.garage_a}/repair-requests").json()
+    assert [r["id"] for r in feed["items"]] == [request_id]
+    item = feed["items"][0]
+    assert "address_details" not in item
+    assert "latitude" not in item
+    assert item["approximate_latitude"] == round(HERE[0], 2)
+    assert item["vehicle"]["plate_number"] is None
+    assert item["customer_name"] == "Aysel T."
+    assert item["my_quotation"] is None
+
+    # Garage B was not chosen: nothing in its feed, and the request is "not found".
+    assert market.staff_b.get(f"/garage/{market.garage_b}/repair-requests").json()["total"] == 0
+    path = f"/garage/{market.garage_b}/repair-requests/{request_id}"
+    assert market.staff_b.get(path).status_code == 404
+
+
+def test_garage_routes_need_membership(market: Market) -> None:
+    request_id = _created(market)["id"]
+    # Staff of B acting as garage A: the garage does not exist for them.
+    response = market.staff_b.get(f"/garage/{market.garage_a}/repair-requests")
+    assert response.status_code == 404
+    response = market.quote(market.staff_b, market.garage_a, request_id)
+    assert response.status_code == 404
+    # Customers cannot use garage routes at all.
+    assert market.customer.get(f"/garage/{market.garage_a}/repair-requests").status_code == 403
+
+
+# --- Quotations ---------------------------------------------------------------------------
+
+
+def test_garage_submits_an_itemized_quote_with_server_totals(market: Market) -> None:
+    request_id = _created(market)["id"]
+    response = market.quote(market.staff_a, market.garage_a, request_id)
+    assert response.status_code == 201, response.text
+    quote = response.json()
+    # 1.5 × 30 = 45.00 labor; 2 × 45.25 = 90.50 parts; 0 diagnostic.
+    assert quote["labor_total"] == {"amount": "45.00", "currency": "AZN"}
+    assert quote["parts_total"]["amount"] == "90.50"
+    assert quote["diagnostic_total"]["amount"] == "0.00"
+    assert quote["total"]["amount"] == "135.50"
+    assert [i["line_total"]["amount"] for i in quote["items"]] == ["45.00", "90.50", "0.00"]
+    assert quote["status"] == "SUBMITTED"
+    assert quote["price_type"] == "ESTIMATE"
+
+    feed = market.staff_a.get(f"/garage/{market.garage_a}/repair-requests").json()
+    assert feed["items"][0]["my_quotation"]["id"] == quote["id"]
+    assert market.customer.get(f"/repair-requests/{request_id}").json()["live_quote_count"] == 1
+
+
+def test_client_totals_are_rejected(market: Market) -> None:
+    request_id = _created(market)["id"]
+    response = market.quote(market.staff_a, market.garage_a, request_id, total="1.00")
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        [],
+        [{"kind": "LABOR", "description": "x", "quantity": "0", "unit_price": "10"}],
+        [{"kind": "LABOR", "description": "x", "quantity": "1", "unit_price": "-1"}],
+        [{"kind": "LABOR", "description": "x", "quantity": "1", "unit_price": "1.005"}],
+        [{"kind": "LABOR", "description": "x", "quantity": "1", "unit_price": "1e3"}],
+        [{"kind": "TIP", "description": "x", "quantity": "1", "unit_price": "1"}],
+        [{"kind": "LABOR", "description": "", "quantity": "1", "unit_price": "1"}],
+    ],
+)
+def test_quote_items_are_validated(market: Market, items: list[Any]) -> None:
+    request_id = _created(market)["id"]
+    response = market.quote(market.staff_a, market.garage_a, request_id, items=items)
+    assert response.status_code == 422, response.text
+
+
+def test_zero_total_quote_is_rejected(market: Market) -> None:
+    request_id = _created(market)["id"]
+    items = [
+        {"kind": "DIAGNOSTIC", "description": "Free check", "quantity": "1", "unit_price": "0"}
+    ]
+    response = market.quote(market.staff_a, market.garage_a, request_id, items=items)
+    assert response.status_code == 422
+    assert error(response) == "total_not_positive"
+
+
+def test_appointment_options_must_be_in_the_future(market: Market) -> None:
+    request_id = _created(market)["id"]
+    response = market.quote(
+        market.staff_a, market.garage_a, request_id, appointment_options=["2020-01-01T10:00:00Z"]
+    )
+    assert response.status_code == 422
+    assert error(response) == "invalid_appointment"
+    naive = market.quote(
+        market.staff_a, market.garage_a, request_id, appointment_options=["2030-01-01T10:00:00"]
+    )
+    assert naive.status_code == 422
+
+
+def test_one_live_quote_per_garage(market: Market) -> None:
+    request_id = _created(market)["id"]
+    first = market.quote(market.staff_a, market.garage_a, request_id)
+    assert first.status_code == 201
+    again = market.quote(market.staff_a, market.garage_a, request_id)
+    assert again.status_code == 409
+    assert error(again) == "quotation_exists"
+
+    # Withdraw, then a new offer is allowed. Withdrawing twice is fine.
+    path = f"/garage/{market.garage_a}/quotations/{first.json()['id']}/withdraw"
+    assert market.staff_a.post(path).json()["status"] == "WITHDRAWN"
+    assert market.staff_a.post(path).status_code == 200
+    assert market.quote(market.staff_a, market.garage_a, request_id).status_code == 201
+
+
+def test_concurrent_duplicate_quotes_create_only_one(market: Market) -> None:
+    request_id = _created(market)["id"]
+    results: list[int] = []
+
+    def submit() -> None:
+        results.append(market.quote(market.staff_a, market.garage_a, request_id).status_code)
+
+    threads = [threading.Thread(target=submit) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == [201, 409, 409, 409]
+    with get_sessionmaker()() as db:
+        count = db.scalar(select(func.count()).select_from(Quotation))
+    assert count == 1
+
+
+def test_garage_that_lost_eligibility_cannot_quote(market: Market) -> None:
+    request_id = _created(market)["id"]
+    with get_sessionmaker()() as db:
+        from app.modules.garages.models import Garage
+
+        garage = db.get(Garage, market.garage_a)
+        assert garage is not None
+        garage.is_accepting_requests = False
+        db.commit()
+    response = market.quote(market.staff_a, market.garage_a, request_id)
+    assert response.status_code == 409
+    assert error(response) == "garage_not_eligible"
+
+
+def test_cancelled_request_takes_no_quotes(market: Market) -> None:
+    request_id = _created(market)["id"]
+    quote_id = market.quote(market.staff_a, market.garage_a, request_id).json()["id"]
+    cancelled = market.customer.post(f"/repair-requests/{request_id}/cancel")
+    assert cancelled.json()["status"] == "CANCELLED"
+    assert market.customer.post(f"/repair-requests/{request_id}/cancel").status_code == 200
+
+    response = market.quote(market.staff_b, market.garage_b, request_id)
+    assert response.status_code == 409
+    assert error(response) == "request_not_open"
+    quotes = market.customer.get(f"/repair-requests/{request_id}/quotations").json()
+    assert [(q["id"], q["status"]) for q in quotes] == [(quote_id, "NOT_SELECTED")]
+    withdraw = market.staff_a.post(f"/garage/{market.garage_a}/quotations/{quote_id}/withdraw")
+    assert withdraw.status_code == 409
+
+
+def test_customer_compares_quotes(market: Market) -> None:
+    request_id = _created(market)["id"]
+    cheap = market.quote(
+        market.staff_b,
+        market.garage_b,
+        request_id,
+        estimated_duration_hours=8,
+        items=[{"kind": "LABOR", "description": "All", "quantity": "1", "unit_price": "50"}],
+    ).json()
+    dear = market.quote(market.staff_a, market.garage_a, request_id).json()
+
+    by_price = market.customer.get(f"/repair-requests/{request_id}/quotations").json()
+    assert [q["id"] for q in by_price] == [cheap["id"], dear["id"]]
+    by_duration = market.customer.get(
+        f"/repair-requests/{request_id}/quotations", params={"sort": "duration"}
+    ).json()
+    assert [q["id"] for q in by_duration] == [dear["id"], cheap["id"]]
+    assert all(q["distance_km"] is not None for q in by_price)
+    assert by_price[0]["garage"]["name"] == "Garage B"
+
+    # A withdrawn quote disappears from the comparison.
+    market.staff_b.post(f"/garage/{market.garage_b}/quotations/{cheap['id']}/withdraw")
+    remaining = market.customer.get(f"/repair-requests/{request_id}/quotations").json()
+    assert [q["id"] for q in remaining] == [dear["id"]]
+
+
+def test_garage_lists_its_quotes(market: Market) -> None:
+    request_id = _created(market)["id"]
+    quote_id = market.quote(market.staff_a, market.garage_a, request_id).json()["id"]
+    listing = market.staff_a.get(f"/garage/{market.garage_a}/quotations").json()
+    assert [q["id"] for q in listing["items"]] == [quote_id]
+    assert market.staff_b.get(f"/garage/{market.garage_b}/quotations").json()["total"] == 0
+    withdraw = market.staff_b.post(f"/garage/{market.garage_b}/quotations/{quote_id}/withdraw")
+    assert withdraw.status_code == 404

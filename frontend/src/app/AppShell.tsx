@@ -35,6 +35,24 @@ export const MAIN_NAV = [
   { to: "/requests", label: "My Requests", end: false },
 ] as const;
 
+type NavItem = { to: string; label: string; end: boolean };
+
+/**
+ * The main navigation for the current visitor. Garage staff and admins get
+ * their own workspace instead of "My Requests" (a convenience: the API
+ * checks every role on its own).
+ */
+export function useMainNav(): readonly NavItem[] {
+  const { state } = useAuth();
+  const role = state.status === "authenticated" ? state.user.role : null;
+  return MAIN_NAV.map((item): NavItem => {
+    if (item.to !== "/requests") return item;
+    if (role === "GARAGE_STAFF") return { to: "/garage", label: "Garage workspace", end: false };
+    if (role === "ADMIN") return { to: "/admin/disputes", label: "Disputes", end: false };
+    return item;
+  });
+}
+
 /** Informational sections of the home page, linked from the footer. */
 export const ABOUT_LINKS = [
   { to: "/#why", label: "Why Mufta.az" },
@@ -86,13 +104,14 @@ function navLinkClass({ isActive }: { isActive: boolean }) {
 }
 
 function SiteHeader() {
+  const nav = useMainNav();
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-navy-950/95 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
         <Logo inverted />
         <nav aria-label="Main" className="hidden md:block">
           <ul className="flex items-center gap-1">
-            {MAIN_NAV.map((item) => (
+            {nav.map((item) => (
               <li key={item.to}>
                 <NavLink to={item.to} end={item.end} className={navLinkClass}>
                   {item.label}
@@ -177,6 +196,11 @@ function AccountMenu({ user }: { user: User }) {
         <DropdownMenuItem asChild>
           <Link to="/requests">My requests</Link>
         </DropdownMenuItem>
+        {user.role === "CUSTOMER" ? (
+          <DropdownMenuItem asChild>
+            <Link to="/cars">My cars</Link>
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => void handleLogout()}>
           <LogOut aria-hidden="true" />
@@ -189,6 +213,7 @@ function AccountMenu({ user }: { user: User }) {
 
 function MobileMenu() {
   const { state } = useAuth();
+  const nav = useMainNav();
   const handleLogout = useLogout();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
@@ -218,7 +243,7 @@ function MobileMenu() {
         </SheetHeader>
         <nav aria-label="Mobile" className="px-4">
           <ul className="grid gap-1">
-            {MAIN_NAV.map((item) => (
+            {nav.map((item) => (
               <li key={item.to}>
                 {/* Closed by onClick: SheetClose's asChild would flatten NavLink's
                     function className into a string and lose the active style. */}
@@ -227,6 +252,13 @@ function MobileMenu() {
                 </NavLink>
               </li>
             ))}
+            {state.status === "authenticated" && state.user.role === "CUSTOMER" ? (
+              <li>
+                <NavLink to="/cars" className={mobileLink} onClick={close}>
+                  My cars
+                </NavLink>
+              </li>
+            ) : null}
             {state.status === "authenticated" ? (
               <li>
                 <NavLink to="/account" className={mobileLink} onClick={close}>
@@ -273,6 +305,7 @@ function MobileMenu() {
 }
 
 function SiteFooter() {
+  const nav = useMainNav();
   return (
     <footer className="border-t border-white/10 bg-navy-950 text-slate-400">
       <div className="mx-auto grid max-w-6xl gap-8 px-5 py-12 sm:grid-cols-2 md:grid-cols-[1.5fr_1fr_1fr]">
@@ -284,7 +317,7 @@ function SiteFooter() {
         </div>
         <FooterLinks
           title="Explore"
-          links={MAIN_NAV.filter((item) => item.to !== "/")}
+          links={nav.filter((item) => item.to !== "/")}
         />
         <FooterLinks title="About Mufta.az" links={ABOUT_LINKS} />
       </div>
