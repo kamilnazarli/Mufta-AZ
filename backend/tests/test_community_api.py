@@ -1,0 +1,185 @@
+"""Community: posts, comments, likes, reports and admin moderation (DESIGN.md §1.1)."""
+
+import uuid
+from typing import Any
+
+import pytest
+
+from tests.market import API, Market, error, market
+
+__all__ = ["market"]
+
+
+def _post(market: Market, actor: Any = None, **overrides: Any) -> Any:
+    body = {
+        "category_id": str(market.categories["BRAKES"]),
+        "title": "  Squeal   after rain  ",
+        "body": "My brakes squeal for the first few stops after it rains. Normal?",
+        "car_make": "Toyota",
+        "car_model": "Corolla",
+        "car_year": 2015,
+    }
+    body.update(overrides)
+    return (actor or market.customer).post("/community/posts", body)
+
+
+def test_customer_posts_and_anyone_can_read(market: Market) -> None:
+    response = _post(market)
+
+    assert response.status_code == 201, response.text
+    post = response.json()
+    assert post["title"] == "Squeal after rain"
+    assert post["category"]["code"] == "BRAKES"
+    assert post["author_role"] == "CUSTOMER"
+    assert post["is_mine"] is True
+    assert "@" not in post["author_name"]  # a public name, never the email
+    visitor = market.customer.client.__class__(market.customer.client.app)
+    listing = visitor.get(f"{API}/community/posts").json()
+    assert [p["id"] for p in listing["items"]] == [post["id"]]
+    assert listing["items"][0]["is_mine"] is False
+    detail = visitor.get(f"{API}/community/posts/{post['id']}").json()
+    assert detail["body"].startswith("My brakes squeal")
+
+
+def test_filter_by_topic_and_search(market: Market) -> None:
+    _post(market, title="Brake squeal question")
+    _post(
+        market,
+        category_id=str(market.categories["ENGINE"]),
+        title="Engine knocks cold",
+        body="A knocking sound for the first minute after a cold start.",
+    )
+
+    def titles(query: str) -> list[str]:
+        items = market.customer.get(f"/community/posts?{query}").json()["items"]
+        return [p["title"] for p in items]
+
+    assert titles(f"category_id={market.categories['ENGINE']}") == ["Engine knocks cold"]
+    assert titles("q=SQUEAL") == ["Brake squeal question"]
+    assert titles("q=100%25") == []  # LIKE wildcards are literal
+
+
+def test_comments_notify_the_author_and_garage_answers_are_labelled(market: Market) -> None:
+    post_id = _post(market).json()["id"]
+
+    response = market.staff_a.post(
+        f"/community/posts/{post_id}/comments", {"body": "Light rust on the discs. Normal."}
+    )
+
+    assert response.status_code == 201, response.text
+    comments = response.json()["comments"]
+    assert [(c["author_role"], c["is_mine"]) for c in comments] == [("GARAGE_STAFF", True)]
+    assert response.json()["comment_count"] == 1
+    notes = market.customer.get("/notifications").json()["items"]
+    assert [(n["kind"], n["payload"]["post_id"]) for n in notes] == [("POST_COMMENTED", post_id)]
+    # Commenting on your own post does not notify you.
+    market.customer.post(f"/community/posts/{post_id}/comments", {"body": "Thanks!"})
+    assert market.customer.get("/notifications").json()["total"] == 1
+
+
+def test_likes_are_safe_to_repeat(market: Market) -> None:
+    post_id = _post(market).json()["id"]
+    client = market.other_customer.client
+    headers = market.other_customer.csrf()
+    path = f"{API}/community/posts/{post_id}/like"
+
+    for _ in range(2):
+        liked = client.put(path, headers=headers).json()
+    assert (liked["like_count"], liked["liked_by_me"]) == (1, True)
+    for _ in range(2):
+        unliked = client.delete(path, headers=headers).json()
+    assert (unliked["like_count"], unliked["liked_by_me"]) == (0, False)
+
+
+def test_who_may_write(market: Market) -> None:
+    assert _post(market, market.admin).status_code == 403
+    anonymous = market.customer.client.__class__(market.customer.client.app)
+    assert anonymous.post(f"{API}/community/posts", json={}).status_code in (401, 403)
+    missing = market.customer.post(f"/community/posts/{uuid.uuid4()}/comments", {"body": "Hi"})
+    assert missing.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"title": "abc"},
+        {"body": "too short"},
+        {"car_year": 1900},
+        {"car_year": 2999},
+        {"category_id": "not-a-uuid"},
+        {"author_role": "GARAGE_STAFF"},
+    ],
+)
+def test_post_input_is_validated(market: Market, overrides: dict[str, Any]) -> None:
+    assert _post(market, **overrides).status_code == 422
+
+
+def test_unknown_topic_is_refused(market: Market) -> None:
+    response = _post(market, category_id=str(uuid.uuid4()))
+    assert response.status_code == 422
+    assert error(response) == "invalid_category"
+
+
+def test_reports_go_to_the_admin_who_hides_the_content(market: Market) -> None:
+    post_id = _post(market).json()["id"]
+    comment = market.staff_a.post(
+        f"/community/posts/{post_id}/comments", {"body": "Buy from my cousin, cheap!"}
+    ).json()["comments"][0]
+    path = f"/community/comments/{comment['id']}/report"
+
+    first = market.customer.post(path, {"reason": "Advertising"})
+    again = market.customer.post(path, {"reason": "Spam"})
+    market.other_customer.post(path, {"reason": "Spam"})
+
+    assert (first.status_code, again.status_code) == (201, 200)
+    queue = market.admin.get("/admin/community-reports").json()
+    assert queue["total"] == 2
+    report = queue["items"][0]
+    assert report["content"]["kind"] == "COMMENT"
+    assert report["content"]["text"] == "Buy from my cousin, cheap!"
+
+    hidden = market.admin.post(
+        f"/admin/community-reports/{report['id']}/resolve", {"action": "HIDE", "note": "Ads"}
+    )
+
+    assert hidden.status_code == 200, hidden.text
+    assert hidden.json()["content"]["hidden"] is True
+    # Both reports of that comment are decided, and the comment is gone from the post.
+    assert market.admin.get("/admin/community-reports").json()["total"] == 0
+    post = market.customer.get(f"/community/posts/{post_id}").json()
+    assert (post["comments"], post["comment_count"]) == ([], 0)
+    # The same decision again is fine; a different one is not.
+    url = f"/admin/community-reports/{report['id']}/resolve"
+    assert market.admin.post(url, {"action": "HIDE", "note": "Ads"}).status_code == 200
+    conflict = market.admin.post(url, {"action": "DISMISS", "note": "Fine"})
+    assert conflict.status_code == 409
+    assert error(conflict) == "report_resolved"
+
+
+def test_a_hidden_post_disappears_and_dismissing_keeps_it(market: Market) -> None:
+    keep = _post(market, title="Fine question").json()["id"]
+    drop = _post(market, title="Rude question").json()["id"]
+    market.other_customer.post(f"/community/posts/{keep}/report", {"reason": "Dislike"})
+    market.other_customer.post(f"/community/posts/{drop}/report", {"reason": "Insults"})
+    for report in market.admin.get("/admin/community-reports").json()["items"]:
+        action = "HIDE" if report["content"]["post_id"] == drop else "DISMISS"
+        market.admin.post(
+            f"/admin/community-reports/{report['id']}/resolve", {"action": action, "note": "Done"}
+        )
+
+    titles = [p["title"] for p in market.customer.get("/community/posts").json()["items"]]
+    assert titles == ["Fine question"]
+    assert market.customer.get(f"/community/posts/{drop}").status_code == 404
+    resolved = market.admin.get("/admin/community-reports?status=RESOLVED").json()
+    assert sorted(r["resolution"] for r in resolved["items"]) == ["DISMISS", "HIDE"]
+
+
+def test_only_admins_moderate(market: Market) -> None:
+    post_id = _post(market).json()["id"]
+    market.other_customer.post(f"/community/posts/{post_id}/report", {"reason": "Spam"})
+    for actor in (market.customer, market.staff_a):
+        assert actor.get("/admin/community-reports").status_code == 403
+    report_id = market.admin.get("/admin/community-reports").json()["items"][0]["id"]
+    url = f"/admin/community-reports/{report_id}/resolve"
+    assert market.customer.post(url, {"action": "HIDE", "note": "x" * 3}).status_code == 403
+    assert market.admin.post(url, {"action": "DELETE", "note": "Gone"}).status_code == 422

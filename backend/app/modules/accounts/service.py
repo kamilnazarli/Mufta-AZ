@@ -221,6 +221,22 @@ def change_password(
     db.commit()
 
 
+def set_password(db: Session, *, email: str, new_password: str) -> None:
+    """Set a user's password and log out all their sessions.
+
+    Only the command-line tool calls this: an operator's recovery for a
+    forgotten password. Self-service reset by email waits for the email
+    provider decision (DESIGN.md D-4).
+    """
+    record = repository.get_user_by_email(db, normalize_email(email))
+    if record is None:
+        raise AppError(404, "not_found", "No account uses this email.")
+    _check_password(new_password)
+    record.password_hash = hash_password(new_password)
+    repository.delete_all_sessions(db, user_id=record.id)
+    db.commit()
+
+
 def create_admin(db: Session, *, email: str, password: str, full_name: str) -> uuid.UUID:
     """Create an administrator. Only the command-line tool calls this;
     admins cannot register through the API (owner decision, 2026-12-10)."""

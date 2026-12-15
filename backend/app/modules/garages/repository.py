@@ -106,6 +106,7 @@ def _list_statement(query: ListQuery) -> Select[Any]:
             func.avg(GarageReview.rating).label("average"),
             func.count().label("count"),
         )
+        .where(GarageReview.hidden_at.is_(None))
         .group_by(GarageReview.garage_id)
         .subquery()
     )
@@ -281,7 +282,7 @@ def hours_of(db: Session, garage_ids: Iterable[uuid.UUID]) -> Sequence[GarageWor
 def rating_breakdown(db: Session, garage_id: uuid.UUID) -> dict[int, int]:
     rows = db.execute(
         select(GarageReview.rating, func.count())
-        .where(GarageReview.garage_id == garage_id)
+        .where(GarageReview.garage_id == garage_id, GarageReview.hidden_at.is_(None))
         .group_by(GarageReview.rating)
     )
     return {rating: count for rating, count in rows}
@@ -293,7 +294,7 @@ def rating_breakdown(db: Session, garage_id: uuid.UUID) -> dict[int, int]:
 def list_reviews(
     db: Session, garage_id: uuid.UUID, *, limit: int, offset: int
 ) -> tuple[list[GarageReview], int]:
-    condition = GarageReview.garage_id == garage_id
+    condition = (GarageReview.garage_id == garage_id) & GarageReview.hidden_at.is_(None)
     total = db.scalar(select(func.count()).select_from(GarageReview).where(condition)) or 0
     items = db.scalars(
         select(GarageReview)
@@ -303,6 +304,40 @@ def list_reviews(
         .offset(offset)
     ).all()
     return list(items), total
+
+
+def list_all_reviews(
+    db: Session, *, hidden: bool, limit: int, offset: int
+) -> tuple[list[tuple[GarageReview, Garage]], int]:
+    """Every garage's reviews for admin moderation, newest first."""
+    condition = GarageReview.hidden_at.is_not(None) if hidden else GarageReview.hidden_at.is_(None)
+    total = db.scalar(select(func.count()).select_from(GarageReview).where(condition)) or 0
+    rows = db.execute(
+        select(GarageReview, Garage)
+        .join(Garage, Garage.id == GarageReview.garage_id)
+        .where(condition)
+        .order_by(GarageReview.created_at.desc(), GarageReview.id.desc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return [(r, g) for r, g in rows], total
+
+
+def get_review(db: Session, review_id: uuid.UUID, *, lock: bool = False) -> GarageReview | None:
+    statement = select(GarageReview).where(GarageReview.id == review_id)
+    if lock:
+        statement = statement.with_for_update()
+    return db.scalar(statement)
+
+
+def reviews_by_booking(
+    db: Session, booking_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, GarageReview]:
+    ids = list(booking_ids)
+    if not ids:
+        return {}
+    rows = db.scalars(select(GarageReview).where(GarageReview.booking_id.in_(ids)))
+    return {r.booking_id: r for r in rows if r.booking_id is not None}
 
 
 def list_questions(
@@ -366,4 +401,109 @@ def unsave(db: Session, user_id: uuid.UUID, garage_id: uuid.UUID) -> None:
         delete(SavedGarage).where(
             SavedGarage.user_id == user_id, SavedGarage.garage_id == garage_id
         )
+    )
+
+
+# --- Matching and summaries for other modules (DESIGN.md §8) -------------------
+
+
+def _ratings_subquery() -> Any:
+    return (
+        select(
+            GarageReview.garage_id.label("garage_id"),
+            func.avg(GarageReview.rating).label("average"),
+            func.count().label("count"),
+        )
+        .where(GarageReview.hidden_at.is_(None))
+        .group_by(GarageReview.garage_id)
+        .subquery()
+    )
+
+
+def eligible_for_request(
+    db: Session,
+    *,
+    category_id: uuid.UUID,
+    lat: float,
+    lon: float,
+    garage_ids: Iterable[uuid.UUID] | None = None,
+    limit: int | None = None,
+) -> list[tuple[Garage, float, float | None, int]]:
+    """Garages that may receive a request: (garage, distance_km, rating avg, rating count).
+
+    Eligible (DESIGN.md §8): a real (not demo) VERIFIED garage that accepts
+    requests, offers the category, and has the location within its service
+    radius. Nearest first.
+    """
+    ratings = _ratings_subquery()
+    distance = _distance_km(lat, lon)
+    statement = (
+        select(
+            Garage,
+            distance,
+            cast(ratings.c.average, Float),
+            func.coalesce(ratings.c.count, 0),
+        )
+        .join(
+            GarageService,
+            and_(
+                GarageService.garage_id == Garage.id,
+                GarageService.service_category_id == category_id,
+            ),
+        )
+        .outerjoin(ratings, ratings.c.garage_id == Garage.id)
+        .where(
+            Garage.is_demo.is_(False),
+            Garage.verification_status == VerificationStatus.VERIFIED.value,
+            Garage.is_accepting_requests.is_(True),
+            distance <= cast(Garage.service_radius_km, Float),
+        )
+        .order_by(distance, Garage.name, Garage.id)
+    )
+    if garage_ids is not None:
+        statement = statement.where(Garage.id.in_(list(garage_ids)))
+    if limit is not None:
+        statement = statement.limit(limit)
+    return [(g, d, a, c) for g, d, a, c in db.execute(statement)]
+
+
+def summaries(
+    db: Session, garage_ids: Iterable[uuid.UUID]
+) -> list[tuple[Garage, float | None, int]]:
+    """Any garages by id (whatever their status), with rating average and count."""
+    ids = list(garage_ids)
+    if not ids:
+        return []
+    ratings = _ratings_subquery()
+    rows = db.execute(
+        select(Garage, cast(ratings.c.average, Float), func.coalesce(ratings.c.count, 0))
+        .outerjoin(ratings, ratings.c.garage_id == Garage.id)
+        .where(Garage.id.in_(ids))
+    )
+    return [(g, a, c) for g, a, c in rows]
+
+
+def get_active_category(db: Session, category_id: uuid.UUID) -> ServiceCategory | None:
+    return db.scalars(
+        select(ServiceCategory).where(
+            ServiceCategory.id == category_id, ServiceCategory.is_active.is_(True)
+        )
+    ).one_or_none()
+
+
+def categories_by_id(db: Session, ids: Iterable[uuid.UUID]) -> Sequence[ServiceCategory]:
+    wanted = list(ids)
+    if not wanted:
+        return []
+    return db.scalars(select(ServiceCategory).where(ServiceCategory.id.in_(wanted))).all()
+
+
+def member_user_ids(db: Session, garage_id: uuid.UUID) -> list[uuid.UUID]:
+    statement = select(GarageMembership.user_id).where(GarageMembership.garage_id == garage_id)
+    return list(db.scalars(statement.order_by(GarageMembership.user_id)))
+
+
+def garage_ids_of_member(db: Session, user_id: uuid.UUID) -> list[uuid.UUID]:
+    return list(
+        db.scalars(select(GarageMembership.garage_id).where(GarageMembership.user_id == user_id))
     )

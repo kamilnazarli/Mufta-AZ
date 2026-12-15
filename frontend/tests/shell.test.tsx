@@ -17,6 +17,17 @@ function openMenu(trigger: HTMLElement) {
 }
 
 describe("Main navigation", () => {
+  it.each([
+    ["GARAGE_STAFF", "Garage workspace", "/garage"],
+    ["ADMIN", "Admin", "/admin"],
+  ] as const)("gives %s their own workspace link instead of My Requests", async (role, label, href) => {
+    fakeApi({ "GET /auth/me": () => json({ ...USER, role }) });
+    renderApp("/garages-not-here");
+
+    expect(await within(mainNav()).findByRole("link", { name: label })).toHaveAttribute("href", href);
+    expect(within(mainNav()).queryByRole("link", { name: "My Requests" })).not.toBeInTheDocument();
+  });
+
   it("links the four main sections and marks the current one", () => {
     fakeApi();
     renderApp("/community");
@@ -55,19 +66,7 @@ describe("Main navigation", () => {
   });
 });
 
-describe("Sections that are not built yet", () => {
-  it("say so plainly instead of pretending to work", () => {
-    fakeApi();
-    renderApp("/community");
-
-    expect(screen.getByText("Coming in a later release")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /browse garages now/i })).toHaveAttribute(
-      "href",
-      "/garages",
-    );
-  });
-
+describe("My Requests", () => {
   it("My Requests asks visitors to log in first", async () => {
     fakeApi();
     renderApp("/requests");
