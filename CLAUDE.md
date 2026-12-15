@@ -123,6 +123,21 @@ PostgreSQL is the sole operational relational database for this project.
         `@types/leaflet`. **Not approved:** Pillow, MinIO + boto3,
         Sonner. How uploaded photos are stored is open (`DESIGN.md`
         D-20): ask before building any upload.
+-   Requests, messages, community and notifications (owner decisions,
+    2026-12-15; details in `DESIGN.md` §1.1):
+    -   A customer can edit a request's title, description and exact
+        address only while it is open and no garage has sent an offer.
+        The car, service, location and chosen garages never change.
+    -   Messages: any logged-in user can message a verified garage, or
+        another user they reach from a community post or comment. Garage
+        staff reply as the garage. Messages are rate-limited and either
+        side can block a conversation. Phones and emails stay hidden.
+    -   Community posts have a title, text, a topic (a service category)
+        and optionally the car's make, model and year. Text only until
+        D-20. Comments, likes and reports; admins hide posts or comments.
+    -   In-app notifications (a bell with an unread count) for the
+        repair workflow, new messages and comments on your posts. No
+        email, SMS or push until D-4.
 -   Country: Azerbaijan. Maps open on Baku and stay within Azerbaijan;
     locations outside it are refused (`DESIGN.md` §8.1). Times are Baku
     time, phones +994, prices AZN.

@@ -174,6 +174,54 @@ describe("comparing and accepting offers", () => {
   });
 });
 
+describe("editing a request", () => {
+  const fresh = { ...REQUEST, live_quote_count: 0 };
+
+  it("sends only the changed text and shows the saved request", async () => {
+    const fetchMock = fakeApi({
+      ...asUser(),
+      "GET /repair-requests/r-1": () => json(fresh),
+      "GET /repair-requests/r-1/quotations": () => json([]),
+      "PATCH /repair-requests/r-1": () => json({ ...fresh, title: "Brakes squeal loudly" }),
+    });
+    renderApp("/requests/r-1");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "  Brakes squeal loudly " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Brakes squeal loudly" })).toBeInTheDocument();
+    const [init] = callsTo(fetchMock, "PATCH", "/repair-requests/r-1");
+    expect(JSON.parse(String(init?.body))).toEqual({ title: "Brakes squeal loudly" });
+  });
+
+  it("is not offered once a garage has sent an offer", async () => {
+    fakeApi({
+      ...asUser(),
+      "GET /repair-requests/r-1": () => json(REQUEST),
+      "GET /repair-requests/r-1/quotations": () => json([QUOTE]),
+    });
+    renderApp("/requests/r-1");
+    await screen.findByRole("button", { name: "Cancel request" });
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+  });
+
+  it("explains when an offer arrived meanwhile", async () => {
+    fakeApi({
+      ...asUser(),
+      "GET /repair-requests/r-1": () => json(fresh),
+      "GET /repair-requests/r-1/quotations": () => json([]),
+      "PATCH /repair-requests/r-1": () => apiError(409, "request_has_offers"),
+    });
+    renderApp("/requests/r-1");
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(await screen.findByLabelText("Problem"), { target: { value: "Grinding noise from the front left wheel." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/can no longer be edited/)).toBeInTheDocument();
+  });
+});
+
 describe("customer booking", () => {
   const proposal = {
     id: "p-1",
@@ -254,6 +302,7 @@ describe("reviews", () => {
       comment: "Quick and fair.",
       author_name: "Kamal A.",
       created_at: "2026-12-13T10:00:00Z",
+      hidden: false,
     };
     const fetchMock = fakeApi({
       ...asUser(),
@@ -329,6 +378,20 @@ describe("garage workspace", () => {
       appointment_options: [],
     });
     expect(body).not.toHaveProperty("total");
+  });
+
+  it("lists the garage's own offers with the request they answer", async () => {
+    fakeApi({
+      ...asUser("GARAGE_STAFF"),
+      "GET /garage/g-1/repair-requests": () => json(page([])),
+      "GET /garage/g-1/quotations": () => json(page([{ ...QUOTE, request_title: "Brakes squeal" }])),
+    });
+    renderApp("/garage/g-1");
+    fireEvent.click(await screen.findByRole("tab", { name: "My offers" }));
+    const link = await screen.findByRole("link", { name: /Brakes squeal/ });
+    expect(link).toHaveAttribute("href", "/garage/g-1/requests/r-1");
+    expect(within(link).getByText("Offer sent")).toBeInTheDocument();
+    expect(within(link).getByText(/^100\sAZN$/)).toBeInTheDocument();
   });
 
   it("cannot mark the repair done while extra work waits for the customer", async () => {

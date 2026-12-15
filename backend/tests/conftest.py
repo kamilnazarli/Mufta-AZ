@@ -17,6 +17,13 @@ ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
 # Tables emptied after each API test, children before parents.
 _DATA_TABLES = (
+    "notifications",
+    "messages",
+    "conversations",
+    "community_reports",
+    "community_likes",
+    "community_comments",
+    "community_posts",
     "booking_disputes",
     "additional_work_items",
     "additional_work_proposals",

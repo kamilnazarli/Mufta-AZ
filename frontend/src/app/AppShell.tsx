@@ -25,6 +25,7 @@ import {
 import type { User } from "@/features/accounts/api";
 import { useAuth } from "@/features/accounts/AuthProvider";
 import { describeError } from "@/features/accounts/errorMessages";
+import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/shared/ui/toaster";
 
@@ -48,7 +49,7 @@ export function useMainNav(): readonly NavItem[] {
   return MAIN_NAV.map((item): NavItem => {
     if (item.to !== "/requests") return item;
     if (role === "GARAGE_STAFF") return { to: "/garage", label: "Garage workspace", end: false };
-    if (role === "ADMIN") return { to: "/admin/disputes", label: "Disputes", end: false };
+    if (role === "ADMIN") return { to: "/admin", label: "Admin", end: false };
     return item;
   });
 }
@@ -105,6 +106,7 @@ function navLinkClass({ isActive }: { isActive: boolean }) {
 
 function SiteHeader() {
   const nav = useMainNav();
+  const { state } = useAuth();
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-navy-950/95 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
@@ -121,6 +123,7 @@ function SiteHeader() {
           </ul>
         </nav>
         <div className="flex items-center gap-2">
+          {state.status === "authenticated" ? <NotificationBell /> : null}
           <div className="hidden md:block">
             <AccountControls />
           </div>
@@ -196,6 +199,9 @@ function AccountMenu({ user }: { user: User }) {
         <DropdownMenuItem asChild>
           <Link to="/requests">My requests</Link>
         </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to="/messages">Messages</Link>
+        </DropdownMenuItem>
         {user.role === "CUSTOMER" ? (
           <DropdownMenuItem asChild>
             <Link to="/cars">My cars</Link>
@@ -256,6 +262,13 @@ function MobileMenu() {
               <li>
                 <NavLink to="/cars" className={mobileLink} onClick={close}>
                   My cars
+                </NavLink>
+              </li>
+            ) : null}
+            {state.status === "authenticated" ? (
+              <li>
+                <NavLink to="/messages" className={mobileLink} onClick={close}>
+                  Messages
                 </NavLink>
               </li>
             ) : null}

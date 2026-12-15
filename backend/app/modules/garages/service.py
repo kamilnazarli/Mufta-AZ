@@ -120,6 +120,21 @@ class ReviewView:
     author_name: str
     is_demo: bool
     created_at: datetime
+    hidden: bool = False
+
+
+@dataclass(frozen=True)
+class AdminReviewView:
+    id: uuid.UUID
+    garage_name: str
+    garage_slug: str
+    rating: int
+    comment: str | None
+    author_name: str
+    is_demo: bool
+    created_at: datetime
+    hidden_at: datetime | None
+    hidden_reason: str | None
 
 
 @dataclass(frozen=True)
@@ -267,6 +282,44 @@ def reviews_by_booking(
     reviews = repository.reviews_by_booking(db, booking_ids)
     names = accounts.public_names(db, (r.author_id for r in reviews.values() if r.author_id))
     return {booking_id: _review(r, names) for booking_id, r in reviews.items()}
+
+
+# --- Review moderation (admin) -----------------------------------------------
+
+
+def list_reviews_for_admin(
+    db: Session, *, hidden: bool, limit: int, offset: int
+) -> tuple[list[AdminReviewView], int]:
+    rows, total = repository.list_all_reviews(db, hidden=hidden, limit=limit, offset=offset)
+    names = accounts.public_names(db, (r.author_id for r, _ in rows if r.author_id))
+    return [_admin_review(r, g, names) for r, g in rows], total
+
+
+def set_review_hidden(
+    db: Session,
+    *,
+    admin_id: uuid.UUID,
+    review_id: uuid.UUID,
+    reason: str | None,
+    now: datetime,
+) -> AdminReviewView:
+    """Hide a review (with a reason) or, with `reason=None`, show it again.
+
+    Hiding an already hidden review keeps the first decision, so a repeated
+    click is safe. A hidden review leaves the public list and the rating.
+    """
+    review = repository.get_review(db, review_id, lock=True)
+    if review is None:
+        db.rollback()
+        raise AppError(404, "not_found", "Review not found.")
+    if reason is None:
+        review.hidden_at = review.hidden_by_id = review.hidden_reason = None
+    elif review.hidden_at is None:
+        review.hidden_at, review.hidden_by_id, review.hidden_reason = now, admin_id, reason
+    db.commit()
+    garage = db.get_one(Garage, review.garage_id)  # NOT NULL foreign key
+    names = accounts.public_names(db, [review.author_id] if review.author_id else [])
+    return _admin_review(review, garage, names)
 
 
 def list_questions(
@@ -421,6 +474,16 @@ def member_role(db: Session, *, user_id: uuid.UUID, garage_id: uuid.UUID) -> Mem
     return MembershipRole(role) if role is not None else None
 
 
+def member_garage_ids(db: Session, user_id: uuid.UUID) -> list[uuid.UUID]:
+    """The garages the user works for."""
+    return repository.garage_ids_of_member(db, user_id)
+
+
+def member_user_ids(db: Session, garage_id: uuid.UUID) -> list[uuid.UUID]:
+    """Every staff account of the garage (they all get the garage's notifications)."""
+    return repository.member_user_ids(db, garage_id)
+
+
 def _summary(garage: Garage, average: float | None, count: int) -> GarageSummaryView:
     return GarageSummaryView(
         id=garage.id,
@@ -527,7 +590,31 @@ def _review(review: GarageReview, names: dict[uuid.UUID, str]) -> ReviewView:
     else:
         author = review.author_name or "Mufta user"
     return ReviewView(
-        review.id, review.rating, review.comment, author, review.is_demo, review.created_at
+        review.id,
+        review.rating,
+        review.comment,
+        author,
+        review.is_demo,
+        review.created_at,
+        hidden=review.hidden_at is not None,
+    )
+
+
+def _admin_review(
+    review: GarageReview, garage: Garage, names: dict[uuid.UUID, str]
+) -> AdminReviewView:
+    public = _review(review, names)
+    return AdminReviewView(
+        id=review.id,
+        garage_name=garage.name,
+        garage_slug=garage.slug,
+        rating=review.rating,
+        comment=review.comment,
+        author_name=public.author_name,
+        is_demo=review.is_demo,
+        created_at=review.created_at,
+        hidden_at=review.hidden_at,
+        hidden_reason=review.hidden_reason,
     )
 
 

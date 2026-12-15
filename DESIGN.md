@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.6: accounts (§4, §11, D-11), marketplace scope (§1.1) and repair workflow decisions confirmed; garages, repair requests, quotations, bookings and booking reviews built (§5, §6, §7.6, §8, §10); the rest is pending project-owner review |
+| **Status** | Draft v0.7: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community and messages built (§5, §6, §7.6, §8, §10); the rest is pending project-owner review |
 | **Date** | 2026-12-13 |
 | **Scope** | MVP / Baku pilot |
 | **Related** | [`CLAUDE.md`](CLAUDE.md) (standing rules and confirmed decisions) |
@@ -85,6 +85,10 @@ phases: (1) navigation, garage discovery and profiles, demo data;
 | Completion (2026-12-13) | The garage marks the repair **done**; the **customer confirms** it. Without an answer it **completes automatically 3 days** after the garage marked it done (D-12). |
 | Disputes (2026-12-13) | Instead of confirming, the customer can **open a dispute** with a reason. It goes to an **admin queue**; the admin decides: completed, or back to repair (partly settles D-2). |
 | Exact address (2026-12-13) | Shown **only to the booked garage** (D-19). |
+| Editing a request (2026-12-15) | The customer can edit the **title, description and exact address** only while the request is `OPEN` and **no offer** has been sent. Car, service, location and recipients are fixed. |
+| Messages (2026-12-15) | Any logged-in user can message a **verified garage**, or **another user** reached from a community post or comment. Garage staff answer as the garage. Rate-limited; either side can **block** a conversation. Phones and emails stay hidden. |
+| Community posts (2026-12-15) | Title, text, a **topic** (a service category) and optionally the car's make, model and year. Text only until D-20. Comments, likes, reports; admins hide posts or comments. |
+| Notifications (2026-12-15) | In-app only (bell with unread count). Customer: new offer, booking status changes, extra work proposed, repair marked done, dispute decided. Garage: new request, offer accepted, extra work answered, repair confirmed or disputed, new review. Everyone: new message, comment on your post. |
 
 ### Non-goals (MVP)
 
@@ -153,14 +157,14 @@ foreign keys between modules' tables are allowed.
 | `vehicles` | Customer vehicle profiles (**built**) |
 | `garages` | Garage profiles, service categories and starting prices, working hours, photos, memberships, verification status, public questions and answers, saved garages, demo data and admin CLI (**built**, §5, §10) |
 | `catalog` | Merged into `garages`: service categories live there (admin management to come) |
-| `community` | Posts, comments, likes and reports (Phase 2, planned) |
-| `messaging` | One-to-one in-app conversations (Phase 4, planned) |
+| `community` | Posts, comments, likes, reports and the admin report queue (**built**, §5, §10) |
+| `messaging` | One-to-one in-app conversations with a verified garage or another user, blocking, rate limits (**built**, §5, §10) |
 | `repair_requests` | Requests, chosen recipient garages, itemized quotations and their totals, the garage feed, and acceptance as a building block for bookings (**built**). The planned `quotations` module is merged here: quotes never exist without their request. |
 | `matching` | Merged into `garages`: `eligible_garages` applies the §8 rules; offers are compared by price, duration, distance or rating |
 | `bookings` | Booking lifecycle and status history, progress updates, additional-work proposals, completion confirmation and auto-confirmation, disputes and the admin dispute queue (**built**). The planned `tracking` and `additional_work` modules are merged here because every rule they enforce locks the booking row. Progress photos wait for D-20. |
 | `reviews` | Reviews of completed bookings |
 | `media` | Upload validation, storage, authorized access |
-| `notifications` | In-app notifications (external channels are **OPEN**) |
+| `notifications` | In-app notifications and the bell's unread count (**built**; external channels are **OPEN**, D-4) |
 | `admin` | Admin operations and the audit log |
 | `knowledge` | KB articles, retrieval, RAG assistant |
 | `payments` | **Reserved boundary only. Not implemented in the MVP.** |
@@ -406,7 +410,9 @@ by a `CHECK`. Real reviews written in the app also carry `booking_id`
 (FK bookings, **unique**: one review per booking; a `CHECK` keeps demo
 reviews without one). They follow the `reviews` rules below (§7.6). This
 table is the `reviews` table of the original draft; no separate table was
-created. Admin hiding (`is_hidden`) is not built yet.
+created. Admins hide a review with `hidden_at`, `hidden_by_id` and
+`hidden_reason` (CHECK: all set or none); a hidden review leaves the
+garage's rating and public lists, and its author sees a note.
 
 #### `garage_questions` (built)
 `garage_id`, `author_id`, `question` (5–1000 characters), and `answer`
@@ -533,7 +539,7 @@ set exactly when `RESOLVED`.
 | customer_id, garage_id | FK | |
 | rating | smallint, `CHECK BETWEEN 1 AND 5` | |
 | comment | text, nullable | |
-| is_hidden | bool | Admin moderation |
+| hidden_at, hidden_by_id, hidden_reason | nullable | Admin moderation (built) |
 
 #### `attachments`
 | Column | Type | Notes |
@@ -550,9 +556,49 @@ Using a polymorphic `owner_type`/`owner_id` pair avoids one join table
 per owner. Authorization resolves the owner record and checks access to
 it (§9).
 
-#### `notifications`
-`user_id`, `type`, `payload` (jsonb), `read_at`. These are in-app only.
-External channels are **OPEN** (D-4).
+#### `notifications` (built)
+`user_id` (FK, cascade), `kind` (CHECK: `REQUEST_RECEIVED`,
+`OFFER_RECEIVED`, `BOOKING_STATUS`, `PROGRESS_POSTED`,
+`EXTRA_WORK_PROPOSED`, `EXTRA_WORK_DECIDED`, `REVIEW_RECEIVED`,
+`MESSAGE_RECEIVED`, `POST_COMMENTED`), `payload` (jsonb: ids and names
+only, no text in any language; the client writes the sentence),
+`read_at`, `created_at`. A partial index serves the unread count.
+Written in the same transaction as the action that causes it; the actor
+is never notified of their own action. In-app only; external channels
+are **OPEN** (D-4).
+
+#### `community_posts`, `community_comments`, `community_likes`, `community_reports` (built)
+- Posts: `author_id`, `author_role` (snapshot: `CUSTOMER` or
+  `GARAGE_STAFF`, shown as a "Garage" badge), `category_id` (the topic),
+  `title` (5–150), `body` (10–5000), optional `car_make`, `car_model`,
+  `car_year`. Comments: `post_id`, `author_id`, `author_role`, `body`
+  (≤ 2000). Both carry `hidden_at`, `hidden_by_id`, `hidden_reason`
+  (CHECK: all set or none); hidden content is left out for everyone.
+- Likes: primary key `(post_id, user_id)`; like and unlike are idempotent.
+- Reports: exactly one of `post_id` or `comment_id` (CHECK), `reason`,
+  `status` (`OPEN`, `RESOLVED`), `resolution` (`HIDE`, `DISMISS`),
+  `resolved_by_id`, `note`. Partial unique indexes allow one report per
+  user per post or comment. Hiding resolves every open report on the
+  same content.
+- Rate limits per user: 5 posts and 30 comments and 20 reports per hour.
+  Admins read and moderate but do not post.
+
+#### `conversations`, `messages` (built)
+- A conversation has `user_id` and exactly one of `garage_id` or
+  `other_user_id` (CHECK). Two users are stored in id order (CHECK
+  `user_id < other_user_id`) and partial unique indexes keep one
+  conversation per user and garage and per pair of users.
+- `user_read_at` and `other_read_at` drive the unread mark; the garage
+  side is shared by all its staff, who answer as the garage.
+- `blocked_by` (`USER` or `OTHER`) and `blocked_at` (set together): a
+  blocked conversation accepts no messages from either side, and only
+  the side that blocked can unblock it.
+- Messages: `conversation_id`, `sender_id`, `sender_side`, `body`
+  (1–2000). Neither table nor the API ever exposes phones or emails.
+- Starting a conversation with a user needs a visible community post or
+  comment of theirs; the user's id never comes from the client.
+  Limits: 10 new conversations per hour and 30 messages per 10 minutes
+  per user.
 
 #### `kb_articles`, `kb_chunks`
 See §13.
@@ -909,10 +955,10 @@ complete) are idempotent by design, as described in §7.3.
 | Auth (**built**) | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` |
 | Users (**built**) | `PATCH /users/me` (own name, phone, language) |
 | Vehicles (**built**) | `GET/POST /vehicles`, `GET/PATCH/DELETE /vehicles/{id}`. `DELETE` archives the vehicle: it leaves the owner's list and new requests, and requests and bookings that used it keep showing it. Managed on the customer's **My cars** page (`/cars`). |
-| Repair requests (customer, **built**) | `GET /repair-requests/eligible-garages?category_id&lat&lon`; `GET/POST /repair-requests` (POST: 10 per customer per hour); `GET /repair-requests/{id}`; `POST /repair-requests/{id}/cancel`. Editing (`PATCH`) and attachments are not built. |
+| Repair requests (customer, **built**) | `GET /repair-requests/eligible-garages?category_id&lat&lon`; `GET/POST /repair-requests` (POST: 10 per customer per hour); `GET /repair-requests/{id}`; `PATCH /repair-requests/{id}` (title, symptoms, address_details; only while `OPEN` and before any offer, even a withdrawn one: 409 `request_has_offers`); `POST /repair-requests/{id}/cancel`. Attachments are not built. |
 | Quotations (customer, **built**) | `GET /repair-requests/{id}/quotations?sort=price\|duration\|distance\|rating`; `POST /repair-requests/{id}/quotations/{qid}/accept` (body `{appointment}`; 201 new booking, 200 on a repeat) |
 | Garage feed (**built**) | `GET /garage/{garage_id}/repair-requests?status=` (requests sent to this garage), `GET /garage/{garage_id}/repair-requests/{id}` (approximate location only) |
-| Quotations (garage, **built**) | `POST /garage/{garage_id}/repair-requests/{id}/quotations`, `POST /garage/{garage_id}/quotations/{qid}/withdraw`, `GET /garage/{garage_id}/quotations` |
+| Quotations (garage, **built**) | `POST /garage/{garage_id}/repair-requests/{id}/quotations`, `POST /garage/{garage_id}/quotations/{qid}/withdraw`, `GET /garage/{garage_id}/quotations` (each with `request_title`; the workspace's **My offers** tab) |
 | Bookings (**built**) | Customer: `GET /bookings?status&repair_request_id`, `GET /bookings/{id}`, `POST /bookings/{id}/confirm-completion`, `POST /bookings/{id}/dispute`. Garage: `GET /garage/{garage_id}/bookings`, `GET /garage/{garage_id}/bookings/{id}`, `POST /garage/{garage_id}/bookings/{id}/status` (`IN_REPAIR` or `AWAITING_CONFIRMATION`) |
 | Tracking (**built**) | `POST /garage/{garage_id}/bookings/{id}/progress`; updates are returned inside the booking |
 | Additional work (**built**) | `POST /garage/{garage_id}/bookings/{id}/additional-work`, `POST .../{pid}/withdraw`; `POST /bookings/{id}/additional-work/{pid}/approve`, `POST .../reject` |
@@ -923,9 +969,12 @@ complete) are idempotent by design, as described in §7.3.
 | Saved garages (**built**) | `GET /users/me/saved-garages`; `PUT` and `DELETE /users/me/saved-garages/{garage_id}` (idempotent); `GET /users/me/garages` (own memberships) |
 | Garage management | `GET/PATCH /garage/{garage_id}/profile`, membership management (`OWNER`) |
 | Attachments | `GET /attachments/{id}` |
-| Notifications | `GET /notifications`, `POST /notifications/{id}/read` |
+| Notifications (**built**) | `GET /notifications?unread=`, `GET /notifications/unread-count`, `POST /notifications/{id}/read` (204), `POST /notifications/read-all` (204). Only your own. |
+| Community (**built**) | `GET /community/posts?category_id&q` and `GET /community/posts/{id}` (public); `POST /community/posts`, `POST /community/posts/{id}/comments` (customers and garage staff); `PUT` and `DELETE /community/posts/{id}/like`; `POST /community/posts/{id}/report` and `POST /community/comments/{id}/report` (201 new, 200 repeat) |
+| Messages (**built**) | `GET /conversations`; `POST /conversations` (`{garage_id}` of a verified garage, or `{via_post_id}` / `{via_comment_id}`; 201 new, 200 existing; `cannot_message_self`); `GET /conversations/{id}` (marks read); `POST /conversations/{id}/messages` (`conversation_blocked`); `POST /conversations/{id}/block` and `/unblock` (`not_blocked_by_you`). Not your conversation: 404. |
+| Moderation (admin, **built**) | `GET /admin/reviews?hidden=`, `POST /admin/reviews/{id}/hide` (`{reason}`), `POST /admin/reviews/{id}/unhide`; hidden reviews leave the garage's rating and lists. `GET /admin/community-reports?status=`, `POST /admin/community-reports/{id}/resolve` (`HIDE` or `DISMISS`, with a note; a different second decision is 409 `report_resolved`). |
 | Assistant | `POST /assistant/ask` |
-| Admin | `/admin/users`, `/admin/garages` (+ `/verify`, `/suspend`), `/admin/service-categories`, `/admin/kb-articles`, `/admin/reviews/{id}/hide`, `/admin/audit-log`, `/admin/bookings/{id}/history` |
+| Admin | `/admin/users`, `/admin/garages` (+ `/verify`, `/suspend`), `/admin/service-categories`, `/admin/kb-articles`, `/admin/audit-log`, `/admin/bookings/{id}/history` |
 | Health (**built**) | `GET /health` (liveness), `GET /health/ready` (database reachable); unauthenticated, no sensitive data |
 
 Garage endpoints carry `garage_id` in the path because a user may belong
@@ -1193,3 +1242,4 @@ these may be implemented until the owner decides them.
 | 0.4 | 2026-12-13 | Repair workflow decisions recorded (§1.1, D-2, D-10, D-12, D-18). Built: `repair_requests` (requests, chosen recipients, quotations; the planned `quotations` and `matching` modules merged) and `bookings` (status history, progress, additional work, completion confirmation with 3-day auto-confirm, disputes; `tracking` and `additional_work` merged). §5 tables, §6.3 state machine, §7.5 and §10 endpoints match the implementation. Customer, garage and admin screens built in the web client. |
 | 0.5 | 2026-12-13 | Booking reviews built (§5 `garage_reviews.booking_id`, §7.6, §10). Operator `set-password` command (§11). `app/db/models.py` registers every module's tables for sessions and Alembic, so cross-module foreign keys resolve from any entry point. Garage staff and admins get their own navigation link. |
 | 0.6 | 2026-12-13 | Customer **My cars** page (add, edit, remove). §10 corrected: removing a vehicle archives it rather than being blocked. |
+| 0.7 | 2026-12-15 | Owner decisions on request editing, messages, community and notifications recorded (§1.1). Built: editing a request before any offer, the garage **My offers** tab, admins hiding reviews, in-app notifications with a bell, the `community` module (posts, comments, likes, reports, admin queue) and the `messaging` module (§5 tables, §10 endpoints). |

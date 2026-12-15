@@ -50,6 +50,8 @@ from app.modules.bookings.models import (
 )
 from app.modules.garages import service as garages
 from app.modules.garages.service import CategoryView, GarageSummaryView, ReviewView
+from app.modules.notifications import service as notifications
+from app.modules.notifications.domain import NotificationKind
 from app.modules.repair_requests import service as repair_requests
 from app.modules.repair_requests.service import QuotationView, VehicleBrief
 
@@ -220,6 +222,7 @@ def accept_quotation(
         actor_id=customer_id,
         actor_role=Actor.CUSTOMER.value,
     )
+    _notify(db, booking, NotificationKind.BOOKING_STATUS, garage=True, status="CONFIRMED")
     try:
         db.commit()
     except IntegrityError:
@@ -331,6 +334,7 @@ def review_booking(
             rating=rating,
             comment=comment,
         )
+        _notify(db, booking, NotificationKind.REVIEW_RECEIVED, garage=True, rating=rating)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -368,6 +372,7 @@ def decide_proposal(
         proposal.decided_by = customer_id
         proposal.decided_at = now
         proposal.decision_note = note
+        _notify(db, booking, NotificationKind.EXTRA_WORK_DECIDED, garage=True, approved=approve)
         db.commit()
     else:
         db.rollback()
@@ -461,6 +466,7 @@ def post_progress(
         db.rollback()
         raise AppError(409, "booking_closed", "This booking is completed.")
     db.add(ProgressUpdate(booking_id=booking.id, author_id=user_id, message=message))
+    _notify(db, booking, NotificationKind.PROGRESS_POSTED, customer=True)
     db.commit()
     return _views(db, [booking], now=now, auto_days=auto_days)[0]
 
@@ -516,6 +522,7 @@ def propose_additional_work(
                 line_total=total,
             )
         )
+    _notify(db, booking, NotificationKind.EXTRA_WORK_PROPOSED, customer=True)
     try:
         db.commit()
     except IntegrityError:
@@ -723,6 +730,15 @@ def _move(
         note=note,
     )
     booking.status = target.value
+    # Tell the side that did not act; an admin's or the system's move concerns both.
+    _notify(
+        db,
+        booking,
+        NotificationKind.BOOKING_STATUS,
+        customer=actor is not Actor.CUSTOMER,
+        garage=actor is not Actor.GARAGE,
+        status=target.value,
+    )
 
 
 def _complete(
@@ -743,6 +759,27 @@ def _complete(
     booking.completed_at = now
     booking.completion_source = source.value
     repair_requests.close_request(db, request_id=booking.repair_request_id)
+
+
+def _notify(
+    db: Session,
+    booking: Booking,
+    kind: NotificationKind,
+    *,
+    customer: bool = False,
+    garage: bool = False,
+    **extra: str | bool | int,
+) -> None:
+    payload = {
+        "booking_id": str(booking.id),
+        "garage_id": str(booking.garage_id),
+        "title": repair_requests.request_title(db, booking.repair_request_id),
+        **extra,
+    }
+    users: list[uuid.UUID] = [booking.customer_id] if customer else []
+    if garage:
+        users += garages.member_user_ids(db, booking.garage_id)
+    notifications.notify(db, users, kind, payload)
 
 
 def _dispute(d: BookingDispute) -> DisputeView:

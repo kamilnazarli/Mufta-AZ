@@ -174,21 +174,29 @@ export function TextAreaField({
 /** A labelled native select (keyboard and screen-reader friendly by default). */
 export function SelectField({
   label,
+  error,
   children,
   className,
   ...props
-}: { label: string } & ComponentProps<"select">) {
+}: { label: string; error?: string | null } & ComponentProps<"select">) {
   const id = useId();
   return (
     <div className={cn("grid gap-1.5", className)}>
       <Label htmlFor={id}>{label}</Label>
       <select
         id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
         className="h-10 rounded-lg border border-input bg-white px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         {...props}
       >
         {children}
       </select>
+      {error ? (
+        <p id={`${id}-error`} className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

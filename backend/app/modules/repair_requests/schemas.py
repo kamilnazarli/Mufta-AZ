@@ -17,6 +17,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    model_validator,
 )
 
 from app.core.money import parse_azn
@@ -128,6 +129,23 @@ class RepairRequestCreate(_Input):
     )
 
 
+class RepairRequestUpdate(_Input):
+    """Partial edit: only the fields sent change. `address_details: null` removes it."""
+
+    title: Title | None = None
+    symptoms: Symptoms | None = None
+    address_details: Address = None
+
+    @model_validator(mode="after")
+    def _check(self) -> "RepairRequestUpdate":
+        if not self.model_fields_set:
+            raise ValueError("send at least one field to change")
+        for name in ("title", "symptoms"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be empty")
+        return self
+
+
 class QuotationItemCreate(_Input):
     kind: ItemKind
     description: Description
@@ -222,6 +240,9 @@ class QuotationResponse(_FromView):
     decided_at: datetime | None
     distance_km: float | None = Field(
         description="From the request location to the garage (customer view only)"
+    )
+    request_title: str | None = Field(
+        default=None, description="The request's title (garage offer list only)"
     )
 
 

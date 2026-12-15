@@ -140,12 +140,11 @@ describe("Garage profile", () => {
     expect(contact.getByRole("link", { name: "nesimi.example" })).toHaveAttribute("rel", "noopener noreferrer nofollow");
   });
 
-  it("keeps service requests switched off until they launch", async () => {
+  it("starts a service request from the profile", async () => {
     profileApi();
     renderApp(`/garages/${SLUG}`);
 
-    expect(await screen.findByRole("button", { name: "Request service" })).toBeDisabled();
-    expect(screen.getByText(/coming soon/i)).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Request service" })).toHaveAttribute("href", "/requests/new");
   });
 
   it("never links a website that is not http(s)", async () => {
