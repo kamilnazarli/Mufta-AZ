@@ -38,6 +38,11 @@ function ShownReview({ review, title }: { review: BookingReview; title: string }
         <span className="text-sm text-slate-500">· {formatDateTime(review.created_at)}</span>
       </p>
       {review.comment ? <p className="mt-2 whitespace-pre-line">{review.comment}</p> : null}
+      {review.hidden ? (
+        <p className="mt-3 text-sm text-slate-600">
+          An admin hid this review: it is not shown on the garage page or counted in its rating.
+        </p>
+      ) : null}
     </Card>
   );
 }

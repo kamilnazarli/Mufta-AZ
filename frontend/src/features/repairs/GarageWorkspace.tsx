@@ -16,12 +16,12 @@ import { useResource } from "@/shared/api/useResource";
 import { useToast } from "@/shared/ui/toaster";
 
 import { garageWorkApi } from "./api";
-import type { Booking, GarageRepairRequest, ItemKind, PriceType, RequestStatus } from "./api";
+import type { Booking, GarageRepairRequest, ItemKind, PriceType, Quotation, RequestStatus } from "./api";
 import { AcceptedOffer, BookingSummary, DisputeCard, ProposalCard, Timeline } from "./BookingDetails";
 import { describeRepairError } from "./errors";
 import { QuoteCard } from "./RequestDetailPage";
 import { ReceivedReview } from "./ReviewCard";
-import { Card, Detail, Empty, Loaded, Page, SelectField, StatusBadge, TextAreaField } from "./ui";
+import { Amount, Card, Detail, Empty, Loaded, Page, SelectField, StatusBadge, TextAreaField } from "./ui";
 
 /** /garage: the garage staff's workspace. Staff of several garages pick one. */
 export function GarageHomePage({ user }: { user: User }) {
@@ -68,13 +68,13 @@ const FEED_FILTERS: { value: RequestStatus | ""; label: string }[] = [
 /** /garage/:garageId: requests sent to this garage and its bookings. */
 export function GarageDashboardPage() {
   const { garageId = "" } = useParams();
-  const [tab, setTab] = useState<"requests" | "bookings">("requests");
+  const [tab, setTab] = useState<"requests" | "offers" | "bookings">("requests");
   const [filter, setFilter] = useState<RequestStatus | "">("OPEN");
 
   return (
-    <Page title="Garage workspace" intro="Requests customers sent to your garage, and your bookings.">
+    <Page title="Garage workspace" intro="Requests customers sent to your garage, your offers and your bookings.">
       <div role="tablist" aria-label="Workspace" className="flex gap-2">
-        {(["requests", "bookings"] as const).map((t) => (
+        {(["requests", "offers", "bookings"] as const).map((t) => (
           <Button
             key={t}
             role="tab"
@@ -82,7 +82,7 @@ export function GarageDashboardPage() {
             variant={tab === t ? "default" : "outline"}
             onClick={() => setTab(t)}
           >
-            {t === "requests" ? "Requests" : "Bookings"}
+            {TAB_LABEL[t]}
           </Button>
         ))}
       </div>
@@ -102,6 +102,8 @@ export function GarageDashboardPage() {
           </SelectField>
           <RequestFeed garageId={garageId} status={filter || null} />
         </>
+      ) : tab === "offers" ? (
+        <GarageOffers garageId={garageId} />
       ) : (
         <GarageBookings garageId={garageId} />
       )}
@@ -137,6 +139,45 @@ function RequestFeed({ garageId, status }: { garageId: string; status: RequestSt
                 {r.vehicle ? `${r.vehicle.make} ${r.vehicle.model} (${r.vehicle.year})` : "Car"} · {r.district}
                 {r.distance_km != null ? ` · ${formatDistance(r.distance_km)} away` : ""} · {formatDate(r.created_at)}
               </p>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {list.items.length < list.total ? (
+        <Button variant="outline" onClick={() => void list.loadMore()} disabled={list.loadingMore}>
+          Show more
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+const TAB_LABEL = { requests: "Requests", offers: "My offers", bookings: "Bookings" } as const;
+
+function GarageOffers({ garageId }: { garageId: string }) {
+  const list = usePagedList<Quotation>(`garage-offers:${garageId}`, (offset, signal) =>
+    garageWorkApi.quotations(garageId, offset, { signal }),
+  );
+  if (list.status === "loading") return <p role="status">Loading…</p>;
+  if (list.status === "error") return <p role="alert" className="text-red-800">{describeRepairError(list.error)}</p>;
+  if (list.items.length === 0) return <Empty>You have not sent any offers yet.</Empty>;
+  return (
+    <>
+      <ul className="grid gap-3">
+        {list.items.map((q) => (
+          <li key={q.id}>
+            <Link
+              to={`/garage/${garageId}/requests/${q.repair_request_id}`}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-5 hover:border-sky-300"
+            >
+              <span>
+                <span className="block font-semibold">{q.request_title ?? "Repair request"}</span>
+                <span className="text-sm text-slate-600">
+                  <Amount money={q.total} /> · {q.price_type === "ESTIMATE" ? "Estimate" : "Confirmed price"} · sent{" "}
+                  {formatDate(q.created_at)}
+                </span>
+              </span>
+              <StatusBadge status={q.status} />
             </Link>
           </li>
         ))}

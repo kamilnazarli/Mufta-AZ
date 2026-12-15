@@ -25,6 +25,7 @@ import { useUserLocation } from "@/shared/map/LocationProvider";
 
 import { garagesApi } from "./api";
 import type { GarageProfile, Photo, WorkingHours } from "./api";
+import { MessageButton } from "@/features/messages/MessageButton";
 import { WEEKDAYS, bakuWeekday, formatDistance, formatMoney, formatTime } from "./format";
 import { DemoBadge, OpenStatus, RatingSummary, SaveButton, VerifiedBadge } from "./parts";
 import { QuestionsSection, RatingBreakdown, ReviewsSection } from "./ProfileFeedback";
@@ -173,16 +174,28 @@ function Profile({ garage }: { garage: GarageProfile }) {
               </Button>
             ) : null}
             <SaveButton garage={garage} saved={saved} withLabel />
+            {garage.is_verified ? (
+              <MessageButton target={{ garage_id: garage.id }} size="lg" label="Message the garage" />
+            ) : null}
           </div>
 
           <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
-            <Button size="lg" disabled aria-describedby="request-service-note">
-              <CalendarClock aria-hidden="true" data-icon="inline-start" />
-              Request service
-            </Button>
+            {garage.is_accepting_requests ? (
+              <Button asChild size="lg">
+                <Link to="/requests/new" aria-describedby="request-service-note">
+                  <CalendarClock aria-hidden="true" data-icon="inline-start" />
+                  Request service
+                </Link>
+              </Button>
+            ) : (
+              <Button size="lg" disabled aria-describedby="request-service-note">
+                <CalendarClock aria-hidden="true" data-icon="inline-start" />
+                Request service
+              </Button>
+            )}
             <p id="request-service-note" className="mt-2 text-sm text-slate-600">
               {garage.is_accepting_requests
-                ? "Online service requests and quotes are coming soon. For now, call the garage."
+                ? "Describe the problem, choose this and other nearby garages, and compare their offers."
                 : "This garage is not taking new requests at the moment."}
             </p>
           </div>

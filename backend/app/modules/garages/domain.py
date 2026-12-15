@@ -99,3 +99,6 @@ class SortOrder(StrEnum):
 
 
 QUESTION_MIN_LENGTH = 5
+
+
+HIDE_REASON_MAX_LENGTH = 500

@@ -98,6 +98,8 @@ export type Quotation = {
   created_at: string;
   decided_at: string | null;
   distance_km: number | null;
+  /** Only on the garage's own offer list. */
+  request_title?: string | null;
 };
 
 export type RepairRequest = {
@@ -117,6 +119,8 @@ export type RepairRequest = {
   updated_at: string;
   cancelled_at: string | null;
 };
+
+export type RepairRequestChanges = Partial<Pick<RepairRequest, "title" | "symptoms" | "address_details">>;
 
 export type RepairRequestInput = {
   vehicle_id: string;
@@ -212,6 +216,8 @@ export type BookingReview = {
   comment: string | null;
   author_name: string;
   created_at: string;
+  /** Hidden by an admin: not public and not counted in the rating. */
+  hidden: boolean;
 };
 
 export type Booking = {
@@ -278,6 +284,8 @@ export const requestsApi = {
   list: (offset: number, options?: Options) =>
     apiGet<Page<RepairRequest>>(`/repair-requests?limit=20&offset=${offset}`, options),
   get: (id: string, options?: Options) => apiGet<RepairRequest>(`/repair-requests/${enc(id)}`, options),
+  update: (id: string, changes: RepairRequestChanges) =>
+    apiPatch<RepairRequest>(`/repair-requests/${enc(id)}`, changes),
   cancel: (id: string) => apiPost<RepairRequest>(`/repair-requests/${enc(id)}/cancel`),
   quotations: (id: string, sort: QuoteSort, options?: Options) =>
     apiGet<Quotation[]>(`/repair-requests/${enc(id)}/quotations?sort=${sort}`, options),
@@ -321,6 +329,8 @@ export const garageWorkApi = {
     apiPost<Quotation>(`/garage/${enc(garageId)}/repair-requests/${enc(requestId)}/quotations`, input),
   withdraw: (garageId: string, quotationId: string) =>
     apiPost<Quotation>(`/garage/${enc(garageId)}/quotations/${enc(quotationId)}/withdraw`),
+  quotations: (garageId: string, offset: number, options?: Options) =>
+    apiGet<Page<Quotation>>(`/garage/${enc(garageId)}/quotations?limit=20&offset=${offset}`, options),
   bookings: (garageId: string, offset: number, options?: Options) =>
     apiGet<Page<Booking>>(`/garage/${enc(garageId)}/bookings?limit=20&offset=${offset}`, options),
   booking: (garageId: string, bookingId: string, options?: Options) =>

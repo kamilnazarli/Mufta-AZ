@@ -28,6 +28,7 @@ from app.db.base import Base
 from app.db.mixins import Timestamps, UUIDPrimaryKey
 from app.modules.garages.domain import (
     ANSWER_MAX_LENGTH,
+    HIDE_REASON_MAX_LENGTH,
     NAME_MAX_LENGTH,
     QUESTION_MAX_LENGTH,
     RATING_MAX,
@@ -189,6 +190,11 @@ class GarageReview(UUIDPrimaryKey, Base):
             name="author_matches_demo_flag",
         ),
         CheckConstraint("booking_id IS NULL OR NOT is_demo", name="demo_has_no_booking"),
+        CheckConstraint(
+            "(hidden_at IS NULL) = (hidden_by_id IS NULL)"
+            " AND (hidden_at IS NULL) = (hidden_reason IS NULL)",
+            name="hidden_fields_together",
+        ),
     )
 
     garage_id: Mapped[uuid.UUID] = mapped_column(
@@ -205,6 +211,12 @@ class GarageReview(UUIDPrimaryKey, Base):
     comment: Mapped[str | None] = mapped_column(String(REVIEW_COMMENT_MAX_LENGTH), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     created_at: Mapped[datetime] = _created_at()
+    # Admin moderation: a hidden review leaves the public list and the rating.
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    hidden_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    hidden_reason: Mapped[str | None] = mapped_column(String(HIDE_REASON_MAX_LENGTH), nullable=True)
 
 
 class GarageQuestion(UUIDPrimaryKey, Base):

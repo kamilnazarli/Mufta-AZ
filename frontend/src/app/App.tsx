@@ -1,8 +1,6 @@
-import { UsersRound } from "lucide-react";
-import { BrowserRouter, Link, Route, Routes } from "react-router";
+import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router";
 
 import { AppShell } from "@/app/AppShell";
-import { ComingSoonPage } from "@/app/ComingSoonPage";
 import { AccountLayout } from "@/features/accounts/AccountLayout";
 import { AccountPage } from "@/features/accounts/AccountPage";
 import { AuthProvider } from "@/features/accounts/AuthProvider";
@@ -12,6 +10,12 @@ import { RequireAuth } from "@/features/accounts/RequireAuth";
 import { GarageProfilePage } from "@/features/garages/GarageProfilePage";
 import { GaragesPage } from "@/features/garages/GaragesPage";
 import { LandingPage } from "@/features/landing/LandingPage";
+import { AdminReportsPage } from "@/features/admin/AdminReportsPage";
+import { AdminReviewsPage } from "@/features/admin/AdminReviewsPage";
+import { CommunityPage } from "@/features/community/CommunityPage";
+import { PostPage } from "@/features/community/PostPage";
+import { NotificationsPage } from "@/features/notifications/NotificationsPage";
+import { ConversationPage, MessagesPage } from "@/features/messages/MessagesPage";
 import { AdminDisputesPage } from "@/features/repairs/AdminDisputesPage";
 import { BookingPage, MyBookingsPage } from "@/features/repairs/BookingPage";
 import {
@@ -34,22 +38,8 @@ export function AppRoutes() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/garages" element={<GaragesPage />} />
         <Route path="/garages/:slug" element={<GarageProfilePage />} />
-        <Route
-          path="/community"
-          element={
-            <ComingSoonPage
-              icon={UsersRound}
-              title="Community"
-              intro="Ask car questions and get advice from other drivers and from garages."
-              planned={[
-                "Posts about car problems, with your car's make, model and year",
-                "Comments, replies and likes",
-                "Professional answers from garages",
-                "Search and filtering by problem category",
-              ]}
-            />
-          }
-        />
+        <Route path="/community" element={<CommunityPage />} />
+        <Route path="/community/:postId" element={<PostPage />} />
         <Route
           path="/requests"
           element={<RequireAuth>{(user) => <MyRequestsPage user={user} />}</RequireAuth>}
@@ -80,6 +70,21 @@ export function AppRoutes() {
         <Route
           path="/garage/:garageId/bookings/:bookingId"
           element={<RequireAuth>{() => <GarageBookingPage />}</RequireAuth>}
+        />
+        <Route path="/messages" element={<RequireAuth>{() => <MessagesPage />}</RequireAuth>} />
+        <Route path="/messages/:conversationId" element={<RequireAuth>{() => <ConversationPage />}</RequireAuth>} />
+        <Route
+          path="/notifications"
+          element={<RequireAuth>{(user) => <NotificationsPage user={user} />}</RequireAuth>}
+        />
+        <Route path="/admin" element={<Navigate to="/admin/disputes" replace />} />
+        <Route
+          path="/admin/reports"
+          element={<RequireAuth>{(user) => <AdminReportsPage user={user} />}</RequireAuth>}
+        />
+        <Route
+          path="/admin/reviews"
+          element={<RequireAuth>{(user) => <AdminReviewsPage user={user} />}</RequireAuth>}
         />
         <Route
           path="/admin/disputes"

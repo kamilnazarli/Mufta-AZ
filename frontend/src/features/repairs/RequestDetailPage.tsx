@@ -1,17 +1,18 @@
 import { useState } from "react";
+import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { FormError } from "@/features/accounts/FormField";
+import { FormError, FormField } from "@/features/accounts/FormField";
 import { formatDate, formatDistance, formatRating } from "@/features/garages/format";
 import { useResource } from "@/shared/api/useResource";
 import { useToast } from "@/shared/ui/toaster";
 
 import { bookingsApi, requestsApi } from "./api";
-import type { Quotation, QuoteSort, RepairRequest } from "./api";
+import type { Quotation, QuoteSort, RepairRequest, RepairRequestChanges } from "./api";
 import { describeRepairError } from "./errors";
-import { Amount, Card, Detail, Empty, formatDateTime, formatHours, Loaded, Page, SelectField, StatusBadge } from "./ui";
+import { Amount, Card, Detail, Empty, formatDateTime, formatHours, Loaded, Page, SelectField, StatusBadge, TextAreaField } from "./ui";
 
 /** /requests/:id: the customer's request, its offers side by side, accept one. */
 export function RequestDetailPage() {
@@ -29,6 +30,7 @@ function RequestView({ request, onChange }: { request: RepairRequest; onChange: 
   const toast = useToast();
   const [cancelling, setCancelling] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function cancel() {
@@ -56,9 +58,17 @@ function RequestView({ request, onChange }: { request: RepairRequest; onChange: 
       back={{ to: "/requests", label: "My Requests" }}
       actions={
         request.status === "OPEN" ? (
-          <Button variant="outline" onClick={() => setConfirmCancel(true)}>
-            Cancel request
-          </Button>
+          <>
+            {/* Editable only until a garage sends an offer; the server also refuses after a withdrawn one. */}
+            {request.live_quote_count === 0 ? (
+              <Button variant="outline" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            ) : null}
+            <Button variant="outline" onClick={() => setConfirmCancel(true)}>
+              Cancel request
+            </Button>
+          </>
         ) : null
       }
     >
@@ -87,6 +97,17 @@ function RequestView({ request, onChange }: { request: RepairRequest; onChange: 
 
       {request.status === "CANCELLED" ? null : <Offers request={request} />}
 
+      {editing ? (
+        <EditRequestDialog
+          request={request}
+          onClose={() => setEditing(false)}
+          onSaved={(updated) => {
+            onChange(updated);
+            setEditing(false);
+          }}
+        />
+      ) : null}
+
       <Dialog open={confirmCancel} onOpenChange={setConfirmCancel}>
         <DialogContent>
           <DialogTitle>Cancel this request?</DialogTitle>
@@ -105,6 +126,105 @@ function RequestView({ request, onChange }: { request: RepairRequest; onChange: 
         </DialogContent>
       </Dialog>
     </Page>
+  );
+}
+
+export function requestChanges(
+  request: RepairRequest,
+  draft: { title: string; symptoms: string; address: string },
+): RepairRequestChanges {
+  const changes: RepairRequestChanges = {};
+  const title = draft.title.trim();
+  const symptoms = draft.symptoms.trim();
+  const address = draft.address.trim() || null;
+  if (title !== request.title) changes.title = title;
+  if (symptoms !== request.symptoms) changes.symptoms = symptoms;
+  if (address !== request.address_details) changes.address_details = address;
+  return changes;
+}
+
+function EditRequestDialog({
+  request,
+  onClose,
+  onSaved,
+}: {
+  request: RepairRequest;
+  onClose: () => void;
+  onSaved: (request: RepairRequest) => void;
+}) {
+  const toast = useToast();
+  const [draft, setDraft] = useState({
+    title: request.title,
+    symptoms: request.symptoms,
+    address: request.address_details ?? "",
+  });
+  const [touched, setTouched] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const issues = {
+    title: draft.title.trim().length < 3 ? "Use at least 3 characters." : null,
+    symptoms: draft.symptoms.trim().length < 10 ? "Describe the problem in at least 10 characters." : null,
+  };
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setTouched(true);
+    if (issues.title || issues.symptoms || pending) return;
+    const changes = requestChanges(request, draft);
+    if (Object.keys(changes).length === 0) return onClose();
+    setPending(true);
+    setError(null);
+    try {
+      onSaved(await requestsApi.update(request.id, changes));
+      toast({ title: "Request updated" });
+    } catch (err) {
+      setError(describeRepairError(err));
+      setPending(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
+      <DialogContent className="max-w-xl">
+        <DialogTitle>Edit request</DialogTitle>
+        <DialogDescription>
+          You can change the text until a garage sends an offer. The car, service, location and garages stay the same.
+        </DialogDescription>
+        <form onSubmit={(e) => void submit(e)} className="grid gap-4" noValidate>
+          <FormField
+            label="Title"
+            value={draft.title}
+            maxLength={120}
+            error={touched ? issues.title : null}
+            onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+          />
+          <TextAreaField
+            label="Problem"
+            rows={5}
+            value={draft.symptoms}
+            maxLength={4000}
+            error={touched ? issues.symptoms : null}
+            onChange={(e) => setDraft((d) => ({ ...d, symptoms: e.target.value }))}
+          />
+          <FormField
+            label="Exact address (optional)"
+            hint="Shown only to the garage you book."
+            value={draft.address}
+            maxLength={500}
+            onChange={(e) => setDraft((d) => ({ ...d, address: e.target.value }))}
+          />
+          <FormError message={error} />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={pending}>
+              {pending ? "Saving…" : "Save changes"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

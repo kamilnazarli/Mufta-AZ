@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import type { User } from "@/features/accounts/api";
 import { FormError } from "@/features/accounts/FormField";
 import { usePagedList } from "@/features/garages/usePagedList";
+import { AdminNav } from "@/features/admin/AdminNav";
 import { useToast } from "@/shared/ui/toaster";
 
 import { adminApi } from "./api";
@@ -20,6 +21,7 @@ export function AdminDisputesPage({ user }: { user: User }) {
   if (user.role !== "ADMIN") return <Navigate to="/" replace />;
   return (
     <Page title="Disputes" intro="Customers who did not accept a repair as done. Decide: completed, or back to repair.">
+      <AdminNav />
       <div role="tablist" aria-label="Dispute status" className="flex gap-2">
         {(["OPEN", "RESOLVED"] as const).map((s) => (
           <Button key={s} role="tab" aria-selected={status === s} variant={status === s ? "default" : "outline"} onClick={() => setStatus(s)}>

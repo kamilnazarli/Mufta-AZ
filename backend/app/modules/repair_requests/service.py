@@ -15,7 +15,7 @@ commit; the caller commits the whole acceptance at once.
 """
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -27,6 +27,8 @@ from app.core.geo import haversine_km, in_azerbaijan
 from app.modules.accounts import service as accounts
 from app.modules.garages import service as garages
 from app.modules.garages.service import CategoryView, GarageSummaryView
+from app.modules.notifications import service as notifications
+from app.modules.notifications.domain import NotificationKind
 from app.modules.repair_requests import repository
 from app.modules.repair_requests.domain import (
     APPOINTMENT_DAYS_AHEAD_MAX,
@@ -82,6 +84,7 @@ class QuotationView:
     created_at: datetime
     decided_at: datetime | None
     distance_km: float | None = None
+    request_title: str | None = None
 
 
 @dataclass(frozen=True)
@@ -229,6 +232,13 @@ def create_request(
     db.add(request)
     db.flush()
     repository.add_recipients(db, request.id, chosen)
+    for garage_id in chosen:
+        notifications.notify(
+            db,
+            garages.member_user_ids(db, garage_id),
+            NotificationKind.REQUEST_RECEIVED,
+            {"request_id": str(request.id), "garage_id": str(garage_id), "title": request.title},
+        )
     db.commit()
     return _request_views(db, [request])[0]
 
@@ -269,6 +279,37 @@ def cancel_request(
         request.cancelled_at = now
         repository.close_other_quotes(db, request.id, keep=None, now=now)
         db.commit()
+    return _request_views(db, [request])[0]
+
+
+EDITABLE_FIELDS = frozenset({"title", "symptoms", "address_details"})
+
+
+def update_request(
+    db: Session, *, customer_id: uuid.UUID, request_id: uuid.UUID, changes: dict[str, str | None]
+) -> RequestView:
+    """Edit the text of a request (owner decision 2026-12-15).
+
+    Only the title, description and exact address, and only while the request
+    is open and no garage has sent an offer: garages must never quote on text
+    that changes afterwards. The request row lock serializes this with
+    `submit_quotation`, which takes the same lock.
+    """
+    unknown = set(changes) - EDITABLE_FIELDS
+    if unknown:
+        raise AppError(422, "validation_error", "These fields cannot be changed.")
+    request = _owned(db, customer_id, request_id, lock=True)
+    if request.status != RequestStatus.OPEN:
+        db.rollback()
+        raise AppError(409, "invalid_state_transition", "Only an open request can be edited.")
+    if repository.has_any_quote(db, request.id):
+        db.rollback()
+        raise AppError(
+            409, "request_has_offers", "A garage already sent an offer, so the request is fixed."
+        )
+    for name, value in changes.items():
+        setattr(request, name, value)
+    db.commit()
     return _request_views(db, [request])[0]
 
 
@@ -384,6 +425,12 @@ def submit_quotation(
                 line_total=item.line_total,
             )
         )
+    notifications.notify(
+        db,
+        [request.customer_id],
+        NotificationKind.OFFER_RECEIVED,
+        {"request_id": str(request_id), "title": request.title, "garage_name": garage.name},
+    )
     try:
         db.commit()
     except IntegrityError:
@@ -433,7 +480,10 @@ def list_garage_quotations(
 ) -> tuple[list[QuotationView], int]:
     _require_member(db, user_id, garage_id)
     quotes, total = repository.list_for_garage_quotes(db, garage_id, limit=limit, offset=offset)
-    return _quotation_views(db, quotes, origin=None), total
+    requests = repository.requests_by_id(db, {q.repair_request_id for q in quotes})
+    views = _quotation_views(db, quotes, origin=None)
+    titled = [replace(v, request_title=requests[v.repair_request_id].title) for v in views]
+    return titled, total
 
 
 # --- Building blocks for the bookings module (no commit) ---------------------------
@@ -489,6 +539,12 @@ def accept_quotation(
         scheduled_for=appointment,
         newly_accepted=True,
     )
+
+
+def request_title(db: Session, request_id: uuid.UUID) -> str:
+    """The request's title, for notification text."""
+    request = repository.get_request(db, request_id)
+    return request.title if request is not None else ""
 
 
 def close_request(db: Session, *, request_id: uuid.UUID) -> None:

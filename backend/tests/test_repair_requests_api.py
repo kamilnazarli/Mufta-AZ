@@ -342,6 +342,69 @@ def test_garage_lists_its_quotes(market: Market) -> None:
     quote_id = market.quote(market.staff_a, market.garage_a, request_id).json()["id"]
     listing = market.staff_a.get(f"/garage/{market.garage_a}/quotations").json()
     assert [q["id"] for q in listing["items"]] == [quote_id]
+    assert listing["items"][0]["request_title"] == "Brakes squeal"
     assert market.staff_b.get(f"/garage/{market.garage_b}/quotations").json()["total"] == 0
     withdraw = market.staff_b.post(f"/garage/{market.garage_b}/quotations/{quote_id}/withdraw")
     assert withdraw.status_code == 404
+
+
+# --- Editing a request (owner decision 2026-12-15) ---------------------------
+
+
+def test_customer_edits_the_text_before_any_offer(market: Market) -> None:
+    request = market.new_request().json()
+    path = f"/repair-requests/{request['id']}"
+
+    response = market.customer.patch(
+        path, {"title": "Brakes squeal loudly", "address_details": None}
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["title"] == "Brakes squeal loudly"
+    assert body["address_details"] is None
+    assert body["symptoms"] == request["symptoms"]  # untouched
+    # Garages see the new text.
+    seen = market.staff_a.get(f"/garage/{market.garage_a}/repair-requests/{request['id']}")
+    assert seen.json()["title"] == "Brakes squeal loudly"
+
+
+def test_request_is_fixed_once_an_offer_was_sent_even_if_withdrawn(market: Market) -> None:
+    request_id = market.new_request().json()["id"]
+    quote = market.quote(market.staff_a, market.garage_a, request_id).json()
+    market.staff_a.post(f"/garage/{market.garage_a}/quotations/{quote['id']}/withdraw")
+
+    response = market.customer.patch(f"/repair-requests/{request_id}", {"title": "New title"})
+
+    assert response.status_code == 409
+    assert error(response) == "request_has_offers"
+
+
+def test_only_open_requests_and_only_the_owner_can_edit(market: Market) -> None:
+    request_id = market.new_request().json()["id"]
+    path = f"/repair-requests/{request_id}"
+    assert market.other_customer.patch(path, {"title": "Mine now"}).status_code == 404
+    assert market.staff_a.patch(path, {"title": "Mine now"}).status_code == 403
+
+    market.customer.post(f"{path}/cancel")
+    closed = market.customer.patch(path, {"title": "Too late"})
+    assert closed.status_code == 409
+    assert error(closed) == "invalid_state_transition"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"title": None},
+        {"title": "ab"},
+        {"symptoms": "too short"},
+        {"district": "Yasamal"},
+        {"garage_ids": []},
+        {"vehicle_id": str(uuid.uuid4())},
+    ],
+)
+def test_edit_input_is_validated(market: Market, body: dict[str, Any]) -> None:
+    request_id = market.new_request().json()["id"]
+    response = market.customer.patch(f"/repair-requests/{request_id}", body)
+    assert response.status_code == 422, body

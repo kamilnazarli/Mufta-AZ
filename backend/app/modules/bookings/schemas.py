@@ -187,6 +187,7 @@ class ReviewResponse(_FromView):
     comment: str | None
     author_name: str
     created_at: datetime
+    hidden: bool = Field(description="Hidden by an admin: not public and not in the rating")
 
 
 class PriceResponse(_FromView):

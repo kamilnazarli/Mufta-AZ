@@ -155,6 +155,12 @@ def quotations_of_request(
     )
 
 
+def has_any_quote(db: Session, request_id: uuid.UUID) -> bool:
+    """True once any garage has sent an offer, even one later withdrawn."""
+    statement = select(Quotation.id).where(Quotation.repair_request_id == request_id).limit(1)
+    return db.scalar(statement) is not None
+
+
 def garage_quotes_for_requests(
     db: Session, garage_id: uuid.UUID, request_ids: Iterable[uuid.UUID]
 ) -> dict[uuid.UUID, Quotation]:

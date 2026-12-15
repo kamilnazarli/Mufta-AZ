@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from app.core.schemas import MoneyFromQepik
 from app.modules.garages.domain import (
     ANSWER_MAX_LENGTH,
+    HIDE_REASON_MAX_LENGTH,
     QUESTION_MAX_LENGTH,
     QUESTION_MIN_LENGTH,
 )
@@ -97,6 +98,28 @@ class ReviewResponse(_FromView):
     author_name: str = Field(description="Public display name, e.g. 'Aysel M.'")
     is_demo: bool
     created_at: datetime
+
+
+class AdminReviewResponse(_FromView):
+    id: uuid.UUID
+    garage_name: str
+    garage_slug: str
+    rating: int
+    comment: str | None
+    author_name: str
+    is_demo: bool
+    created_at: datetime
+    hidden_at: datetime | None
+    hidden_reason: str | None
+
+
+class HideReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=3, max_length=HIDE_REASON_MAX_LENGTH),
+    ] = Field(description="Why the review is hidden; kept for the record")
 
 
 class QuestionResponse(_FromView):

@@ -30,6 +30,7 @@ from app.modules.repair_requests.schemas import (
     QuotationResponse,
     RepairRequestCreate,
     RepairRequestResponse,
+    RepairRequestUpdate,
 )
 
 router = APIRouter(prefix="/repair-requests", tags=["repair requests"])
@@ -153,6 +154,19 @@ def list_my_requests(
 )
 def get_my_request(request_id: uuid.UUID, db: DbDep, user: CustomerDep) -> service.RequestView:
     return service.get_my_request(db, customer_id=user.id, request_id=request_id)
+
+
+@router.patch(
+    "/{request_id}",
+    response_model=RepairRequestResponse,
+    summary="Edit the title, description or address while no garage has sent an offer",
+    responses=_errors(401, 403, 404, 409, 422),
+)
+def update_my_request(
+    request_id: uuid.UUID, body: RepairRequestUpdate, db: DbDep, user: CustomerDep
+) -> service.RequestView:
+    changes = body.model_dump(include=set(body.model_fields_set))
+    return service.update_request(db, customer_id=user.id, request_id=request_id, changes=changes)
 
 
 @router.post(

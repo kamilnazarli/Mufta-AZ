@@ -1,6 +1,7 @@
 """API tests for accepting quotes, bookings, repair tracking, extra work and disputes."""
 
 import threading
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -455,3 +456,50 @@ def test_review_input_is_validated(market: Market) -> None:
         response = _review(market, booking["id"], body)
         assert response.status_code == 422, body
     assert market.customer.get(f"/bookings/{booking['id']}").json()["review"] is None
+
+
+# --- Admin review moderation ---------------------------------------------------
+
+
+def test_admin_hides_a_review_from_the_page_and_the_rating(market: Market) -> None:
+    booking = _completed(market)
+    slug = booking["garage"]["slug"]
+    review_id = _review(market, booking["id"], {"rating": 1, "comment": "Rude!"}).json()["review"][
+        "id"
+    ]
+    queue = market.admin.get("/admin/reviews").json()
+    assert [r["id"] for r in queue["items"]] == [review_id]
+    assert queue["items"][0]["garage_slug"] == slug
+
+    hidden = market.admin.post(f"/admin/reviews/{review_id}/hide", {"reason": "Insults staff"})
+
+    assert hidden.status_code == 200, hidden.text
+    assert hidden.json()["hidden_reason"] == "Insults staff"
+    public = market.customer.client.get(f"/api/v1/garages/{slug}/reviews").json()
+    assert public["total"] == 0
+    profile = market.customer.client.get(f"/api/v1/garages/{slug}").json()
+    assert profile["rating"]["count"] == 0
+    # The author still sees it on the booking, marked hidden.
+    mine = market.customer.get(f"/bookings/{booking['id']}").json()["review"]
+    assert mine["hidden"] is True
+    assert market.admin.get("/admin/reviews").json()["total"] == 0
+    assert market.admin.get("/admin/reviews?hidden=true").json()["total"] == 1
+
+    # Repeating keeps the first decision; unhiding restores it.
+    again = market.admin.post(f"/admin/reviews/{review_id}/hide", {"reason": "Other reason"})
+    assert again.json()["hidden_reason"] == "Insults staff"
+    shown = market.admin.post(f"/admin/reviews/{review_id}/unhide")
+    assert shown.json()["hidden_at"] is None
+    assert market.customer.client.get(f"/api/v1/garages/{slug}").json()["rating"]["count"] == 1
+
+
+def test_only_admins_moderate_reviews(market: Market) -> None:
+    booking = _completed(market)
+    review_id = _review(market, booking["id"], {"rating": 5}).json()["review"]["id"]
+    for actor in (market.customer, market.staff_a):
+        assert actor.get("/admin/reviews").status_code == 403
+        assert actor.post(f"/admin/reviews/{review_id}/hide", {"reason": "Spam"}).status_code == 403
+    assert market.admin.post(f"/admin/reviews/{review_id}/hide", {"reason": ""}).status_code == 422
+    assert market.admin.post(f"/admin/reviews/{review_id}/hide", {}).status_code == 422
+    missing = market.admin.post(f"/admin/reviews/{uuid.uuid4()}/hide", {"reason": "Spam"})
+    assert missing.status_code == 404

@@ -23,7 +23,12 @@ const MESSAGES: Record<string, string> = {
   dispute_resolved: "This dispute was already resolved.",
   booking_closed: "This booking is completed.",
   booking_not_completed: "You can review the garage once the repair is completed.",
+  request_has_offers: "A garage already sent an offer, so this request can no longer be edited.",
+  report_resolved: "This report was already decided.",
   review_exists: "You already reviewed this repair.",
+  conversation_blocked: "This conversation is blocked.",
+  not_blocked_by_you: "Only the side that blocked this conversation can unblock it.",
+  cannot_message_self: "You cannot message yourself or your own garage.",
   forbidden: "Your account cannot do this.",
   rate_limited: "You have sent many requests recently. Please try again later.",
 };
