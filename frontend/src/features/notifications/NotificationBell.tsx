@@ -1,0 +1,46 @@
+import { useEffect, useState } from "react";
+import { Bell } from "lucide-react";
+import { Link, useLocation } from "react-router";
+
+import { cn } from "@/lib/utils";
+
+import { notificationsApi } from "./api";
+
+const REFRESH_MS = 60_000;
+
+/** The header bell with the unread count, refreshed every minute and on each page change. */
+export function NotificationBell({ className }: { className?: string }) {
+  const { pathname } = useLocation();
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = () =>
+      notificationsApi
+        .unreadCount({ signal: controller.signal })
+        .then((r) => setUnread(r.unread))
+        .catch(() => undefined); // the bell is a hint: a failed refresh keeps the last count
+    void load();
+    const timer = window.setInterval(() => void load(), REFRESH_MS);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [pathname]);
+
+  const label = unread > 0 ? `Notifications, ${unread} unread` : "Notifications";
+  return (
+    <Link
+      to="/notifications"
+      aria-label={label}
+      className={cn("relative inline-flex size-10 items-center justify-center rounded-md text-slate-200 hover:bg-white/10 hover:text-white", className)}
+    >
+      <Bell aria-hidden="true" className="size-5" />
+      {unread > 0 ? (
+        <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-amber-400 px-1 text-center text-xs font-bold leading-5 text-navy-950">
+          {unread > 99 ? "99+" : unread}
+        </span>
+      ) : null}
+    </Link>
+  );
+}

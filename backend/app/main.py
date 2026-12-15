@@ -8,7 +8,12 @@ from app.core.origin_check import OriginCheckMiddleware
 from app.core.request_id import RequestIdMiddleware
 from app.modules.accounts import api as accounts_api
 from app.modules.accounts.rate_limits import AccountLimiters
+from app.modules.bookings import api as bookings_api
+from app.modules.community import api as community_api
 from app.modules.garages import api as garages_api
+from app.modules.messaging import api as messaging_api
+from app.modules.notifications import api as notifications_api
+from app.modules.repair_requests import api as repair_requests_api
 from app.modules.vehicles import api as vehicles_api
 
 API_PREFIX = "/api/v1"
@@ -29,6 +34,9 @@ def create_app() -> FastAPI:
     # In-process rate limit counters, one set per app instance.
     app.state.account_limiters = AccountLimiters()
     app.state.garage_limiters = garages_api.GarageLimiters()
+    app.state.repair_request_limiters = repair_requests_api.RepairRequestLimiters()
+    app.state.community_limiters = community_api.CommunityLimiters()
+    app.state.messaging_limiters = messaging_api.MessagingLimiters()
     register_error_handlers(app)
 
     app.include_router(health.router, prefix=API_PREFIX)
@@ -39,6 +47,17 @@ def create_app() -> FastAPI:
     app.include_router(garages_api.categories_router, prefix=API_PREFIX)
     app.include_router(garages_api.router, prefix=API_PREFIX)
     app.include_router(garages_api.me_router, prefix=API_PREFIX)
+    app.include_router(garages_api.admin_router, prefix=API_PREFIX)
+    app.include_router(repair_requests_api.router, prefix=API_PREFIX)
+    app.include_router(repair_requests_api.garage_router, prefix=API_PREFIX)
+    app.include_router(bookings_api.accept_router, prefix=API_PREFIX)
+    app.include_router(bookings_api.router, prefix=API_PREFIX)
+    app.include_router(bookings_api.garage_router, prefix=API_PREFIX)
+    app.include_router(bookings_api.admin_router, prefix=API_PREFIX)
+    app.include_router(notifications_api.router, prefix=API_PREFIX)
+    app.include_router(community_api.router, prefix=API_PREFIX)
+    app.include_router(community_api.admin_router, prefix=API_PREFIX)
+    app.include_router(messaging_api.router, prefix=API_PREFIX)
 
     return app
 

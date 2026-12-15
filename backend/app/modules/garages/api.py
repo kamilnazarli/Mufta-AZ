@@ -24,11 +24,13 @@ from app.modules.accounts.service import CurrentUser
 from app.modules.garages import service
 from app.modules.garages.domain import RATING_MAX, RATING_MIN, SortOrder
 from app.modules.garages.schemas import (
+    AdminReviewResponse,
     AnswerQuestionRequest,
     AskQuestionRequest,
     CityResponse,
     GarageCardResponse,
     GarageProfileResponse,
+    HideReviewRequest,
     MembershipResponse,
     QuestionResponse,
     ReviewResponse,
@@ -38,9 +40,11 @@ from app.modules.garages.schemas import (
 router = APIRouter(prefix="/garages", tags=["garages"])
 categories_router = APIRouter(prefix="/service-categories", tags=["garages"])
 me_router = APIRouter(prefix="/users/me", tags=["garages"])
+admin_router = APIRouter(prefix="/admin/reviews", tags=["admin"])
 
 DbDep = Annotated[Session, Depends(get_db)]
 GarageStaffDep = Annotated[CurrentUser, Depends(require_role(Role.GARAGE_STAFF))]
+AdminDep = Annotated[CurrentUser, Depends(require_role(Role.ADMIN))]
 
 # Questions per user: enough for real use, too few for spamming garages.
 QUESTIONS_PER_USER = (10, 60 * 60)
@@ -299,3 +303,47 @@ def unsave_garage(garage_id: uuid.UUID, db: DbDep, user: CurrentUserDep) -> None
 )
 def my_garages(db: DbDep, user: CurrentUserDep) -> list[service.MembershipView]:
     return service.my_memberships(db, user_id=user.id)
+
+
+# --- Review moderation (admin) -------------------------------------------------
+
+
+@admin_router.get(
+    "",
+    response_model=Page[AdminReviewResponse],
+    summary="Reviews of every garage, newest first (shown or hidden)",
+    responses={401: {"description": "Not logged in"}, 403: {"description": "Not an admin"}},
+)
+def admin_list_reviews(
+    db: DbDep, user: AdminDep, page: PageParamsDep, hidden: bool = False
+) -> dict[str, Any]:
+    items, total = service.list_reviews_for_admin(
+        db, hidden=hidden, limit=page.limit, offset=page.offset
+    )
+    return _page(items, total, page)
+
+
+@admin_router.post(
+    "/{review_id}/hide",
+    response_model=AdminReviewResponse,
+    summary="Hide a review from the garage page and its rating (safe to repeat)",
+    responses={404: {"description": "No such review"}},
+)
+def admin_hide_review(
+    review_id: uuid.UUID, body: HideReviewRequest, db: DbDep, user: AdminDep
+) -> service.AdminReviewView:
+    return service.set_review_hidden(
+        db, admin_id=user.id, review_id=review_id, reason=body.reason, now=datetime.now(UTC)
+    )
+
+
+@admin_router.post(
+    "/{review_id}/unhide",
+    response_model=AdminReviewResponse,
+    summary="Show a hidden review again (safe to repeat)",
+    responses={404: {"description": "No such review"}},
+)
+def admin_unhide_review(review_id: uuid.UUID, db: DbDep, user: AdminDep) -> service.AdminReviewView:
+    return service.set_review_hidden(
+        db, admin_id=user.id, review_id=review_id, reason=None, now=datetime.now(UTC)
+    )

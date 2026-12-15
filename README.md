@@ -35,6 +35,8 @@ uv run alembic upgrade head
 uv run uvicorn app.main:app --reload    # http://localhost:8000/api/docs
 # Create the first admin (prompts for the password twice):
 uv run python -m app.modules.accounts.cli create-admin --email admin@example.com --full-name "Admin"
+# Forgot a password? Set a new one (prompted twice; logs that account out everywhere):
+uv run python -m app.modules.accounts.cli set-password --email garage@example.com
 # Optional: add the 10 fictional demo garages (safe to repeat):
 uv run python -m app.modules.garages.cli seed-demo
 
@@ -173,9 +175,20 @@ can be shared. The visitor's location is kept in memory only.
 # Create a PENDING garage and its owner account (prompts for the password):
 uv run python -m app.modules.garages.cli create-garage --name "Garage name"   --city "Bakı" --address "Street 1" --lat 40.40 --lon 49.86   --phone +994501234567 --owner-email owner@example.com --owner-name "Owner Name"
 uv run python -m app.modules.garages.cli verify-garage --slug garage-name    # list it
+# Choose its services (category codes) and service radius; needed before it can receive requests:
+uv run python -m app.modules.garages.cli set-services --slug garage-name --categories BRAKES ENGINE --radius-km 15
 uv run python -m app.modules.garages.cli suspend-garage --slug garage-name   # hide it
 uv run python -m app.modules.garages.cli seed-demo     # add or refresh demo garages
 uv run python -m app.modules.garages.cli remove-demo   # delete all demo garages
+```
+
+Bookings the customer has not confirmed are completed automatically
+3 days after the garage marks the repair done (`AUTO_CONFIRM_DAYS`). This
+happens whenever bookings are opened; to settle all of them at once, for
+example from a daily scheduled job:
+
+```sh
+uv run python -m app.modules.bookings.cli complete-overdue
 ```
 
 ### Demo data

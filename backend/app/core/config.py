@@ -3,6 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +22,12 @@ class Settings(BaseSettings):
     # Whether fictional demo garages are listed. Unset: shown in local and CI,
     # hidden in staging and production.
     show_demo_data: bool | None = None
+    # Most garages one repair request can be sent to (owner decision
+    # 2026-12-13: 5 for everyone until premium accounts exist).
+    max_request_recipients: int = Field(default=5, ge=1, le=20)
+    # Days after the garage marks a repair done before it completes on its
+    # own, if the customer neither confirms nor disputes (owner decision 2026-12-13).
+    auto_confirm_days: int = Field(default=3, ge=1, le=30)
 
     @property
     def demo_data_visible(self) -> bool:

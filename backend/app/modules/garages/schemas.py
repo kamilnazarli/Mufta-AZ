@@ -8,32 +8,19 @@ import uuid
 from datetime import datetime, time
 from typing import Annotated
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.core.schemas import MoneyFromQepik
 from app.modules.garages.domain import (
     ANSWER_MAX_LENGTH,
-    CURRENCY,
+    HIDE_REASON_MAX_LENGTH,
     QUESTION_MAX_LENGTH,
     QUESTION_MIN_LENGTH,
-    azn_amount,
 )
 
 
 class _FromView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
-
-class Money(BaseModel):
-    amount: str = Field(examples=["25.00"])
-    currency: str = Field(default=CURRENCY, examples=[CURRENCY])
-
-
-def _from_qepik(value: object) -> object:
-    return Money(amount=azn_amount(value)) if isinstance(value, int) else value
-
-
-# Views carry whole qəpik (int); responses show Money.
-MoneyFromQepik = Annotated[Money | None, BeforeValidator(_from_qepik)]
 
 
 class ServiceCategoryResponse(_FromView):
@@ -111,6 +98,28 @@ class ReviewResponse(_FromView):
     author_name: str = Field(description="Public display name, e.g. 'Aysel M.'")
     is_demo: bool
     created_at: datetime
+
+
+class AdminReviewResponse(_FromView):
+    id: uuid.UUID
+    garage_name: str
+    garage_slug: str
+    rating: int
+    comment: str | None
+    author_name: str
+    is_demo: bool
+    created_at: datetime
+    hidden_at: datetime | None
+    hidden_reason: str | None
+
+
+class HideReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=3, max_length=HIDE_REASON_MAX_LENGTH),
+    ] = Field(description="Why the review is hidden; kept for the record")
 
 
 class QuestionResponse(_FromView):

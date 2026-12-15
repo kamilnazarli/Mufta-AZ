@@ -118,6 +118,15 @@ def archive_vehicle(
         db.commit()
 
 
+def vehicles_by_id(db: Session, vehicle_ids: list[uuid.UUID]) -> dict[uuid.UUID, VehicleView]:
+    """Vehicles by id, archived or not, for modules that show repair history.
+
+    No ownership check: the caller must already have authorized access to the
+    record (for example a repair request) that refers to these vehicles.
+    """
+    return {v.id: _view(v) for v in repository.get_many(db, vehicle_ids)}
+
+
 def _get_active(db: Session, owner_id: uuid.UUID, vehicle_id: uuid.UUID) -> Vehicle:
     vehicle = repository.get_owned(db, owner_id, vehicle_id)
     if vehicle is None or vehicle.archived_at is not None:

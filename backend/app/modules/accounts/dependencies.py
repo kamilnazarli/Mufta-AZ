@@ -53,6 +53,22 @@ def get_current_user(
 CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]
 
 
+def get_optional_user(
+    db: Annotated[Session, Depends(get_db)],
+    session_token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
+) -> CurrentUser | None:
+    """The logged-in user on a public GET page, or None for visitors. Read-only
+    routes only: it never checks CSRF, so it must not guard a state change."""
+    if session_token is None:
+        return None
+    return service.authenticate(
+        db, token=session_token, now=datetime.now(UTC), require_csrf=False, csrf_token=None
+    )
+
+
+OptionalUserDep = Annotated[CurrentUser | None, Depends(get_optional_user)]
+
+
 def require_role(*roles: Role) -> Callable[[CurrentUser], CurrentUser]:
     """Dependency factory: the logged-in user must have one of `roles`.
 
