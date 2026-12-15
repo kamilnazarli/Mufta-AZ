@@ -1,0 +1,49 @@
+import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
+
+/**
+ * Prepares the journeys' database: migrates it and creates one verified garage
+ * (with its owner account) through the operator CLI, the same way a real garage
+ * is onboarded. Names are unique per run, so runs never collide and no cleanup
+ * is needed. Details reach the tests through process.env.
+ */
+const backendDir = fileURLToPath(new URL("../../../backend", import.meta.url));
+
+function backend(args: string[], input?: string): string {
+  return execFileSync("uv", ["run", ...args], {
+    cwd: backendDir,
+    env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL, ENVIRONMENT: "ci" },
+    input,
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+}
+
+export default function globalSetup() {
+  backend(["alembic", "upgrade", "head"]);
+
+  const run = `${Date.now().toString(36)}${randomBytes(2).toString("hex")}`;
+  const name = `E2E Brakes ${run}`;
+  const email = `garage-${run}@e2e.mufta.az`;
+  const password = `E2e-${randomBytes(12).toString("base64url")}`;
+
+  const created = backend(
+    [
+      "python", "-m", "app.modules.garages.cli", "create-garage",
+      "--name", name, "--city", "Bakı", "--address", "Test küçəsi 1", "--district", "Nəsimi",
+      "--lat", "40.4093", "--lon", "49.8671",
+      "--owner-email", email, "--owner-name", "Elvin Garage", "--password-stdin",
+    ],
+    `${password}\n`,
+  );
+  const slug = /Garage created[^:]*: (\S+)/.exec(created)?.[1];
+  if (!slug) throw new Error(`Could not read the garage slug from: ${created}`);
+
+  backend(["python", "-m", "app.modules.garages.cli", "set-services", "--slug", slug, "--categories", "BRAKES"]);
+  backend(["python", "-m", "app.modules.garages.cli", "verify-garage", "--slug", slug]);
+
+  process.env.E2E_GARAGE_NAME = name;
+  process.env.E2E_GARAGE_EMAIL = email;
+  process.env.E2E_GARAGE_PASSWORD = password;
+}

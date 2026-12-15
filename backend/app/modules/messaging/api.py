@@ -21,6 +21,7 @@ from app.modules.messaging.schemas import (
     ConversationResponse,
     ConversationStart,
     MessageCreate,
+    MessagePageResponse,
 )
 
 router = APIRouter(prefix="/conversations", tags=["messages"])
@@ -113,6 +114,21 @@ def open_conversation(
     return service.open_conversation(
         db, user_id=user.id, conversation_id=conversation_id, now=_now()
     )
+
+
+@router.get(
+    "/{conversation_id}/messages",
+    response_model=MessagePageResponse,
+    summary="Older messages, the page just before message `before` (oldest first)",
+    responses=_ERRORS,
+)
+def earlier_messages(
+    conversation_id: uuid.UUID, before: uuid.UUID, db: DbDep, user: CurrentUserDep
+) -> dict[str, object]:
+    messages, has_earlier = service.earlier_messages(
+        db, user_id=user.id, conversation_id=conversation_id, before_id=before
+    )
+    return {"messages": messages, "has_earlier": has_earlier}
 
 
 @router.post(

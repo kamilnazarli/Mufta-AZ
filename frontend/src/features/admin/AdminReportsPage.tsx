@@ -79,6 +79,19 @@ function ReportItem({ report, onDecided }: { report: CommunityReport; onDecided:
     }
   }
 
+  async function unhide() {
+    setBusy(true);
+    try {
+      await communityApi.unhide(report.id);
+      toast({ title: `${content.kind === "POST" ? "Post" : "Comment"} shown again` });
+      onDecided();
+    } catch (err) {
+      toast({ title: describeRepairError(err), tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <li className="rounded-2xl border border-slate-200 bg-white p-5">
       <article aria-label={`Report about a ${content.kind === "POST" ? "post" : "comment"} by ${content.author_name}`}>
@@ -103,10 +116,17 @@ function ReportItem({ report, onDecided }: { report: CommunityReport; onDecided:
             </Button>
           </div>
         ) : (
-          <p className="mt-3 text-sm text-slate-600">
-            {report.resolution === "HIDE" ? "Hidden" : "Kept"}
-            {report.resolved_at ? ` · ${formatDate(report.resolved_at)}` : ""}
-          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <p className="text-sm text-slate-600">
+              {report.resolution === "DISMISS" ? "Kept" : content.hidden ? "Hidden" : "Hidden, then shown again"}
+              {report.resolved_at ? ` · ${formatDate(report.resolved_at)}` : ""}
+            </p>
+            {content.hidden ? (
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => void unhide()}>
+                Show again
+              </Button>
+            ) : null}
+          </div>
         )}
       </article>
 

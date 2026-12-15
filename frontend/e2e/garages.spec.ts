@@ -114,7 +114,8 @@ test("open a garage profile from the list", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Brake Point" })).toBeVisible();
   await expect(page.getByText(/this garage is fictional/i)).toBeVisible();
   await expect(page.getByRole("img", { name: "Stacked tyres" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Request service" })).toBeDisabled();
+  // The fake garage accepts requests, so "Request service" leads to a new request.
+  await expect(page.getByRole("link", { name: "Request service" })).toHaveAttribute("href", "/requests/new");
   await expect(page.getByRole("region", { name: "Map showing Brake Point" }).locator(".mufta-pin")).toHaveCount(1);
 
   await page.getByRole("link", { name: "All garages" }).click();

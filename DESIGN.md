@@ -971,9 +971,9 @@ complete) are idempotent by design, as described in §7.3.
 | Garage management | `GET/PATCH /garage/{garage_id}/profile`, membership management (`OWNER`) |
 | Attachments | `GET /attachments/{id}` |
 | Notifications (**built**) | `GET /notifications?unread=`, `GET /notifications/unread-count`, `POST /notifications/{id}/read` (204), `POST /notifications/read-all` (204). Only your own. |
-| Community (**built**) | `GET /community/posts?category_id&q` and `GET /community/posts/{id}` (public); `POST /community/posts`, `POST /community/posts/{id}/comments` (customers and garage staff); `PUT` and `DELETE /community/posts/{id}/like`; `POST /community/posts/{id}/report` and `POST /community/comments/{id}/report` (201 new, 200 repeat) |
-| Messages (**built**) | `GET /conversations`; `POST /conversations` (`{garage_id}` of a verified garage, or `{via_post_id}` / `{via_comment_id}`; 201 new, 200 existing; `cannot_message_self`); `GET /conversations/{id}` (marks read); `POST /conversations/{id}/messages` (`conversation_blocked`); `POST /conversations/{id}/block` and `/unblock` (`not_blocked_by_you`). Not your conversation: 404. |
-| Moderation (admin, **built**) | `GET /admin/reviews?hidden=`, `POST /admin/reviews/{id}/hide` (`{reason}`), `POST /admin/reviews/{id}/unhide`; hidden reviews leave the garage's rating and lists. `GET /admin/community-reports?status=`, `POST /admin/community-reports/{id}/resolve` (`HIDE` or `DISMISS`, with a note; a different second decision is 409 `report_resolved`). |
+| Community (**built**) | `GET /community/posts?category_id&q` and `GET /community/posts/{id}` (public; the post carries its first 50 comments and `comment_count`); `GET /community/posts/{id}/comments` (public, paged, oldest first); `POST /community/posts`, `POST /community/posts/{id}/comments` (customers and garage staff); `PUT` and `DELETE /community/posts/{id}/like`; `POST /community/posts/{id}/report` and `POST /community/comments/{id}/report` (201 new, 200 repeat) |
+| Messages (**built**) | `GET /conversations`; `POST /conversations` (`{garage_id}` of a verified garage, or `{via_post_id}` / `{via_comment_id}`; 201 new, 200 existing; `cannot_message_self`); `GET /conversations/{id}` (marks read; the latest 50 messages and `has_earlier`); `GET /conversations/{id}/messages?before={message_id}` (the 50 before that message; does not mark read); `POST /conversations/{id}/messages` (`conversation_blocked`); `POST /conversations/{id}/block` and `/unblock` (`not_blocked_by_you`). Not your conversation: 404. |
+| Moderation (admin, **built**) | `GET /admin/reviews?hidden=`, `POST /admin/reviews/{id}/hide` (`{reason}`), `POST /admin/reviews/{id}/unhide`; hidden reviews leave the garage's rating and lists. `GET /admin/community-reports?status=`, `POST /admin/community-reports/{id}/resolve` (`HIDE` or `DISMISS`, with a note; a different second decision is 409 `report_resolved`); `POST /admin/community-reports/{id}/unhide` shows the post or comment again (safe to repeat; the report keeps its decision). |
 | Assistant | `POST /assistant/ask` |
 | Admin | `/admin/users`, `/admin/garages` (+ `/verify`, `/suspend`), `/admin/service-categories`, `/admin/kb-articles`, `/admin/audit-log`, `/admin/bookings/{id}/history` |
 | Health (**built**) | `GET /health` (liveness), `GET /health/ready` (database reachable); unauthenticated, no sensitive data |
@@ -1150,7 +1150,7 @@ default CI run.
 | Images | Separate Docker images for the backend (uvicorn) and the frontend (static build behind nginx, or a CDN). |
 | Configuration | Environment variables validated at startup with `pydantic-settings`. The app fails fast if any are missing. |
 | Migrations | Alembic, run as a separate deploy step before new app instances start. Migrations use expand/contract so they stay backward-compatible. |
-| CI (GitHub Actions) | Backend: ruff (lint and format), mypy, pytest against a Postgres service container. Frontend: eslint, `tsc --noEmit`, vitest, build. E2E: Playwright against the docker compose stack, run on the main branch and on pull requests that touch flows. |
+| CI (GitHub Actions) | Backend: ruff (lint and format), mypy, pytest against a Postgres service container. Frontend: eslint, `tsc --noEmit`, vitest, build. E2E: Playwright on every pull request and push to main; fake-API UI tests plus real-backend journeys against a Postgres service (`mufta_e2e`). |
 | Health | `/health` checks the process. `/health/ready` checks the database (and storage, once it exists). |
 | Observability | Structured JSON logs with a request ID. Error tracking tool: **OPEN**. |
 | Backups | Daily PostgreSQL backups plus point-in-time recovery if the host supports it. Restore is tested before launch. Retention and RPO/RTO targets are **OPEN** (D-7). |
@@ -1249,9 +1249,11 @@ in-app notifications, community and messages.
 
 ### Next, ready to build (no open decision needed)
 
-1. **End-to-end tests (Playwright)** for the main journeys: register,
-   request, offer, accept, repair, confirm, review; plus messaging and
-   community. Skipped in Phase 4 at the owner's request.
+1. ~~**End-to-end tests (Playwright)**~~ **Done 2026-12-16**:
+   `frontend/e2e/journeys/` drives the real backend and a dedicated
+   `mufta_e2e` database through register, request, offer, accept, repair
+   with approved extra work, confirm and review, plus community and
+   messages. CI runs them on every pull request and push to main.
 2. **Admin screens for garages and users**: verify and suspend garages,
    create garages and owner accounts from the web instead of only the
    CLI (`/admin/garages`, `/admin/users`), with an append-only
@@ -1261,10 +1263,11 @@ in-app notifications, community and messages.
    (`/garage/{garage_id}/profile`, memberships).
 4. **Admin service categories** (`/admin/service-categories`); the pilot
    list itself still needs D-6.
-5. **Phase 4 follow-ups**: admins show hidden community posts and
-   comments again; authors delete their own posts and comments; paging
-   for comments and long conversations (a thread shows its latest 200
-   messages today).
+5. **Phase 4 follow-ups**: ~~admins show hidden posts and comments
+   again; paging for comments and long conversations~~ **done
+   2026-12-16**. Still to do: authors delete their own posts and
+   comments (how deletion works needs the owner's choice: removed for
+   everyone but kept for moderation, or erased).
 6. **Azerbaijani and English** in the web client (§12). Needs approval
    of an i18n library first (CLAUDE.md §10).
 
@@ -1296,3 +1299,5 @@ in-app notifications, community and messages.
 | 0.6 | 2026-12-13 | Customer **My cars** page (add, edit, remove). §10 corrected: removing a vehicle archives it rather than being blocked. |
 | 0.7 | 2026-12-15 | Owner decisions on request editing, messages, community and notifications recorded (§1.1). Built: editing a request before any offer, the garage **My offers** tab, admins hiding reviews, in-app notifications with a bell, the `community` module (posts, comments, likes, reports, admin queue) and the `messaging` module (§5 tables, §10 endpoints). |
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
+| 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
+| 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |

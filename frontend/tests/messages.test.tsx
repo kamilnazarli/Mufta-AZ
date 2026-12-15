@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Conversation, ConversationDetail } from "@/features/messages/api";
 
-import { callsTo, fakeApi, json, renderApp, USER } from "./fakeApi";
+import { callsTo, fakeApi, json, queriesTo, renderApp, USER } from "./fakeApi";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -31,6 +31,7 @@ const DETAIL: ConversationDetail = {
     { id: "m-1", body: "Are you open on Saturday?", sent_by_me: true, sender_name: "Kamal A.", created_at: "2026-12-15T09:00:00Z" },
     { id: "m-2", body: "Yes, 9 to 18.", sent_by_me: false, sender_name: "Usta Servis", created_at: "2026-12-15T09:05:00Z" },
   ],
+  has_earlier: false,
 };
 
 describe("messages", () => {
@@ -57,6 +58,46 @@ describe("messages", () => {
     const [init] = callsTo(fetchMock, "POST", "/conversations/cv-1/messages");
     expect(JSON.parse(String(init?.body))).toEqual({ body: "Great, see you." });
     expect(screen.getByLabelText("Your message")).toHaveValue("");
+  });
+
+  it("keeps working when the browser's scrollIntoView returns a Promise", async () => {
+    // Current Chromium does this; the thread used to crash on its next render.
+    const scroll = vi.fn(() => Promise.resolve());
+    Element.prototype.scrollIntoView = scroll as unknown as Element["scrollIntoView"];
+    try {
+      fakeApi({
+        ...me(),
+        "GET /conversations/cv-1": () => json(DETAIL),
+        "POST /conversations/cv-1/messages": () =>
+          json({ ...DETAIL, messages: [...DETAIL.messages, { ...DETAIL.messages[0]!, id: "m-3", body: "Thanks!" }] }, 201),
+      });
+      renderApp("/messages/cv-1");
+      expect(await screen.findByText("Are you open on Saturday?")).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "Thanks!" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText("Thanks!")).toBeInTheDocument();
+      expect(screen.getByLabelText("Your message")).toBeInTheDocument();
+      expect(scroll).toHaveBeenCalled();
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  it("loads earlier messages above the latest ones", async () => {
+    const earlier = { id: "m-0", body: "Hello, do you fix brakes?", sent_by_me: true, sender_name: "Kamal A.", created_at: "2026-12-14T09:00:00Z" };
+    const fetchMock = fakeApi({
+      ...me(),
+      "GET /conversations/cv-1": () => json({ ...DETAIL, has_earlier: true }),
+      "GET /conversations/cv-1/messages": () => json({ messages: [earlier], has_earlier: false }),
+    });
+    renderApp("/messages/cv-1");
+    fireEvent.click(await screen.findByRole("button", { name: "Show earlier messages" }));
+    expect(await screen.findByText("Hello, do you fix brakes?")).toBeInTheDocument();
+    const bodies = within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem").map((li) => li.textContent);
+    expect(bodies[0]).toContain("Hello, do you fix brakes?");
+    expect(bodies).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: "Show earlier messages" })).not.toBeInTheDocument();
+    expect(queriesTo(fetchMock, "GET", "/conversations/cv-1/messages")[0]?.get("before")).toBe("m-1");
   });
 
   it("blocks a conversation and stops writing", async () => {

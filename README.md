@@ -104,6 +104,26 @@ npx playwright install chromium   # first time only
 npm run e2e              # Playwright
 ```
 
+`npm run e2e` runs two kinds of browser tests on their own ports (web 5174, API
+8001), so a running dev server is never touched:
+
+- `e2e/*.spec.ts` fake the API inside the browser and need no backend.
+- `e2e/journeys/` run the real backend against a dedicated database: register,
+  request, offer, accept, repair with extra work, confirm, review; plus community
+  and messages. They run only when `E2E_DATABASE_URL` is set. Setup migrates that
+  database and creates a verified test garage through the garage CLI; names are
+  unique per run, so the database needs no cleanup.
+
+```powershell
+# Once: create the database (new Docker volumes already have it)
+docker compose exec db createdb -U mufta mufta_e2e
+# Each run (use your Postgres password, and port 5433 if POSTGRES_PORT is set)
+$env:E2E_DATABASE_URL = "postgresql+psycopg://mufta:<password>@localhost:5432/mufta_e2e"
+npm run e2e
+```
+
+Never point `E2E_DATABASE_URL` at the dev or production database.
+
 Add shadcn/ui components with `npx shadcn@latest add <component>`; they are
 generated into `frontend/src/components/ui/`.
 

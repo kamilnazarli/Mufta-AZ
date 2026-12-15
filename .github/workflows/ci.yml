@@ -1,4 +1,4 @@
-﻿name: CI
+name: CI
 
 on:
   pull_request:
@@ -61,8 +61,25 @@ jobs:
     defaults:
       run:
         working-directory: frontend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: mufta_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U test -d mufta_e2e"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # CI-only throwaway database for the real-backend journeys (e2e/journeys/).
+      E2E_DATABASE_URL: postgresql+psycopg://test:test@localhost:5432/mufta_e2e
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+        working-directory: backend
       - uses: actions/setup-node@v4
         with:
           node-version: 26

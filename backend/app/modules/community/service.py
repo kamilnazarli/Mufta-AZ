@@ -10,7 +10,12 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.modules.accounts import service as accounts
 from app.modules.community import repository
-from app.modules.community.domain import AuthorRole, ReportAction, ReportStatus
+from app.modules.community.domain import (
+    COMMENTS_PAGE_SIZE,
+    AuthorRole,
+    ReportAction,
+    ReportStatus,
+)
 from app.modules.community.models import (
     CommunityComment,
     CommunityLike,
@@ -107,24 +112,37 @@ def list_posts(
 
 
 def get_post(db: Session, *, viewer_id: uuid.UUID | None, post_id: uuid.UUID) -> PostView:
+    """The post with its first page of comments; `comment_count` tells if there are more."""
     post = _visible_post(db, post_id)
-    comments = repository.visible_comments(db, post.id)
-    names = accounts.public_names(db, {c.author_id for c in comments})
     view = _post_views(db, [post], viewer_id)[0]
-    return replace(
-        view,
-        comments=[
-            CommentView(
-                id=c.id,
-                author_name=names.get(c.author_id, "Mufta user"),
-                author_role=AuthorRole(c.author_role),
-                body=c.body,
-                created_at=c.created_at,
-                is_mine=c.author_id == viewer_id,
-            )
-            for c in comments
-        ],
-    )
+    comments = _comment_views(db, post.id, viewer_id, limit=COMMENTS_PAGE_SIZE, offset=0)
+    return replace(view, comments=comments)
+
+
+def list_comments(
+    db: Session, *, viewer_id: uuid.UUID | None, post_id: uuid.UUID, limit: int, offset: int
+) -> tuple[list[CommentView], int]:
+    post = _visible_post(db, post_id)
+    total = repository.comment_counts(db, [post.id]).get(post.id, 0)
+    return _comment_views(db, post.id, viewer_id, limit=limit, offset=offset), total
+
+
+def _comment_views(
+    db: Session, post_id: uuid.UUID, viewer_id: uuid.UUID | None, *, limit: int, offset: int
+) -> list[CommentView]:
+    comments = repository.visible_comments(db, post_id, limit=limit, offset=offset)
+    names = accounts.public_names(db, {c.author_id for c in comments})
+    return [
+        CommentView(
+            id=c.id,
+            author_name=names.get(c.author_id, "Mufta user"),
+            author_role=AuthorRole(c.author_role),
+            body=c.body,
+            created_at=c.created_at,
+            is_mine=c.author_id == viewer_id,
+        )
+        for c in comments
+    ]
 
 
 def author_of(
@@ -297,6 +315,28 @@ def resolve_report(
     db.commit()
     db.refresh(current)
     return _report_view(db, current)
+
+
+def unhide_reported(db: Session, *, report_id: uuid.UUID) -> ReportView:
+    """Show the post or comment behind a report again. Safe to repeat.
+
+    The report keeps its recorded decision; only the content's visibility changes.
+    """
+    found = repository.get_report(db, report_id)
+    if found is None:
+        raise AppError(404, "not_found", "Report not found.")
+    target: CommunityPost | CommunityComment | None
+    if found.post_id is not None:
+        target = repository.get_post(db, found.post_id, lock=True)
+    else:
+        assert found.comment_id is not None  # noqa: S101  (CHECK one_target)
+        target = repository.get_comment(db, found.comment_id, lock=True)
+    if target is None:
+        db.rollback()
+        raise AppError(404, "not_found", "Report not found.")
+    target.hidden_at = target.hidden_by_id = target.hidden_reason = None
+    db.commit()
+    return _report_view(db, found)
 
 
 # --- Helpers --------------------------------------------------------------------

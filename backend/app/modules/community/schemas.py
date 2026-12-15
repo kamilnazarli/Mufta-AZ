@@ -125,7 +125,7 @@ class PostResponse(_FromView):
 
 class PostDetailResponse(PostResponse):
     body: str
-    comments: list[CommentResponse]
+    comments: list[CommentResponse] = Field(description="The first 50, oldest first")
 
 
 class ReportedContentResponse(_FromView):

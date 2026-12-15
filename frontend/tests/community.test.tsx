@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CommunityReport, Post, PostDetail } from "@/features/community/api";
 
-import { callsTo, fakeApi, json, renderApp, USER } from "./fakeApi";
+import { callsTo, fakeApi, json, queriesTo, renderApp, USER } from "./fakeApi";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -146,6 +146,22 @@ describe("community post", () => {
   });
 });
 
+describe("comment pages", () => {
+  it("loads comments beyond the first page", async () => {
+    const more = { ...DETAIL.comments[0]!, id: "cm-2", body: "Check the pads too." };
+    const fetchMock = fakeApi({
+      "GET /community/posts/p-1": () => json({ ...DETAIL, comment_count: 2 }),
+      "GET /community/posts/p-1/comments": () => json(page([more])),
+    });
+    renderApp("/community/p-1");
+    expect(await screen.findByRole("heading", { name: "Comments (2)" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show more comments (1)" }));
+    expect(await screen.findByText("Check the pads too.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Show more comments/ })).not.toBeInTheDocument();
+    expect(queriesTo(fetchMock, "GET", "/community/posts/p-1/comments")[0]?.get("offset")).toBe("1");
+  });
+});
+
 describe("admin community reports", () => {
   it("hides reported content with a note", async () => {
     const report: CommunityReport = {
@@ -178,5 +194,35 @@ describe("admin community reports", () => {
       action: "HIDE",
       note: "Ads",
     });
+  });
+
+  it("shows hidden content again from the decided list", async () => {
+    const hiddenReport: CommunityReport = {
+      id: "rp-2",
+      reason: "Spam",
+      reporter_name: "Kamal A.",
+      status: "RESOLVED",
+      created_at: "2026-12-15T09:00:00Z",
+      resolution: "HIDE",
+      resolved_at: "2026-12-15T10:00:00Z",
+      content: { kind: "POST", post_id: "p-2", comment_id: null, title: "Oil question", text: "Which oil?", author_name: "Nigar H.", hidden: true },
+    };
+    let shown = false;
+    const fetchMock = fakeApi({
+      ...me("ADMIN"),
+      "GET /admin/community-reports": () =>
+        json(page([{ ...hiddenReport, content: { ...hiddenReport.content, hidden: !shown } }])),
+      "POST /admin/community-reports/rp-2/unhide": () => {
+        shown = true;
+        return json({ ...hiddenReport, content: { ...hiddenReport.content, hidden: false } });
+      },
+    });
+    renderApp("/admin/reports");
+    fireEvent.click(await screen.findByRole("tab", { name: "Decided" }));
+    const item = await screen.findByRole("article", { name: "Report about a post by Nigar H." });
+    fireEvent.click(within(item).getByRole("button", { name: "Show again" }));
+    expect(await screen.findByText(/Hidden, then shown again/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show again" })).not.toBeInTheDocument();
+    expect(callsTo(fetchMock, "POST", "/admin/community-reports/rp-2/unhide")).toHaveLength(1);
   });
 });
