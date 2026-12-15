@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.7: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community and messages built (§5, §6, §7.6, §8, §10); the rest is pending project-owner review |
+| **Status** | Draft v0.8: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community and messages built (§5, §6, §7.6, §8, §10); the rest is pending project-owner review |
 | **Date** | 2026-12-13 |
 | **Scope** | MVP / Baku pilot |
 | **Related** | [`CLAUDE.md`](CLAUDE.md) (standing rules and confirmed decisions) |
@@ -38,6 +38,7 @@
 14. [Operations and deployment](#14-operations-and-deployment)
 15. [Testing strategy](#15-testing-strategy)
 16. [Open decisions](#16-open-decisions)
+17. [Next steps](#17-next-steps)
 
 ---
 
@@ -1232,6 +1233,57 @@ these may be implemented until the owner decides them.
 
 ---
 
+## 17. Next steps
+
+The proposed order of work after Phase 4 (2026-12-15). This is a plan,
+not an approved decision: the owner can reorder it. Work listed under
+"Needs a decision first" waits for the open decision named (§16) and
+must not be built before it.
+
+### Built so far
+
+Accounts, My cars, garages (search, profiles, questions, saved garages,
+demo data), repair requests and offers, bookings with progress,
+additional work, completion and disputes, reviews and their moderation,
+in-app notifications, community and messages.
+
+### Next, ready to build (no open decision needed)
+
+1. **End-to-end tests (Playwright)** for the main journeys: register,
+   request, offer, accept, repair, confirm, review; plus messaging and
+   community. Skipped in Phase 4 at the owner's request.
+2. **Admin screens for garages and users**: verify and suspend garages,
+   create garages and owner accounts from the web instead of only the
+   CLI (`/admin/garages`, `/admin/users`), with an append-only
+   `audit_log` for admin actions (§5).
+3. **Garage self-management**: staff edit their profile, services,
+   starting prices and working hours; the owner manages staff
+   (`/garage/{garage_id}/profile`, memberships).
+4. **Admin service categories** (`/admin/service-categories`); the pilot
+   list itself still needs D-6.
+5. **Phase 4 follow-ups**: admins show hidden community posts and
+   comments again; authors delete their own posts and comments; paging
+   for comments and long conversations (a thread shows its latest 200
+   messages today).
+6. **Azerbaijani and English** in the web client (§12). Needs approval
+   of an i18n library first (CLAUDE.md §10).
+
+### Needs a decision first
+
+| Work | Waits for |
+|---|---|
+| Photo uploads: request photos, progress evidence, community photos | **D-20** storage and image dependencies |
+| Password reset, email verification, email/SMS/push notifications | **D-4** channels and provider |
+| FAQ / RAG assistant (§13) | **D-8** LLM provider and pgvector |
+| Payments, refunds, booking payment status | **D-3** |
+| Premium users sending a request to 10 garages | **D-18** subscriptions |
+| Quote and request expiry | **D-9** |
+| Garage availability and appointment calendar | **D-5** |
+| Production deployment, backups, map tiles | **D-7**, **D-15**, **D-21** |
+| Terms, privacy notice, garage partner agreement | **D-17** |
+
+---
+
 ### Change log
 
 | Version | Date | Change |
@@ -1243,3 +1295,4 @@ these may be implemented until the owner decides them.
 | 0.5 | 2026-12-13 | Booking reviews built (§5 `garage_reviews.booking_id`, §7.6, §10). Operator `set-password` command (§11). `app/db/models.py` registers every module's tables for sessions and Alembic, so cross-module foreign keys resolve from any entry point. Garage staff and admins get their own navigation link. |
 | 0.6 | 2026-12-13 | Customer **My cars** page (add, edit, remove). §10 corrected: removing a vehicle archives it rather than being blocked. |
 | 0.7 | 2026-12-15 | Owner decisions on request editing, messages, community and notifications recorded (§1.1). Built: editing a request before any offer, the garage **My offers** tab, admins hiding reviews, in-app notifications with a bell, the `community` module (posts, comments, likes, reports, admin queue) and the `messaging` module (§5 tables, §10 endpoints). |
+| 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
