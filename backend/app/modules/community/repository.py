@@ -65,12 +65,17 @@ def get_comment(
     return db.scalar(statement)
 
 
-def visible_comments(db: Session, post_id: uuid.UUID) -> list[CommunityComment]:
+def visible_comments(
+    db: Session, post_id: uuid.UUID, *, limit: int, offset: int
+) -> list[CommunityComment]:
+    """Oldest first, so new comments only add pages at the end."""
     return list(
         db.scalars(
             select(CommunityComment)
             .where(CommunityComment.post_id == post_id, CommunityComment.hidden_at.is_(None))
             .order_by(CommunityComment.created_at, CommunityComment.id)
+            .limit(limit)
+            .offset(offset)
         )
     )
 

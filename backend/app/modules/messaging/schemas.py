@@ -65,3 +65,9 @@ class ConversationResponse(_FromView):
 
 class ConversationDetailResponse(ConversationResponse):
     messages: list[MessageResponse] = Field(description="The latest messages, oldest first")
+    has_earlier: bool = Field(description="Older messages exist: load them with `before`")
+
+
+class MessagePageResponse(BaseModel):
+    messages: list[MessageResponse] = Field(description="Oldest first")
+    has_earlier: bool

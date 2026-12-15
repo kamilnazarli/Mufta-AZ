@@ -16,7 +16,7 @@ import { useResource } from "@/shared/api/useResource";
 import { useToast } from "@/shared/ui/toaster";
 
 import { communityApi } from "./api";
-import type { PostDetail } from "./api";
+import type { Comment, PostDetail } from "./api";
 import { AuthorLine, carLabel } from "./parts";
 
 /** /community/:postId: one post, its comments, likes and reports. */
@@ -33,6 +33,30 @@ function PostView({ post, onChange }: { post: PostDetail; onChange: (p: PostDeta
   const canWrite = state.status === "authenticated" && state.user.role !== "ADMIN";
   const [reporting, setReporting] = useState<Target | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The post comes with the first comments; later pages are added here.
+  const [later, setLater] = useState<Comment[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const firstIds = new Set(post.comments.map((c) => c.id));
+  const comments = [...post.comments, ...later.filter((c) => !firstIds.has(c.id))];
+
+  async function loadMore() {
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const page = await communityApi.comments(post.id, comments.length);
+      setLater((current) => [...current, ...page.items.filter((c) => !current.some((k) => k.id === c.id))]);
+    } catch (err) {
+      setError(describeRepairError(err));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  function onCommented(updated: PostDetail) {
+    onChange(updated);
+    // A new comment goes last; load it when it is beyond the first page.
+    if (updated.comment_count > updated.comments.length) void loadMore();
+  }
 
   async function toggleLike() {
     setError(null);
@@ -83,10 +107,10 @@ function PostView({ post, onChange }: { post: PostDetail; onChange: (p: PostDeta
         <p className="mt-4 text-xs text-slate-500">Advice here is not a diagnosis. Have a garage check your car before you drive it.</p>
       </Card>
 
-      <Card title={`Comments (${post.comments.length})`}>
-        {post.comments.length === 0 ? <p className="text-slate-600">No comments yet.</p> : null}
+      <Card title={`Comments (${post.comment_count})`}>
+        {comments.length === 0 ? <p className="text-slate-600">No comments yet.</p> : null}
         <ul className="grid gap-4">
-          {post.comments.map((c) => (
+          {comments.map((c) => (
             <li key={c.id} className="border-b border-slate-100 pb-4 last:border-0 last:pb-0">
               <article aria-label={`Comment by ${c.author_name}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
@@ -107,8 +131,13 @@ function PostView({ post, onChange }: { post: PostDetail; onChange: (p: PostDeta
             </li>
           ))}
         </ul>
+        {comments.length < post.comment_count ? (
+          <Button variant="outline" className="mt-4" onClick={() => void loadMore()} disabled={loadingMore}>
+            {loadingMore ? "Loading…" : `Show more comments (${post.comment_count - comments.length})`}
+          </Button>
+        ) : null}
         {canWrite ? (
-          <CommentForm postId={post.id} onPosted={onChange} />
+          <CommentForm postId={post.id} onPosted={onCommented} />
         ) : state.status === "anonymous" ? (
           <p className="mt-4 text-sm">
             <Link to="/login" className="text-sky-700 underline">

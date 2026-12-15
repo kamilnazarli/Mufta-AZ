@@ -26,6 +26,7 @@ from app.modules.community.domain import (
 )
 from app.modules.community.schemas import (
     CommentCreate,
+    CommentResponse,
     PostCreate,
     PostDetailResponse,
     PostResponse,
@@ -121,6 +122,25 @@ def create_post(body: PostCreate, request: Request, db: DbDep, user: WriterDep) 
 )
 def get_post(post_id: uuid.UUID, db: DbDep, user: OptionalUserDep) -> service.PostView:
     return service.get_post(db, viewer_id=user.id if user else None, post_id=post_id)
+
+
+@router.get(
+    "/posts/{post_id}/comments",
+    response_model=Page[CommentResponse],
+    summary="A post's comments, oldest first (the post page shows the first 50)",
+    responses={404: _ERRORS[404]},
+)
+def list_comments(
+    post_id: uuid.UUID, db: DbDep, user: OptionalUserDep, page: PageParamsDep
+) -> dict[str, Any]:
+    items, total = service.list_comments(
+        db,
+        viewer_id=user.id if user else None,
+        post_id=post_id,
+        limit=page.limit,
+        offset=page.offset,
+    )
+    return {"items": items, "total": total, "limit": page.limit, "offset": page.offset}
 
 
 @router.post(
@@ -242,3 +262,14 @@ def resolve_report(
         note=body.note,
         now=datetime.now(UTC),
     )
+
+
+@admin_router.post(
+    "/{report_id}/unhide",
+    response_model=ReportResponse,
+    summary="Show the reported post or comment again (safe to repeat)",
+    description="Undoes a HIDE decision. The report keeps its recorded decision.",
+    responses={404: {"description": "No such report"}},
+)
+def unhide_reported(report_id: uuid.UUID, db: DbDep, user: AdminDep) -> service.ReportView:
+    return service.unhide_reported(db, report_id=report_id)

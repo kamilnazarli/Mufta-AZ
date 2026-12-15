@@ -3,6 +3,8 @@
 import uuid
 from typing import Any
 
+import pytest
+
 from tests.market import API, Actor, Market, error, market
 
 __all__ = ["market"]
@@ -140,3 +142,36 @@ def test_message_input_is_validated(market: Market) -> None:
         {"user_id": str(market.staff_a.user_id)},
     ):
         assert market.customer.post("/conversations", start).status_code == 422, start
+
+
+def test_long_threads_load_earlier_pages(market: Market, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.modules.messaging.service.THREAD_PAGE_SIZE", 2)
+    conversation_id = _start(market.customer, garage_id=market.garage_a).json()["id"]
+    for n in range(1, 6):
+        _send(market.customer, conversation_id, f"Message {n}")
+
+    latest = market.staff_a.get(f"/conversations/{conversation_id}").json()
+    assert [m["body"] for m in latest["messages"]] == ["Message 4", "Message 5"]
+    assert latest["has_earlier"] is True
+    url = f"/conversations/{conversation_id}/messages"
+    middle = market.staff_a.get(f"{url}?before={latest['messages'][0]['id']}").json()
+    assert [m["body"] for m in middle["messages"]] == ["Message 2", "Message 3"]
+    assert middle["has_earlier"] is True
+    first = market.staff_a.get(f"{url}?before={middle['messages'][0]['id']}").json()
+    assert ([m["body"] for m in first["messages"]], first["has_earlier"]) == (["Message 1"], False)
+
+
+def test_earlier_pages_are_private_and_validated(market: Market) -> None:
+    conversation_id = _start(market.customer, garage_id=market.garage_a).json()["id"]
+    message_id = _send(market.customer, conversation_id, "Hello").json()["messages"][0]["id"]
+    url = f"/conversations/{conversation_id}/messages"
+
+    assert market.other_customer.get(f"{url}?before={message_id}").status_code == 404
+    assert market.customer.get(f"{url}?before={uuid.uuid4()}").status_code == 404
+    assert market.customer.get(url).status_code == 422  # `before` is required
+    assert market.customer.get(f"{url}?before=nope").status_code == 422
+    other = _start(market.customer, garage_id=market.garage_b).json()["id"]
+    assert (
+        market.customer.get(f"/conversations/{other}/messages?before={message_id}").status_code
+        == 404
+    )

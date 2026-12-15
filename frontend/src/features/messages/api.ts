@@ -18,7 +18,9 @@ export type Conversation = {
   blocked_by_me: boolean;
 };
 
-export type ConversationDetail = Conversation & { messages: ChatMessage[] };
+/** `messages` is the latest page, oldest first; `has_earlier` means older ones exist. */
+export type ConversationDetail = Conversation & { messages: ChatMessage[]; has_earlier: boolean };
+export type MessagePage = { messages: ChatMessage[]; has_earlier: boolean };
 
 /** Exactly one: a garage, or the community post or comment whose author you write to. */
 export type ConversationTarget = { garage_id: string } | { via_post_id: string } | { via_comment_id: string };
@@ -28,6 +30,8 @@ export const messagesApi = {
     apiGet<Page<Conversation>>(`/conversations?limit=20&offset=${offset}`, options),
   start: (target: ConversationTarget) => apiPost<Conversation>("/conversations", target),
   open: (id: string, options?: Options) => apiGet<ConversationDetail>(`/conversations/${enc(id)}`, options),
+  earlier: (id: string, beforeId: string) =>
+    apiGet<MessagePage>(`/conversations/${enc(id)}/messages?before=${enc(beforeId)}`),
   send: (id: string, body: string) => apiPost<ConversationDetail>(`/conversations/${enc(id)}/messages`, { body }),
   block: (id: string, blocked: boolean) =>
     apiPost<Conversation>(`/conversations/${enc(id)}/${blocked ? "block" : "unblock"}`),

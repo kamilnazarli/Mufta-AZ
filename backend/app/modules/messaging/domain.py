@@ -3,7 +3,7 @@
 from enum import StrEnum
 
 BODY_MAX_LENGTH = 2000
-THREAD_MAX_MESSAGES = 200
+THREAD_PAGE_SIZE = 50  # messages per page of a thread; older pages via `before`
 PREVIEW_LENGTH = 120
 
 # Per user (in-process limiter, DESIGN.md §11).

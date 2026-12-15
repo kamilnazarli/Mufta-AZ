@@ -73,6 +73,8 @@ export const communityApi = {
   },
   post: (id: string, options?: Options) => apiGet<PostDetail>(`/community/posts/${enc(id)}`, options),
   create: (input: PostInput) => apiPost<PostDetail>("/community/posts", input),
+  comments: (postId: string, offset: number) =>
+    apiGet<Page<Comment>>(`/community/posts/${enc(postId)}/comments?limit=100&offset=${offset}`),
   comment: (postId: string, body: string) => apiPost<PostDetail>(`/community/posts/${enc(postId)}/comments`, { body }),
   like: (postId: string, liked: boolean) =>
     liked ? apiPut<Post>(`/community/posts/${enc(postId)}/like`) : apiDelete<Post>(`/community/posts/${enc(postId)}/like`),
@@ -84,4 +86,5 @@ export const communityApi = {
     apiGet<Page<CommunityReport>>(`/admin/community-reports?status=${status}&limit=20&offset=${offset}`, options),
   resolve: (reportId: string, action: ReportAction, note: string) =>
     apiPost<CommunityReport>(`/admin/community-reports/${enc(reportId)}/resolve`, { action, note }),
+  unhide: (reportId: string) => apiPost<CommunityReport>(`/admin/community-reports/${enc(reportId)}/unhide`),
 };

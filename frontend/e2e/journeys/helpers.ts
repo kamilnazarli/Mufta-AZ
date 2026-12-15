@@ -1,0 +1,42 @@
+import { randomBytes } from "node:crypto";
+
+import { expect } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
+
+export const PASSWORD = "Journey-pass-2026";
+
+/** The verified test garage made by global-setup.ts. */
+export function testGarage() {
+  const { E2E_GARAGE_NAME: name, E2E_GARAGE_EMAIL: email, E2E_GARAGE_PASSWORD: password } = process.env;
+  if (!name || !email || !password) throw new Error("global-setup.ts did not create the test garage");
+  return { name, email, password };
+}
+
+export function uniqueEmail(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}${randomBytes(3).toString("hex")}@e2e.mufta.az`;
+}
+
+/** A separate browser session (own cookies) whose map tiles never hit the internet. */
+export async function newSession(browser: Browser): Promise<Page> {
+  const context = await browser.newContext();
+  await context.route("https://*.tile.openstreetmap.org/**", (route) => route.fulfill({ status: 204 }));
+  await context.route("https://tile.openstreetmap.org/**", (route) => route.fulfill({ status: 204 }));
+  return context.newPage();
+}
+
+export async function signUp(page: Page, fullName: string, email: string): Promise<void> {
+  await page.goto("/register");
+  await page.getByLabel("Full name").fill(fullName);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: `Hello, ${fullName}` })).toBeVisible();
+}
+
+export async function logIn(page: Page, email: string, password: string): Promise<void> {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page).not.toHaveURL(/\/login$/);
+}

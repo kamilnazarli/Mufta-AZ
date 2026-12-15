@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { useResource } from "@/shared/api/useResource";
 
 import { messagesApi } from "./api";
-import type { Conversation, ConversationDetail } from "./api";
+import type { ChatMessage, Conversation, ConversationDetail } from "./api";
 
 const REFRESH_MS = 15_000;
 
@@ -79,8 +79,37 @@ function Thread({ conversation, onChange }: { conversation: ConversationDetail; 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  // Older pages loaded on request. The 15-second refresh only replaces the latest page.
+  // shortcut: if more than a page of new messages arrives after older pages were loaded,
+  // the messages between them are skipped until the page is reopened; rate limits make it unlikely.
+  const [older, setOlder] = useState<{ messages: ChatMessage[]; hasEarlier: boolean } | null>(null);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const latestIds = new Set(conversation.messages.map((m) => m.id));
+  const messages = [...(older?.messages.filter((m) => !latestIds.has(m.id)) ?? []), ...conversation.messages];
+  const hasEarlier = older ? older.hasEarlier : conversation.has_earlier;
+  const lastId = conversation.messages.at(-1)?.id;
 
-  useEffect(() => end.current?.scrollIntoView?.({ block: "end" }), [conversation.messages.length]);
+  // Braces matter: newer browsers return a Promise from scrollIntoView, and React
+  // would treat a returned value as a cleanup function and crash calling it.
+  // Keyed on the newest message, so loading older ones does not jump to the bottom.
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: "end" });
+  }, [lastId]);
+
+  async function loadEarlier() {
+    const first = messages[0];
+    if (!first) return;
+    setLoadingEarlier(true);
+    setError(null);
+    try {
+      const page = await messagesApi.earlier(conversation.id, first.id);
+      setOlder((current) => ({ messages: [...page.messages, ...(current?.messages ?? [])], hasEarlier: page.has_earlier }));
+    } catch (err) {
+      setError(describeRepairError(err));
+    } finally {
+      setLoadingEarlier(false);
+    }
+  }
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -130,9 +159,14 @@ function Thread({ conversation, onChange }: { conversation: ConversationDetail; 
       }
     >
       <Card title="Conversation">
-        {conversation.messages.length === 0 ? <p className="text-slate-600">No messages yet. Say hello.</p> : null}
+        {messages.length === 0 ? <p className="text-slate-600">No messages yet. Say hello.</p> : null}
+        {hasEarlier ? (
+          <Button variant="outline" className="mb-4" onClick={() => void loadEarlier()} disabled={loadingEarlier}>
+            {loadingEarlier ? "Loading…" : "Show earlier messages"}
+          </Button>
+        ) : null}
         <ol className="grid gap-3" aria-label="Messages">
-          {conversation.messages.map((m) => (
+          {messages.map((m) => (
             <li key={m.id} className={cn("flex", m.sent_by_me ? "justify-end" : "justify-start")}>
               <div className={cn("max-w-[80%] rounded-2xl px-4 py-2", m.sent_by_me ? "bg-sky-600 text-white" : "bg-slate-100 text-slate-900")}>
                 <p className="sr-only">{m.sent_by_me ? "You" : m.sender_name}:</p>

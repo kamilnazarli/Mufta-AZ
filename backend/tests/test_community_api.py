@@ -174,6 +174,45 @@ def test_a_hidden_post_disappears_and_dismissing_keeps_it(market: Market) -> Non
     assert sorted(r["resolution"] for r in resolved["items"]) == ["DISMISS", "HIDE"]
 
 
+def test_admin_shows_hidden_content_again(market: Market) -> None:
+    post_id = _post(market, title="Wrongly hidden").json()["id"]
+    comment_id = market.staff_a.post(
+        f"/community/posts/{post_id}/comments", {"body": "Check the pads first."}
+    ).json()["comments"][0]["id"]
+    market.other_customer.post(f"/community/posts/{post_id}/report", {"reason": "Spam"})
+    market.other_customer.post(f"/community/comments/{comment_id}/report", {"reason": "Spam"})
+    reports = market.admin.get("/admin/community-reports").json()["items"]
+    for report in reports:
+        market.admin.post(
+            f"/admin/community-reports/{report['id']}/resolve", {"action": "HIDE", "note": "Ads"}
+        )
+    assert market.customer.get(f"/community/posts/{post_id}").status_code == 404
+
+    for report in reports:
+        url = f"/admin/community-reports/{report['id']}/unhide"
+        shown = market.admin.post(url)
+        assert shown.status_code == 200, shown.text
+        assert shown.json()["content"]["hidden"] is False
+        assert shown.json()["resolution"] == "HIDE"  # the recorded decision stays
+        assert market.admin.post(url).status_code == 200  # safe to repeat
+
+    post = market.customer.get(f"/community/posts/{post_id}").json()
+    assert post["title"] == "Wrongly hidden"
+    assert [c["id"] for c in post["comments"]] == [comment_id]
+
+
+def test_only_admins_unhide(market: Market) -> None:
+    post_id = _post(market).json()["id"]
+    market.other_customer.post(f"/community/posts/{post_id}/report", {"reason": "Spam"})
+    report_id = market.admin.get("/admin/community-reports").json()["items"][0]["id"]
+    url = f"/admin/community-reports/{report_id}/unhide"
+    for actor in (market.customer, market.staff_a):
+        assert actor.post(url).status_code == 403
+    missing = market.admin.post(f"/admin/community-reports/{uuid.uuid4()}/unhide")
+    assert missing.status_code == 404
+    assert market.admin.post("/admin/community-reports/not-a-uuid/unhide").status_code == 422
+
+
 def test_only_admins_moderate(market: Market) -> None:
     post_id = _post(market).json()["id"]
     market.other_customer.post(f"/community/posts/{post_id}/report", {"reason": "Spam"})
@@ -183,3 +222,20 @@ def test_only_admins_moderate(market: Market) -> None:
     url = f"/admin/community-reports/{report_id}/resolve"
     assert market.customer.post(url, {"action": "HIDE", "note": "x" * 3}).status_code == 403
     assert market.admin.post(url, {"action": "DELETE", "note": "Gone"}).status_code == 422
+
+
+def test_comments_come_in_pages(market: Market, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.modules.community.service.COMMENTS_PAGE_SIZE", 2)
+    post_id = _post(market).json()["id"]
+    for n in range(1, 4):
+        market.staff_a.post(f"/community/posts/{post_id}/comments", {"body": f"Answer {n}"})
+
+    post = market.customer.client.get(f"{API}/community/posts/{post_id}").json()
+    assert [c["body"] for c in post["comments"]] == ["Answer 1", "Answer 2"]
+    assert post["comment_count"] == 3
+    rest = market.customer.client.get(
+        f"{API}/community/posts/{post_id}/comments?offset=2&limit=20"
+    ).json()
+    assert ([c["body"] for c in rest["items"]], rest["total"]) == (["Answer 3"], 3)
+    missing = market.customer.client.get(f"{API}/community/posts/{uuid.uuid4()}/comments")
+    assert missing.status_code == 404

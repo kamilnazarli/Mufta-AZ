@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -15,7 +15,7 @@ from app.modules.accounts import service as accounts
 from app.modules.community import service as community
 from app.modules.garages import service as garages
 from app.modules.garages.domain import VerificationStatus
-from app.modules.messaging.domain import PREVIEW_LENGTH, THREAD_MAX_MESSAGES, CounterpartKind, Side
+from app.modules.messaging.domain import PREVIEW_LENGTH, THREAD_PAGE_SIZE, CounterpartKind, Side
 from app.modules.messaging.models import Conversation, Message
 from app.modules.notifications import service as notifications
 from app.modules.notifications.domain import NotificationKind
@@ -48,6 +48,7 @@ class ConversationView:
     blocked: bool
     blocked_by_me: bool
     messages: list[MessageView] | None = None  # only when one conversation is opened
+    has_earlier: bool = False  # older messages exist before `messages`
 
 
 # --- Starting --------------------------------------------------------------------------
@@ -140,21 +141,44 @@ def list_conversations(
 def open_conversation(
     db: Session, *, user_id: uuid.UUID, conversation_id: uuid.UUID, now: datetime
 ) -> ConversationView:
-    """The latest messages, oldest first. Opening marks the caller's side read."""
+    """The latest page of messages, oldest first. Opening marks the caller's side read."""
     conversation, side = _participant(db, user_id, conversation_id, lock=True)
     if side is Side.USER:
         conversation.user_read_at = now
     else:
         conversation.other_read_at = now
     db.commit()
-    # shortcut: only the latest THREAD_MAX_MESSAGES are returned; add paging when threads grow.
-    latest = db.scalars(
-        select(Message)
-        .where(Message.conversation_id == conversation.id)
-        .order_by(Message.created_at.desc(), Message.id.desc())
-        .limit(THREAD_MAX_MESSAGES)
-    ).all()
+    messages, has_earlier = _page(db, conversation, side, before=None)
     view = _views(db, [conversation], user_id)[0]
+    return replace(view, messages=messages, has_earlier=has_earlier)
+
+
+def earlier_messages(
+    db: Session, *, user_id: uuid.UUID, conversation_id: uuid.UUID, before_id: uuid.UUID
+) -> tuple[list[MessageView], bool]:
+    """The page of messages just before message `before_id`, oldest first.
+
+    Reading older pages does not change what is marked read.
+    """
+    conversation, side = _participant(db, user_id, conversation_id, lock=False)
+    before = db.get(Message, before_id)
+    if before is None or before.conversation_id != conversation.id:
+        raise AppError(404, "not_found", "Message not found.")
+    return _page(db, conversation, side, before=before)
+
+
+def _page(
+    db: Session, conversation: Conversation, side: Side, *, before: Message | None
+) -> tuple[list[MessageView], bool]:
+    query = select(Message).where(Message.conversation_id == conversation.id)
+    if before is not None:
+        query = query.where(
+            tuple_(Message.created_at, Message.id) < tuple_(before.created_at, before.id)
+        )
+    rows = db.scalars(
+        query.order_by(Message.created_at.desc(), Message.id.desc()).limit(THREAD_PAGE_SIZE + 1)
+    ).all()
+    has_earlier = len(rows) > THREAD_PAGE_SIZE
     names = _side_names(db, conversation)
     messages = [
         MessageView(
@@ -164,9 +188,9 @@ def open_conversation(
             sender_name=names[Side(m.sender_side)],
             created_at=m.created_at,
         )
-        for m in reversed(latest)
+        for m in reversed(rows[:THREAD_PAGE_SIZE])
     ]
-    return replace(view, messages=messages)
+    return messages, has_earlier
 
 
 # --- Writing ------------------------------------------------------------------------------
