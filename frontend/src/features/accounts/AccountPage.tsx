@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
+import { formatLongDate } from "@/features/garages/format";
+import { N_ } from "@/i18n";
 
 import type { Role, User } from "./api";
 import { AccountLayout } from "./AccountLayout";
@@ -10,20 +13,14 @@ import { describeError } from "./errorMessages";
 import { FormError } from "./FormField";
 
 const ROLE_LABEL: Record<Role, string> = {
-  CUSTOMER: "Car owner",
-  GARAGE_STAFF: "Garage staff",
-  ADMIN: "Administrator",
+  CUSTOMER: N_("Car owner"),
+  GARAGE_STAFF: N_("Garage staff"),
+  ADMIN: N_("Administrator"),
 };
-
-const memberSince = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "Asia/Baku",
-});
 
 /** The logged-in user's account. Rendered inside <RequireAuth>. */
 export function AccountPage({ user }: { user: User }) {
+  const { t } = useTranslation();
   const { logout } = useAuth();
   const navigate = useNavigate();
   const [pending, setPending] = useState(false);
@@ -41,20 +38,20 @@ export function AccountPage({ user }: { user: User }) {
   }
 
   return (
-    <AccountLayout title={`Hello, ${user.full_name}`} intro="Your Mufta.az account.">
+    <AccountLayout title={t("Hello, {{name}}", { name: user.full_name })} intro={t("Your Mufta.az account.")}>
       <dl className="grid gap-3 text-sm">
-        <Row term="Email" value={user.email} />
-        <Row term="Account type" value={ROLE_LABEL[user.role]} />
-        <Row term="Phone" value={user.phone ?? "Not added"} />
-        <Row term="Member since" value={memberSince.format(new Date(user.created_at))} />
+        <Row term={t("Email")} value={user.email} />
+        <Row term={t("Account type")} value={t(ROLE_LABEL[user.role])} />
+        <Row term={t("Phone")} value={user.phone ?? t("Not added")} />
+        <Row term={t("Member since")} value={formatLongDate(user.created_at)} />
       </dl>
       <div className="mt-6 grid gap-3">
         <FormError message={error} />
         <Button variant="outline" size="lg" className="h-10" onClick={handleLogout} disabled={pending}>
-          {pending ? "Logging out…" : "Log out"}
+          {pending ? t("Logging out…") : t("Log out")}
         </Button>
         <Link to="/" className="text-center text-sm text-sky-700 underline-offset-4 hover:underline">
-          Back to home
+          {t("Back to home")}
         </Link>
       </div>
     </AccountLayout>

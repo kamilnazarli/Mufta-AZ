@@ -1,21 +1,24 @@
 import { NavLink } from "react-router";
+import { useTranslation } from "react-i18next";
 
+import { N_ } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 /** The admin pages. Each page checks the role too, and the API enforces it. */
 export const ADMIN_PAGES = [
-  { to: "/admin/garages", label: "Garages" },
-  { to: "/admin/categories", label: "Categories" },
-  { to: "/admin/users", label: "Users" },
-  { to: "/admin/disputes", label: "Disputes" },
-  { to: "/admin/reviews", label: "Reviews" },
-  { to: "/admin/reports", label: "Community reports" },
-  { to: "/admin/audit-log", label: "Audit log" },
+  { to: "/admin/garages", label: N_("Garages") },
+  { to: "/admin/categories", label: N_("Categories") },
+  { to: "/admin/users", label: N_("Users") },
+  { to: "/admin/disputes", label: N_("Disputes") },
+  { to: "/admin/reviews", label: N_("Reviews") },
+  { to: "/admin/reports", label: N_("Community reports") },
+  { to: "/admin/audit-log", label: N_("Audit log") },
 ] as const;
 
 export function AdminNav() {
+  const { t } = useTranslation();
   return (
-    <nav aria-label="Admin" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+    <nav aria-label={t("Admin")} className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
       {ADMIN_PAGES.map((page) => (
         <NavLink
           key={page.to}
@@ -27,7 +30,7 @@ export function AdminNav() {
             )
           }
         >
-          {page.label}
+          {t(page.label)}
         </NavLink>
       ))}
     </nav>

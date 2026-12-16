@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useState } from "react";
 import type { ReactNode } from "react";
 import { CircleAlert, CircleCheck, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Toast } from "radix-ui";
 
 import { cn } from "@/lib/utils";
@@ -25,6 +26,7 @@ let nextId = 1;
  * errors that need a fix in a form (show those next to the field).
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const show = useCallback((input: ToastInput) => {
@@ -34,15 +36,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const remove = useCallback((id: number) => {
-    setToasts((current) => current.filter((t) => t.id !== id));
+    setToasts((current) => current.filter((item) => item.id !== id));
   }, []);
 
   return (
     <ToastContext value={show}>
-      <Toast.Provider swipeDirection="right" label="Notification">
+      <Toast.Provider swipeDirection="right" label={t("Notification")}>
         {children}
-        {toasts.map((t) => (
-          <ToastCard key={t.id} toast={t} onClose={() => remove(t.id)} />
+        {toasts.map((item) => (
+          <ToastCard key={item.id} toast={item} onClose={() => remove(item.id)} />
         ))}
         <Toast.Viewport className="fixed right-0 bottom-0 z-[100] flex w-full max-w-sm flex-col gap-2 p-4 outline-none" />
       </Toast.Provider>
@@ -51,6 +53,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 function ToastCard({ toast, onClose }: { toast: ToastItem; onClose: () => void }) {
+  const { t } = useTranslation();
   const tone = toast.tone ?? "success";
   const Icon = tone === "success" ? CircleCheck : CircleAlert;
   return (
@@ -79,7 +82,7 @@ function ToastCard({ toast, onClose }: { toast: ToastItem; onClose: () => void }
         ) : null}
       </div>
       <Toast.Close
-        aria-label="Dismiss"
+        aria-label={t("Dismiss")}
         className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
       >
         <X className="size-4" aria-hidden="true" />

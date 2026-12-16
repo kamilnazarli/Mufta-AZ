@@ -1,8 +1,10 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
+import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
+import { currentLanguage, i18n } from "@/i18n";
 
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./api";
 import { AccountLayout } from "./AccountLayout";
@@ -16,14 +18,15 @@ type Errors = Partial<Record<ErrorField, string>>;
 /** Quick checks for instant feedback; the server re-checks everything. */
 function checkLocally(fullName: string, email: string, password: string): Errors {
   const errors: Errors = {};
-  if (!fullName.trim()) errors.full_name = "Enter your name.";
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) errors.email = "Enter a valid email address.";
-  if (password.length < PASSWORD_MIN_LENGTH) errors.password = `Use at least ${PASSWORD_MIN_LENGTH} characters.`;
-  else if (password.length > PASSWORD_MAX_LENGTH) errors.password = `Use at most ${PASSWORD_MAX_LENGTH} characters.`;
+  if (!fullName.trim()) errors.full_name = i18n.t("Enter your name.");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) errors.email = i18n.t("Enter a valid email address.");
+  if (password.length < PASSWORD_MIN_LENGTH) errors.password = i18n.t("Use at least {{count}} characters.", { count: PASSWORD_MIN_LENGTH });
+  else if (password.length > PASSWORD_MAX_LENGTH) errors.password = i18n.t("Use at most {{count}} characters.", { count: PASSWORD_MAX_LENGTH });
   return errors;
 }
 
 export function RegisterPage() {
+  const { t } = useTranslation();
   const { state, register } = useAuth();
   const navigate = useNavigate();
   const [fullName, setFullName] = useState("");
@@ -43,7 +46,7 @@ export function RegisterPage() {
     setPending(true);
     try {
       // Registration logs the new customer in straight away (owner decision).
-      await register({ full_name: fullName.trim(), email: email.trim(), password });
+      await register({ full_name: fullName.trim(), email: email.trim(), password, preferred_language: currentLanguage() });
       void navigate("/account", { replace: true });
     } catch (err) {
       const { field, text } = describeError(err);
@@ -54,12 +57,12 @@ export function RegisterPage() {
 
   return (
     <AccountLayout
-      title="Create your account"
+      title={t("Create your account")}
       intro={
         <>
-          Already have an account?{" "}
+          {t("Already have an account?")}{" "}
           <Link to="/login" className="font-medium text-sky-700 underline-offset-4 hover:underline">
-            Log in
+            {t("Log in")}
           </Link>
         </>
       }
@@ -67,7 +70,7 @@ export function RegisterPage() {
       <form onSubmit={handleSubmit} noValidate className="grid gap-4">
         <FormError message={errors.form ?? null} />
         <FormField
-          label="Full name"
+          label={t("Full name")}
           autoComplete="name"
           required
           maxLength={120}
@@ -76,7 +79,7 @@ export function RegisterPage() {
           onChange={(e) => setFullName(e.target.value)}
         />
         <FormField
-          label="Email"
+          label={t("Email")}
           type="email"
           autoComplete="email"
           required
@@ -86,20 +89,20 @@ export function RegisterPage() {
           onChange={(e) => setEmail(e.target.value)}
         />
         <FormField
-          label="Password"
+          label={t("Password")}
           type="password"
           autoComplete="new-password"
           required
-          hint={`At least ${PASSWORD_MIN_LENGTH} characters. A short phrase is easiest to remember.`}
+          hint={t("At least {{count}} characters. A short phrase is easiest to remember.", { count: PASSWORD_MIN_LENGTH })}
           value={password}
           error={errors.password}
           onChange={(e) => setPassword(e.target.value)}
         />
         <Button type="submit" size="lg" className="mt-2 h-10" disabled={pending}>
-          {pending ? "Creating account…" : "Create account"}
+          {pending ? t("Creating account…") : t("Create account")}
         </Button>
         <p className="text-xs text-slate-500">
-          Accounts here are for car owners. Garage accounts are set up with the Mufta.az team.
+          {t("Accounts here are for car owners. Garage accounts are set up with the Mufta.az team.")}
         </p>
       </form>
     </AccountLayout>

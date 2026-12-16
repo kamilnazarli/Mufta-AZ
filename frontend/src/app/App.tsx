@@ -1,4 +1,5 @@
 import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router";
+import { useTranslation } from "react-i18next";
 
 import { AppShell } from "@/app/AppShell";
 import { AccountLayout } from "@/features/accounts/AccountLayout";
@@ -147,10 +148,11 @@ export function App() {
 }
 
 function NotFoundPage() {
+  const { t } = useTranslation();
   return (
-    <AccountLayout title="Page not found" intro="This page does not exist.">
+    <AccountLayout title={t("Page not found")} intro={t("This page does not exist.")}>
       <Link to="/" className="text-sm text-sky-700 underline-offset-4 hover:underline">
-        Back to home
+        {t("Back to home")}
       </Link>
     </AccountLayout>
   );

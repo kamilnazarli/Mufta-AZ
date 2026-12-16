@@ -95,8 +95,8 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
    D-6.
 8. ~~**Authors delete their own posts and comments**~~ **done
    2026-12-16** (owner chose: removed for everyone, kept for moderation).
-9. **Blocked — dependency approval.** *Azerbaijani and English UI*
-   (§17 item 6): needs an i18n library approved.
+9. ~~**Azerbaijani and English UI**~~ **done 2026-12-16** (`i18next`,
+   `react-i18next`). Azerbaijani text needs a native-speaker review.
 
 ## P3 — test gaps and polish
 

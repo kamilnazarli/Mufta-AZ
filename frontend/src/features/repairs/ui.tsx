@@ -3,12 +3,14 @@
 import { useId } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { Link } from "react-router";
+import { useTranslation } from "react-i18next";
 
+import { i18n, N_ } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { Money } from "@/features/garages/api";
-import { formatMoney } from "@/features/garages/format";
+import { bakuFormat, formatMoney } from "@/features/garages/format";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/shared/api/client";
 import type { Resource } from "@/shared/api/useResource";
@@ -77,10 +79,11 @@ export function Card({
 
 /** Loading, error (with retry) and ready states for one API resource. */
 export function Loaded<T>({ resource, children }: { resource: Resource<T>; children: (data: T) => ReactNode }) {
+  const { t } = useTranslation();
   if (resource.status === "loading") {
     return (
       <p role="status" className="py-10 text-center text-slate-500">
-        Loading…
+        {t("Loading…")}
       </p>
     );
   }
@@ -88,10 +91,10 @@ export function Loaded<T>({ resource, children }: { resource: Resource<T>; child
     const notFound = resource.error instanceof ApiError && resource.error.status === 404;
     return (
       <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-900">
-        <p>{notFound ? "This page does not exist or is not yours." : describeRepairError(resource.error)}</p>
+        <p>{notFound ? t("This page does not exist or is not yours.") : describeRepairError(resource.error)}</p>
         {notFound ? null : (
           <Button variant="outline" className="mt-3" onClick={resource.reload}>
-            Try again
+            {t("Try again")}
           </Button>
         )}
       </div>
@@ -107,31 +110,32 @@ export function Amount({ money, className }: { money: Money; className?: string 
 type AnyStatus = RequestStatus | QuotationStatus | BookingStatus | ProposalStatus | "OPEN_DISPUTE";
 
 const STATUS: Record<AnyStatus, { label: string; tone: string }> = {
-  OPEN: { label: "Waiting for offers", tone: "bg-sky-100 text-sky-800" },
-  BOOKED: { label: "Booked", tone: "bg-indigo-100 text-indigo-800" },
-  CANCELLED: { label: "Cancelled", tone: "bg-slate-200 text-slate-700" },
-  CLOSED: { label: "Completed", tone: "bg-emerald-100 text-emerald-800" },
-  SUBMITTED: { label: "Offer sent", tone: "bg-sky-100 text-sky-800" },
-  WITHDRAWN: { label: "Withdrawn", tone: "bg-slate-200 text-slate-700" },
-  ACCEPTED: { label: "Accepted", tone: "bg-emerald-100 text-emerald-800" },
-  NOT_SELECTED: { label: "Not selected", tone: "bg-slate-200 text-slate-700" },
-  CONFIRMED: { label: "Booked", tone: "bg-indigo-100 text-indigo-800" },
-  IN_REPAIR: { label: "In repair", tone: "bg-amber-100 text-amber-900" },
-  AWAITING_CONFIRMATION: { label: "Done – waiting for customer", tone: "bg-violet-100 text-violet-800" },
-  DISPUTED: { label: "Under review", tone: "bg-red-100 text-red-800" },
-  COMPLETED: { label: "Completed", tone: "bg-emerald-100 text-emerald-800" },
-  PENDING: { label: "Waiting for answer", tone: "bg-amber-100 text-amber-900" },
-  APPROVED: { label: "Approved", tone: "bg-emerald-100 text-emerald-800" },
-  REJECTED: { label: "Rejected", tone: "bg-slate-200 text-slate-700" },
-  OPEN_DISPUTE: { label: "Open", tone: "bg-red-100 text-red-800" },
+  OPEN: { label: N_("Waiting for offers"), tone: "bg-sky-100 text-sky-800" },
+  BOOKED: { label: N_("Booked"), tone: "bg-indigo-100 text-indigo-800" },
+  CANCELLED: { label: N_("Cancelled"), tone: "bg-slate-200 text-slate-700" },
+  CLOSED: { label: N_("Completed"), tone: "bg-emerald-100 text-emerald-800" },
+  SUBMITTED: { label: N_("Offer sent"), tone: "bg-sky-100 text-sky-800" },
+  WITHDRAWN: { label: N_("Withdrawn"), tone: "bg-slate-200 text-slate-700" },
+  ACCEPTED: { label: N_("Accepted"), tone: "bg-emerald-100 text-emerald-800" },
+  NOT_SELECTED: { label: N_("Not selected"), tone: "bg-slate-200 text-slate-700" },
+  CONFIRMED: { label: N_("Booked"), tone: "bg-indigo-100 text-indigo-800" },
+  IN_REPAIR: { label: N_("In repair"), tone: "bg-amber-100 text-amber-900" },
+  AWAITING_CONFIRMATION: { label: N_("Done – waiting for customer"), tone: "bg-violet-100 text-violet-800" },
+  DISPUTED: { label: N_("Under review"), tone: "bg-red-100 text-red-800" },
+  COMPLETED: { label: N_("Completed"), tone: "bg-emerald-100 text-emerald-800" },
+  PENDING: { label: N_("Waiting for answer"), tone: "bg-amber-100 text-amber-900" },
+  APPROVED: { label: N_("Approved"), tone: "bg-emerald-100 text-emerald-800" },
+  REJECTED: { label: N_("Rejected"), tone: "bg-slate-200 text-slate-700" },
+  OPEN_DISPUTE: { label: N_("Open"), tone: "bg-red-100 text-red-800" },
 };
 
 /** Status as text (never colour alone). */
 export function StatusBadge({ status, label }: { status: AnyStatus; label?: string }) {
+  const { t } = useTranslation();
   const s = STATUS[status];
   return (
     <span className={cn("inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold", s.tone)}>
-      {label ?? s.label}
+      {label ?? t(s.label)}
     </span>
   );
 }
@@ -210,22 +214,13 @@ export function Detail({ term, children }: { term: string; children: ReactNode }
   );
 }
 
-const DATE_TIME = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "Asia/Baku",
-});
-
 /** "Mon 14 Dec, 10:00" in Baku time. */
 export function formatDateTime(iso: string): string {
-  return DATE_TIME.format(new Date(iso));
+  return bakuFormat({ weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 }
 
 export function formatHours(hours: number): string {
-  if (hours < 24) return `${hours} h`;
   const days = hours / 24;
-  return Number.isInteger(days) ? `${days} day${days === 1 ? "" : "s"}` : `${hours} h`;
+  if (hours < 24 || !Number.isInteger(days)) return i18n.t("{{count}} h", { count: hours });
+  return i18n.t("{{count}} days", { count: days });
 }

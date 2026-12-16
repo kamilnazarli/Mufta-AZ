@@ -1,9 +1,10 @@
 import { Plus } from "lucide-react";
 import { Link, Navigate } from "react-router";
+import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import type { User } from "@/features/accounts/api";
-import { formatDate, pluralize } from "@/features/garages/format";
+import { formatDate, localName } from "@/features/garages/format";
 import { usePagedList } from "@/features/garages/usePagedList";
 
 import { requestsApi } from "./api";
@@ -19,25 +20,26 @@ export function MyRequestsPage({ user }: { user: User }) {
 }
 
 function CustomerRequests() {
+  const { t } = useTranslation();
   const list = usePagedList<RepairRequest>("my-requests", (offset, signal) =>
     requestsApi.list(offset, { signal }),
   );
 
   return (
     <Page
-      title="My Requests"
-      intro="Describe a repair once and receive itemized offers from garages you choose."
+      title={t("My Requests")}
+      intro={t("Describe a repair once and receive itemized offers from garages you choose.")}
       actions={
         <div className="flex gap-2">
           <Button asChild variant="outline" size="lg" className="h-10 px-4">
-            <Link to="/cars">My cars</Link>
+            <Link to="/cars">{t("My cars")}</Link>
           </Button>
           <Button asChild variant="outline" size="lg" className="h-10 px-4">
-            <Link to="/bookings">My bookings</Link>
+            <Link to="/bookings">{t("My bookings")}</Link>
           </Button>
           <Button asChild size="lg" className="h-10 px-4">
           <Link to="/requests/new">
-            <Plus aria-hidden="true" /> New request
+            <Plus aria-hidden="true" /> {t("New request")}
             </Link>
           </Button>
         </div>
@@ -45,20 +47,20 @@ function CustomerRequests() {
     >
       {list.status === "loading" ? (
         <p role="status" className="text-slate-500">
-          Loading…
+          {t("Loading…")}
         </p>
       ) : list.status === "error" ? (
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-900">
           {describeRepairError(list.error)}{" "}
           <Button variant="outline" size="sm" onClick={list.retry}>
-            Try again
+            {t("Try again")}
           </Button>
         </div>
       ) : list.items.length === 0 ? (
         <Empty>
-          You have no repair requests yet.{" "}
+          {t("You have no repair requests yet.")}{" "}
           <Link to="/requests/new" className="text-sky-700 underline">
-            Send your first request
+            {t("Send your first request")}
           </Link>
           .
         </Empty>
@@ -77,15 +79,15 @@ function CustomerRequests() {
                 <p className="mt-1 text-sm text-slate-600">
                   {request.vehicle
                     ? `${request.vehicle.make} ${request.vehicle.model} (${request.vehicle.year})`
-                    : "Car"}{" "}
-                  · {request.category?.name_en ?? "Repair"} · {request.district} ·{" "}
+                    : t("Car")}{" "}
+                  · {request.category ? localName(request.category) : t("Repair")} · {request.district} ·{" "}
                   {formatDate(request.created_at)}
                 </p>
                 {request.status === "OPEN" ? (
                   <p className="mt-2 text-sm font-medium text-sky-800">
                     {request.live_quote_count === 0
-                      ? `Sent to ${pluralize(request.recipients.length, "garage", "garages")}; no offers yet`
-                      : `${pluralize(request.live_quote_count, "offer", "offers")} to compare`}
+                      ? t("Sent to {{count}} garages; no offers yet", { count: request.recipients.length })
+                      : t("{{count}} offers to compare", { count: request.live_quote_count })}
                   </p>
                 ) : null}
               </Link>
@@ -95,7 +97,7 @@ function CustomerRequests() {
       )}
       {list.status === "ready" && list.items.length < list.total ? (
         <Button variant="outline" onClick={() => void list.loadMore()} disabled={list.loadingMore}>
-          {list.loadingMore ? "Loading…" : "Show more"}
+          {list.loadingMore ? t("Loading…") : t("Show more")}
         </Button>
       ) : null}
     </Page>

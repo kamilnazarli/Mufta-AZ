@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
+import { N_ } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { apiGet } from "@/shared/api/client";
 
 type Status = "checking" | "online" | "unavailable";
 
 const LABEL: Record<Status, string> = {
-  checking: "Checking API…",
-  online: "API online",
-  unavailable: "API unavailable",
+  checking: N_("Checking API…"),
+  online: N_("API online"),
+  unavailable: N_("API unavailable"),
 };
 
 const DOT: Record<Status, string> = {
@@ -19,6 +21,7 @@ const DOT: Record<Status, string> = {
 
 /** Small development indicator showing whether the backend is reachable. */
 export function ApiStatus({ className }: { className?: string }) {
+  const { t } = useTranslation();
   const [status, setStatus] = useState<Status>("checking");
 
   useEffect(() => {
@@ -34,7 +37,7 @@ export function ApiStatus({ className }: { className?: string }) {
   return (
     <p role="status" className={cn("inline-flex items-center gap-2 text-xs", className)}>
       <span aria-hidden="true" className={cn("size-2 rounded-full", DOT[status])} />
-      {LABEL[status]}
+      {t(LABEL[status])}
     </p>
   );
 }

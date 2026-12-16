@@ -4,6 +4,7 @@
  * carries the meaning, so it is hidden from assistive technology.
  */
 export function HeroIllustration() {
+  const { t } = useTranslation();
   return (
     <svg
       viewBox="0 0 560 360"
@@ -88,7 +89,7 @@ export function HeroIllustration() {
           fontWeight="700"
           fontFamily="inherit"
         >
-          160 AZN
+          {t("160 AZN")}
         </text>
       </g>
     </svg>
@@ -151,3 +152,4 @@ function Gear({
     </g>
   );
 }
+import { useTranslation } from "react-i18next";

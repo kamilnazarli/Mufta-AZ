@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { useAuth } from "@/features/accounts/AuthProvider";
 import { describeError } from "@/features/accounts/errorMessages";
@@ -20,6 +21,7 @@ export type SavedGarages = {
 export function useSavedGarages(): SavedGarages {
   const { state } = useAuth();
   const toast = useToast();
+  const { t } = useTranslation();
   const userId = state.status === "authenticated" ? state.user.id : null;
   const [saved, setSaved] = useState<{ userId: string; ids: Set<string> } | null>(null);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
@@ -59,11 +61,11 @@ export function useSavedGarages(): SavedGarages {
       try {
         if (save) await garagesApi.save(garage.id);
         else await garagesApi.unsave(garage.id);
-        toast({ title: save ? `Saved ${garage.name}` : `Removed ${garage.name} from saved` });
+        toast({ title: save ? t("Saved {{name}}", { name: garage.name }) : t("Removed {{name}} from saved", { name: garage.name }) });
       } catch (error) {
         setOne(garage.id, !save);
         toast({
-          title: save ? "Could not save the garage" : "Could not remove the garage",
+          title: save ? t("Could not save the garage") : t("Could not remove the garage"),
           description: describeError(error).text,
           tone: "error",
         });
@@ -75,7 +77,7 @@ export function useSavedGarages(): SavedGarages {
         });
       }
     },
-    [ids, setOne, toast],
+    [ids, setOne, toast, t],
   );
 
   return {
