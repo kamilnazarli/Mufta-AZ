@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 /** The admin pages. Each page checks the role too, and the API enforces it. */
 export const ADMIN_PAGES = [
   { to: "/admin/garages", label: "Garages" },
+  { to: "/admin/categories", label: "Categories" },
   { to: "/admin/users", label: "Users" },
   { to: "/admin/disputes", label: "Disputes" },
   { to: "/admin/reviews", label: "Reviews" },

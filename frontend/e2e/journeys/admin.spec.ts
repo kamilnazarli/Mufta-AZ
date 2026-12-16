@@ -71,6 +71,22 @@ test("an admin onboards a garage from the web and can disable its owner", async 
   await owner.goto("/garage");
   await expect(owner).toHaveURL(/\/login$/);
 
+  // Admin: add a service category; it is offered to customers at once. Hide it
+  // again so the journeys' database keeps only the real categories.
+  const code = `JOURNEY_${Date.now().toString(36).toUpperCase().replace(/[0-9]/g, "X")}`;
+  const label = `Journey category ${code}`;
+  await admin.goto("/admin/categories");
+  await admin.getByLabel("Code").fill(code);
+  await admin.getByLabel("English name").fill(label);
+  await admin.getByLabel("Azerbaijani name").fill(`Səyahət ${code}`);
+  await admin.getByRole("button", { name: "Add category" }).click();
+  const category = admin.getByRole("article", { name: label });
+  await expect(category).toContainText("Offered by 0 garages");
+  await owner.goto("/garages");
+  await expect(owner.getByRole("button", { name: label })).toBeVisible();
+  await category.getByRole("button", { name: "Hide" }).click();
+  await expect(category.getByText("Hidden", { exact: true })).toBeVisible();
+
   // The audit log has every step.
   await admin.goto("/admin/audit-log");
   const disabled = admin.getByRole("listitem").filter({ hasText: `“${reason}”` });

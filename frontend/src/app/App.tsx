@@ -11,6 +11,7 @@ import { GarageProfilePage } from "@/features/garages/GarageProfilePage";
 import { GaragesPage } from "@/features/garages/GaragesPage";
 import { LandingPage } from "@/features/landing/LandingPage";
 import { AdminAuditLogPage } from "@/features/admin/AdminAuditLogPage";
+import { AdminCategoriesPage } from "@/features/admin/AdminCategoriesPage";
 import { AdminGaragePage, AdminGaragesPage, AdminNewGaragePage } from "@/features/admin/AdminGaragesPage";
 import { AdminReportsPage } from "@/features/admin/AdminReportsPage";
 import { AdminReviewsPage } from "@/features/admin/AdminReviewsPage";
@@ -92,6 +93,10 @@ export function AppRoutes() {
         <Route
           path="/admin/garages/:garageId"
           element={<RequireAuth>{(user) => <AdminGaragePage user={user} />}</RequireAuth>}
+        />
+        <Route
+          path="/admin/categories"
+          element={<RequireAuth>{(user) => <AdminCategoriesPage user={user} />}</RequireAuth>}
         />
         <Route path="/admin/users" element={<RequireAuth>{(user) => <AdminUsersPage user={user} />}</RequireAuth>} />
         <Route
