@@ -12,6 +12,11 @@ class AuditAction(StrEnum):
     GARAGE_VERIFIED = "garage.verified"
     GARAGE_SUSPENDED = "garage.suspended"
     GARAGE_SERVICES_SET = "garage.services_set"
+    # Written by the garage's owner from the garage workspace.
+    GARAGE_PROFILE_UPDATED = "garage.profile_updated"
+    GARAGE_HOURS_SET = "garage.hours_set"
+    GARAGE_REQUESTS_PAUSED = "garage.requests_paused"
+    GARAGE_REQUESTS_RESUMED = "garage.requests_resumed"
     USER_DISABLED = "user.disabled"
     USER_ENABLED = "user.enabled"
     REVIEW_HIDDEN = "review.hidden"

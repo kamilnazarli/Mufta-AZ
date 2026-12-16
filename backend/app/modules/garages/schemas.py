@@ -10,6 +10,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
+from app.core.money import parse_azn
 from app.core.schemas import MoneyFromQepik
 from app.modules.accounts.schemas import Email, FullName, Password, Phone
 from app.modules.garages.domain import (
@@ -22,6 +23,7 @@ from app.modules.garages.domain import (
     NAME_MAX_LENGTH,
     QUESTION_MAX_LENGTH,
     QUESTION_MIN_LENGTH,
+    STARTING_PRICE_MAX_QEPIK,
 )
 
 
@@ -294,3 +296,96 @@ class UpdateCategoryRequest(BaseModel):
     name_en: CategoryName | None = None
     name_az: CategoryName | None = None
     position: CategoryPosition | None = None
+
+
+# --- Garage workspace: the owner edits the garage's own profile ----------------------
+
+Website = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, max_length=255, pattern=r"^https?://[^\s/?#]+\.[^\s]+$"
+    ),
+]
+
+
+def _starting_price(value: object) -> object:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError('send the price as a string such as "25.50"')
+    qepik = parse_azn(value)
+    if qepik > STARTING_PRICE_MAX_QEPIK:
+        raise ValueError("starting price is too large")
+    return qepik
+
+
+StartingPrice = Annotated[int | None, BeforeValidator(_starting_price)]
+
+
+class OwnProfileResponse(_FromView):
+    garage_id: uuid.UUID
+    slug: str
+    name: str = Field(description="Changed only by an admin")
+    address_line: str = Field(description="Changed only by an admin")
+    city: str
+    district: str | None
+    verification_status: str
+    is_demo: bool
+    description: str | None
+    phone: str | None = Field(description="Public business phone")
+    email: str | None = Field(description="Public business email")
+    website: str | None
+    is_accepting_requests: bool = Field(description="Off: no new repair requests reach the garage")
+    service_radius_km: float
+    services: list[ServicePriceResponse] = Field(description="Active categories only")
+    working_hours: list[WorkingHoursResponse] = Field(description="Baku time; missing day = closed")
+    my_role: str = Field(description="OWNER or STAFF")
+    can_edit: bool = Field(description="Only the owner edits the profile")
+
+
+class UpdateOwnProfileRequest(BaseModel):
+    """Only the fields sent change; null clears a field."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    description: Description | None = None
+    phone: Phone | None = Field(default=None, description="Public business phone, +994…")
+    email: Email | None = Field(default=None, description="Public business email")
+    website: Website | None = Field(default=None, description="http:// or https:// address")
+    is_accepting_requests: bool | None = Field(
+        default=None, description="Pause (false) or resume (true) new repair requests"
+    )
+
+
+class OpeningHoursInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    weekday: int = Field(ge=0, le=6, description="0 = Monday")
+    opens_at: time
+    closes_at: time
+
+
+class SetWorkingHoursRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    working_hours: list[OpeningHoursInput] = Field(
+        max_length=7, description="One window per open weekday, Baku time; leave a day out = closed"
+    )
+
+
+class ServiceChoiceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category_code: Annotated[str, StringConstraints(max_length=CATEGORY_CODE_MAX_LENGTH)]
+    starting_price: StartingPrice = Field(
+        default=None, description='"From" price in AZN, e.g. "25.50"; null = price on request'
+    )
+
+
+class SetOwnServicesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    services: list[ServiceChoiceInput] = Field(
+        max_length=50, description="Replaces the set of active categories the garage offers"
+    )
+    service_radius_km: float = Field(gt=0, le=500)
