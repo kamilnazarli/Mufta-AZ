@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.15: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community and messages built (§5, §6, §7.6, §8, §10); the rest is pending project-owner review |
+| **Status** | Draft v0.16: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community and messages built (§5, §6, §7.6, §8, §10); the rest is pending project-owner review |
 | **Date** | 2026-12-13 |
 | **Scope** | MVP / Baku pilot |
 | **Related** | [`CLAUDE.md`](CLAUDE.md) (standing rules and confirmed decisions) |
@@ -91,6 +91,7 @@ phases: (1) navigation, garage discovery and profiles, demo data;
 | Community posts (2026-12-15) | Title, text, a **topic** (a service category) and optionally the car's make, model and year. Text only until D-20. Comments, likes, reports; admins hide posts or comments. |
 | Deleting your own community content (2026-12-16) | Authors delete their own posts and comments. Deleted content disappears for everyone (deleting a post removes its comments from view) but stays in the database for moderation: admins still see it in reports, marked "deleted by the author". Admins cannot restore it. Erasing personal data on request is a separate privacy question. |
 | Garage self-management (2026-12-16) | Only the garage's **`OWNER`** edits: description, public phone, email and website, working hours, services with starting prices and service radius, and the **pause new requests** switch. `STAFF` members can read the profile. **Name, address and map location stay admin-only.** Managing staff accounts stays CLI-only. While paused, customers cannot choose the garage and it cannot send new offers (eligibility, §8); offers already sent and bookings continue. |
+| Suspending a garage (2026-12-16, D-22) | A suspended garage leaves search and receives no new requests. Customers can no longer accept offers it sent earlier (`409 garage_suspended`; the web client shows a note instead of the accept button). Bookings already made continue: its staff keep their logins, update progress and mark repairs done, and customers confirm or dispute as usual. Existing conversations continue in both directions; nobody can start a new conversation with it. |
 | Notifications (2026-12-15) | In-app only (bell with unread count). Customer: new offer, booking status changes, extra work proposed, repair marked done, dispute decided. Garage: new request, offer accepted, extra work answered, repair confirmed or disputed, new review. Everyone: new message, comment on your post. |
 
 ### Non-goals (MVP)
@@ -784,6 +785,9 @@ Layers of protection:
 2. The partial unique index on accepted quotes and the unique
    `bookings.repair_request_id` act as a backstop. A violation is mapped
    to `409 quote_already_accepted`.
+   A quote from a garage that is now `SUSPENDED` returns
+   `409 garage_suspended` (D-22); a paused garage's quotes can still be
+   accepted.
 3. Retries: if the same customer re-sends the accept for the **same**
    quote after it already succeeded, the server returns `200` with the
    existing booking. This makes the operation naturally idempotent.
@@ -954,7 +958,7 @@ is never returned.
 | 401 | Not authenticated (`not_authenticated`, `invalid_credentials`) |
 | 403 | Role not allowed (`forbidden`), CSRF or Origin check failed (`csrf_failed`), account disabled (`account_disabled`) |
 | 404 | Not found **or not visible to the caller** |
-| 409 | State conflicts (`invalid_state_transition`, `quote_already_accepted`, `pending_proposal_exists`) |
+| 409 | State conflicts (`invalid_state_transition`, `quote_already_accepted`, `garage_suspended`, `pending_proposal_exists`) |
 | 413 | File too large |
 | 429 | Rate limited (`rate_limited`, with a `Retry-After` header) |
 
@@ -1271,7 +1275,7 @@ these may be implemented until the owner decides them.
 | D-19 | Contact disclosure: exact address and phone shown to the garage only after booking | Privacy, garage UX | Yes (proposed). **Decided 2026-12-10** that a user's own phone and email are never public; contact goes through in-app messages. |
 | D-20 | Photo storage and image dependencies (Pillow, MinIO + boto3 not approved) | §9, all uploads (community, requests, progress) | **Open**: needed before Phase 2 |
 | D-21 | Map tile provider for production | Map pages | Public OpenStreetMap tiles in development. Their usage policy does not allow heavy production traffic; choose a provider before launch. |
-| D-22 | What suspending a garage does to offers already sent, bookings in progress, and its staff's logins and messages | `accept_quotation` eligibility check, booking actions, messaging | **Partly decided** (owner, 2026-12-16): a suspended garage is removed from search and from new requests (as built). Still open: whether a customer can accept an offer it sent before, whether its staff keep working bookings in progress, and its logins and messages. Today both still work. |
+| D-22 | What suspending a garage does to offers already sent, bookings in progress, and its staff's logins and messages | `accept_quotation` eligibility check, booking actions, messaging | **Decided** (owner, 2026-12-16; §1.1): removed from search and new requests; offers sent earlier cannot be accepted (`409 garage_suspended`); bookings in progress continue and its staff keep their logins; existing conversations continue, new ones cannot start. |
 
 ---
 
@@ -1300,7 +1304,7 @@ in-app notifications, community and messages.
    `/admin/garages` (create with the owner account, verify, suspend,
    services), `/admin/users` (disable, enable) and `/admin/audit-log`;
    every admin action is audited (§5, §10). What suspension does to live
-   offers and bookings waits for **D-22**.
+   offers and bookings: decided and built 2026-12-16 (D-22, §1.1).
 3. ~~**Garage self-management**~~ **done 2026-12-16**: the owner edits
    the description, contacts, working hours, services with starting
    prices, radius, and pauses new requests at `/garage/{garage_id}/profile`
@@ -1328,7 +1332,6 @@ in-app notifications, community and messages.
 | Quote and request expiry | **D-9** |
 | Garage availability and appointment calendar | **D-5** |
 | Production deployment, backups, map tiles | **D-7**, **D-15**, **D-21** |
-| Suspension blocking offers already sent and active bookings | **D-22** |
 | Terms, privacy notice, garage partner agreement | **D-17** |
 
 ---
@@ -1347,6 +1350,7 @@ in-app notifications, community and messages.
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
 | 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
 | 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |
+| 0.16 | 2026-12-16 | D-22 decided and built (§1.1): offers from a suspended garage cannot be accepted (`409 garage_suspended`); bookings in progress and existing conversations continue. |
 | 0.15 | 2026-12-16 | §17 item 6 done: Azerbaijani (default) and English web client (§12): `i18next`/`react-i18next`, AZ \| EN switch saved to the account, locale-aware dates, category names in the chosen language. |
 | 0.14 | 2026-12-16 | Owner decisions: authors delete their own community content (§1.1), D-22 partly decided. §17 item 5 done: `deleted_at` on posts and comments (§5), `DELETE` endpoints (§10), delete buttons in the web client, "deleted by the author" in the admin report queue. |
 | 0.13 | 2026-12-16 | Owner decision on garage self-management recorded (§1.1, §4). §17 item 3 done: garage profile endpoints (§10), the workspace **Garage profile** page, four new audit actions (§5); admin `garage.services_set` entries now carry the garage name. |

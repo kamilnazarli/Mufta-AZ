@@ -4,7 +4,10 @@ import uuid
 from typing import Any
 
 import pytest
+from sqlalchemy import update
 
+from app.db.session import get_sessionmaker
+from app.modules.garages.models import Garage
 from tests.market import API, Actor, Market, error, market
 
 __all__ = ["market"]
@@ -78,6 +81,22 @@ def test_only_verified_garages_and_not_your_own(market: Market) -> None:
     own = _start(market.staff_a, garage_id=market.garage_a)
     assert own.status_code == 422
     assert error(own) == "cannot_message_self"
+
+
+def test_a_suspended_garage_keeps_its_conversations_but_gets_no_new_ones(market: Market) -> None:
+    conversation = _start(market.customer, garage_id=market.garage_a).json()
+    with get_sessionmaker()() as db:
+        db.execute(
+            update(Garage)
+            .where(Garage.id == market.garage_a)
+            .values(verification_status="SUSPENDED")
+        )
+        db.commit()
+    # Existing conversation: both sides can still write (owner decision D-22).
+    assert _send(market.staff_a, conversation["id"], "Your car is ready.").status_code == 201
+    assert _send(market.customer, conversation["id"], "Thank you.").status_code == 201
+    # Nobody new can start one.
+    assert _start(market.other_customer, garage_id=market.garage_a).status_code == 404
 
 
 def test_users_message_each_other_from_a_community_post(market: Market) -> None:

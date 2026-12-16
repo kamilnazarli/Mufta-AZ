@@ -404,7 +404,11 @@ export function QuoteCard({
           {t("Can start: {{times}}", { times: quote.appointment_options.map(formatDateTime).join(" · ") })}
         </p>
       ) : null}
-      {canAccept && onAccept ? (
+      {canAccept && onAccept && quote.garage?.verification_status === "SUSPENDED" ? (
+        <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          {t("This garage is suspended on Mufta.az, so this offer can no longer be accepted.")}
+        </p>
+      ) : canAccept && onAccept ? (
         <Button className="mt-4 w-full" onClick={onAccept}>
           {t("Accept this offer")}
         </Button>

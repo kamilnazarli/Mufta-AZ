@@ -957,5 +957,7 @@
   "{{service}} starting price (AZN)": "{{service}} başlanğıc qiyməti (AZN)",
   "{{title}} is completed": "{{title}} tamamlandı",
   "{{title}} was updated": "{{title}} yeniləndi",
-  "{{what}} could not be loaded.": "{{what}} yüklənmədi."
+  "{{what}} could not be loaded.": "{{what}} yüklənmədi.",
+  "This garage is suspended on Mufta.az and can no longer be booked. Choose another offer.": "Bu servis Mufta.az-da dayandırılıb və artıq sifariş edilə bilməz. Başqa təklif seçin.",
+  "This garage is suspended on Mufta.az, so this offer can no longer be accepted.": "Bu servis Mufta.az-da dayandırılıb, ona görə bu təklif artıq qəbul edilə bilməz."
 }

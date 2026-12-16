@@ -50,7 +50,8 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
     404: {"description": "No such booking, offer, proposal, dispute or garage of yours"},
     409: {
         "description": "State conflict: `invalid_state_transition`, `quote_already_accepted`, "
-        "`request_not_open`, `quotation_not_available`, `additional_work_pending`, "
+        "`request_not_open`, `quotation_not_available`, `garage_suspended`, "
+        "`additional_work_pending`, "
         "`proposal_pending`, `proposal_already_decided`, `dispute_exists`, "
         "`dispute_resolved`, `booking_closed`"
     },

@@ -10,6 +10,7 @@ from sqlalchemy import func, select, update
 from app.db.session import get_sessionmaker
 from app.modules.bookings import cli
 from app.modules.bookings.models import Booking
+from app.modules.garages.models import Garage
 from tests.market import Market, error, market
 
 __all__ = ["market"]
@@ -145,6 +146,36 @@ def test_accept_rules(market: Market) -> None:
     withdrawn = _accept(market, request_id, quote_a)
     assert withdrawn.status_code == 409
     assert error(withdrawn) == "quotation_not_available"
+
+
+def _suspend(garage_id: uuid.UUID) -> None:
+    with get_sessionmaker()() as db:
+        db.execute(
+            update(Garage).where(Garage.id == garage_id).values(verification_status="SUSPENDED")
+        )
+        db.commit()
+
+
+def test_offers_from_a_suspended_garage_cannot_be_accepted(market: Market) -> None:
+    request_id, quote_a, quote_b = _quoted(market)
+    _suspend(market.garage_a)
+    refused = _accept(market, request_id, quote_a)
+    assert refused.status_code == 409
+    assert error(refused) == "garage_suspended"
+    # The other garage's offer is still open and can be accepted.
+    assert _accept(market, request_id, quote_b).status_code == 201
+
+
+def test_a_repair_in_progress_continues_after_suspension(market: Market) -> None:
+    booking = _in_repair(market)
+    _suspend(market.garage_a)
+    update_note = _garage(market, booking["id"], "progress", {"message": "Pads fitted."})
+    assert update_note.status_code in (200, 201), update_note.text
+    done = _status(market, booking["id"], "AWAITING_CONFIRMATION")
+    assert done.status_code == 200, done.text
+    confirmed = market.customer.post(f"/bookings/{booking['id']}/confirm-completion")
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["status"] == "COMPLETED"
 
 
 # --- Who sees what --------------------------------------------------------------------------

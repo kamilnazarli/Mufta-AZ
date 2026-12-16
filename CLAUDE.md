@@ -153,6 +153,11 @@ PostgreSQL is the sole operational relational database for this project.
     requests. `STAFF` members read the profile only. Name, address and
     map location stay admin-only. Staff (membership) management stays
     CLI-only.
+-   Suspended garages (owner decision, 2026-12-16, D-22; details in
+    `DESIGN.md` §1.1): out of search and new requests; customers
+    cannot accept offers they sent earlier; bookings in progress
+    continue and their staff keep their logins; existing conversations
+    continue, new ones cannot start.
 -   Country: Azerbaijan. Maps open on Baku and stay within Azerbaijan;
     locations outside it are refused (`DESIGN.md` §8.1). Times are Baku
     time, phones +994, prices AZN.

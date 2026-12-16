@@ -26,6 +26,7 @@ from app.core.errors import AppError
 from app.core.geo import haversine_km, in_azerbaijan
 from app.modules.accounts import service as accounts
 from app.modules.garages import service as garages
+from app.modules.garages.domain import VerificationStatus
 from app.modules.garages.service import CategoryView, GarageSummaryView
 from app.modules.notifications import service as notifications
 from app.modules.notifications.domain import NotificationKind
@@ -523,6 +524,15 @@ def accept_quotation(
         raise AppError(409, "request_not_open", "This request is no longer open.")
     if quote_status is not QuotationStatus.SUBMITTED:
         raise AppError(409, "quotation_not_available", "This offer is no longer available.")
+    # A suspended garage takes no new bookings, so its earlier offers cannot be
+    # accepted (owner decision D-22, 2026-12-16). Paused garages still can.
+    garage = garages.garage_summaries(db, [quote.garage_id]).get(quote.garage_id)
+    if garage is None or garage.verification_status is VerificationStatus.SUSPENDED:
+        raise AppError(
+            409,
+            "garage_suspended",
+            "This garage is suspended on Mufta.az and cannot take new bookings.",
+        )
     if appointment is not None and appointment not in quote.appointment_options:
         raise AppError(422, "invalid_appointment", "Choose one of the times the garage offered.")
 

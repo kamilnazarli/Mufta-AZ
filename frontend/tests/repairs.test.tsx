@@ -172,6 +172,32 @@ describe("comparing and accepting offers", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Accept and book" }));
     expect(await screen.findByText("Another offer was already accepted for this request.")).toBeInTheDocument();
   });
+
+  it("does not offer to accept an offer from a suspended garage", async () => {
+    fakeApi({
+      ...asUser(),
+      "GET /repair-requests/r-1": () => json(REQUEST),
+      "GET /repair-requests/r-1/quotations": () =>
+        json([{ ...QUOTE, garage: { ...GARAGE, verification_status: "SUSPENDED" } }]),
+    });
+    renderApp("/requests/r-1");
+    const offer = await screen.findByRole("article", { name: "Offer from Usta Servis" });
+    expect(within(offer).getByText(/this offer can no longer be accepted/)).toBeInTheDocument();
+    expect(within(offer).queryByRole("button", { name: "Accept this offer" })).not.toBeInTheDocument();
+  });
+
+  it("explains when the garage was suspended after the page loaded", async () => {
+    fakeApi({
+      ...asUser(),
+      "GET /repair-requests/r-1": () => json(REQUEST),
+      "GET /repair-requests/r-1/quotations": () => json([QUOTE]),
+      "POST /repair-requests/r-1/quotations/q-1/accept": () => apiError(409, "garage_suspended"),
+    });
+    renderApp("/requests/r-1");
+    fireEvent.click(await screen.findByRole("button", { name: "Accept this offer" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Accept and book" }));
+    expect(await screen.findByText(/can no longer be booked. Choose another offer./)).toBeInTheDocument();
+  });
 });
 
 describe("editing a request", () => {

@@ -14,6 +14,7 @@ const MESSAGES: Record<string, string> = {
   request_not_open: N_("This request no longer takes offers."),
   quotation_exists: N_("Your garage already has an offer on this request. Withdraw it to send a new one."),
   quotation_not_available: N_("This offer is no longer available."),
+  garage_suspended: N_("This garage is suspended on Mufta.az and can no longer be booked. Choose another offer."),
   quote_already_accepted: N_("Another offer was already accepted for this request."),
   invalid_appointment: N_("Choose one of the offered times, in the next 60 days."),
   total_not_positive: N_("The total must be more than 0 AZN."),
