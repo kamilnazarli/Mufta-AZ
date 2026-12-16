@@ -394,7 +394,7 @@ def submit_quotation(
             409,
             "garage_not_eligible",
             "Your garage cannot send offers for this request (check verification, "
-            "services and service radius).",
+            "services, service radius and whether it is accepting new requests).",
         )
 
     quote = Quotation(

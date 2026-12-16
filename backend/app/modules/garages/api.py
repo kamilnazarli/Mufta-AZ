@@ -2,7 +2,7 @@
 
 Public (no login): service categories, garage listing, cities, profiles,
 reviews and questions. Logged in: asking questions and saved garages.
-Garage staff: answering questions about their own garage.
+Garage staff: answering questions about their own garage; the owner edits its profile.
 """
 
 import uuid
@@ -22,7 +22,7 @@ from app.db.session import get_db
 from app.modules.accounts.dependencies import CurrentUserDep, require_role
 from app.modules.accounts.domain import Role
 from app.modules.accounts.service import CurrentUser
-from app.modules.garages import admin, service
+from app.modules.garages import admin, service, workspace
 from app.modules.garages.domain import RATING_MAX, RATING_MIN, SortOrder, VerificationStatus
 from app.modules.garages.schemas import (
     AdminCategoryResponse,
@@ -37,12 +37,16 @@ from app.modules.garages.schemas import (
     GarageProfileResponse,
     HideReviewRequest,
     MembershipResponse,
+    OwnProfileResponse,
     QuestionResponse,
     ReviewResponse,
     ServiceCategoryResponse,
+    SetOwnServicesRequest,
     SetServicesRequest,
+    SetWorkingHoursRequest,
     SuspendGarageRequest,
     UpdateCategoryRequest,
+    UpdateOwnProfileRequest,
 )
 from app.modules.repair_requests import service as repair_requests
 
@@ -52,6 +56,7 @@ me_router = APIRouter(prefix="/users/me", tags=["garages"])
 admin_router = APIRouter(prefix="/admin/reviews", tags=["admin"])
 admin_garages_router = APIRouter(prefix="/admin/garages", tags=["admin"])
 admin_categories_router = APIRouter(prefix="/admin/service-categories", tags=["admin"])
+workspace_router = APIRouter(prefix="/garage/{garage_id}", tags=["garage workspace"])
 
 DbDep = Annotated[Session, Depends(get_db)]
 GarageStaffDep = Annotated[CurrentUser, Depends(require_role(Role.GARAGE_STAFF))]
@@ -618,3 +623,88 @@ def admin_show_category(
 
 def _coordinate(value: float) -> Decimal:
     return Decimal(str(round(value, 6)))
+
+
+# --- Garage workspace: the garage's own profile ---------------------------------------
+
+_WORKSPACE_ERRORS: dict[int | str, dict[str, Any]] = {
+    401: {"description": "Not logged in"},
+    403: {"description": "Not garage staff, or `owner_only`: only the garage's owner edits"},
+    404: {"description": "No such garage, or the user does not work there"},
+}
+
+
+@workspace_router.get(
+    "/profile",
+    response_model=OwnProfileResponse,
+    summary="The garage's own profile, as its staff see it",
+    responses=_WORKSPACE_ERRORS,
+)
+def own_profile(garage_id: uuid.UUID, db: DbDep, user: GarageStaffDep) -> workspace.OwnProfileView:
+    return workspace.get_profile(db, user_id=user.id, garage_id=garage_id)
+
+
+@workspace_router.patch(
+    "/profile",
+    response_model=OwnProfileResponse,
+    summary="Change the description, public contacts or the 'accepting new requests' switch",
+    description="Owner only. Only the fields sent change; null clears a contact. "
+    "Name, address and location are changed by an admin.",
+    responses={**_WORKSPACE_ERRORS, 422: {"description": "Invalid field"}},
+)
+def update_own_profile(
+    garage_id: uuid.UUID, body: UpdateOwnProfileRequest, db: DbDep, user: GarageStaffDep
+) -> workspace.OwnProfileView:
+    sent = body.model_fields_set
+    return workspace.update_profile(
+        db,
+        user_id=user.id,
+        garage_id=garage_id,
+        changes={name: getattr(body, name) for name in workspace.PROFILE_FIELDS if name in sent},
+        accepting_requests=body.is_accepting_requests,
+    )
+
+
+@workspace_router.put(
+    "/working-hours",
+    response_model=OwnProfileResponse,
+    summary="Replace the garage's weekly opening hours",
+    description="Owner only. One window per weekday, Baku time; a day left out is closed.",
+    responses={
+        **_WORKSPACE_ERRORS,
+        422: {"description": "`duplicate_weekday` or `invalid_hours`"},
+    },
+)
+def set_own_working_hours(
+    garage_id: uuid.UUID, body: SetWorkingHoursRequest, db: DbDep, user: GarageStaffDep
+) -> workspace.OwnProfileView:
+    return workspace.set_working_hours(
+        db,
+        user_id=user.id,
+        garage_id=garage_id,
+        hours=[(h.weekday, h.opens_at, h.closes_at) for h in body.working_hours],
+    )
+
+
+@workspace_router.put(
+    "/services",
+    response_model=OwnProfileResponse,
+    summary="Replace the garage's services, starting prices and service radius",
+    description="Owner only. These decide which repair requests reach the garage.",
+    responses={
+        **_WORKSPACE_ERRORS,
+        422: {"description": "`unknown_category`, `duplicate_category` or `invalid_radius`"},
+    },
+)
+def set_own_services(
+    garage_id: uuid.UUID, body: SetOwnServicesRequest, db: DbDep, user: GarageStaffDep
+) -> workspace.OwnProfileView:
+    return workspace.set_services(
+        db,
+        user_id=user.id,
+        garage_id=garage_id,
+        services=[
+            workspace.ServiceChoice(s.category_code, s.starting_price) for s in body.services
+        ],
+        service_radius_km=Decimal(str(round(body.service_radius_km, 1))),
+    )
