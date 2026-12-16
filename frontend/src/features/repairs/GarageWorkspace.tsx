@@ -2,7 +2,9 @@ import { useState } from "react";
 import type { ComponentProps, FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Link, Navigate, useParams } from "react-router";
+import { useTranslation } from "react-i18next";
 
+import { N_ } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -10,7 +12,7 @@ import type { User } from "@/features/accounts/api";
 import { FormError, FormField } from "@/features/accounts/FormField";
 import { garagesApi } from "@/features/garages/api";
 import type { Membership } from "@/features/garages/api";
-import { formatDate, formatDistance } from "@/features/garages/format";
+import { formatDate, formatDistance, localName } from "@/features/garages/format";
 import { usePagedList } from "@/features/garages/usePagedList";
 import { useResource } from "@/shared/api/useResource";
 import { useToast } from "@/shared/ui/toaster";
@@ -25,6 +27,7 @@ import { Amount, Card, Detail, Empty, Loaded, Page, SelectField, StatusBadge, Te
 
 /** /garage: the garage staff's workspace. Staff of several garages pick one. */
 export function GarageHomePage({ user }: { user: User }) {
+  const { t } = useTranslation();
   const garages = useResource(`my-garages:${user.id}`, (signal) => garagesApi.myGarages({ signal }));
   if (user.role !== "GARAGE_STAFF") return <Navigate to="/requests" replace />;
   return (
@@ -33,9 +36,9 @@ export function GarageHomePage({ user }: { user: User }) {
         list.length === 1 && list[0] ? (
           <Navigate to={`/garage/${list[0].garage_id}`} replace />
         ) : (
-          <Page title="Garage workspace" intro="Choose a garage.">
+          <Page title={t("Garage workspace")} intro={t("Choose a garage.")}>
             {list.length === 0 ? (
-              <Empty>Your account is not linked to a garage yet.</Empty>
+              <Empty>{t("Your account is not linked to a garage yet.")}</Empty>
             ) : (
               <ul className="grid gap-3">
                 {list.map((m: Membership) => (
@@ -58,53 +61,54 @@ export function GarageHomePage({ user }: { user: User }) {
 }
 
 const FEED_FILTERS: { value: RequestStatus | ""; label: string }[] = [
-  { value: "OPEN", label: "Open requests" },
-  { value: "", label: "All" },
-  { value: "BOOKED", label: "Booked" },
-  { value: "CLOSED", label: "Completed" },
-  { value: "CANCELLED", label: "Cancelled" },
+  { value: "OPEN", label: N_("Open requests") },
+  { value: "", label: N_("All") },
+  { value: "BOOKED", label: N_("Booked") },
+  { value: "CLOSED", label: N_("Completed") },
+  { value: "CANCELLED", label: N_("Cancelled") },
 ];
 
 /** /garage/:garageId: requests sent to this garage and its bookings. */
 export function GarageDashboardPage() {
+  const { t } = useTranslation();
   const { garageId = "" } = useParams();
   const [tab, setTab] = useState<"requests" | "offers" | "bookings">("requests");
   const [filter, setFilter] = useState<RequestStatus | "">("OPEN");
 
   return (
     <Page
-      title="Garage workspace"
-      intro="Requests customers sent to your garage, your offers and your bookings."
+      title={t("Garage workspace")}
+      intro={t("Requests customers sent to your garage, your offers and your bookings.")}
       actions={
         <Button asChild variant="outline">
-          <Link to={`/garage/${garageId}/profile`}>Garage profile</Link>
+          <Link to={`/garage/${garageId}/profile`}>{t("Garage profile")}</Link>
         </Button>
       }
     >
-      <div role="tablist" aria-label="Workspace" className="flex gap-2">
-        {(["requests", "offers", "bookings"] as const).map((t) => (
+      <div role="tablist" aria-label={t("Workspace")} className="flex gap-2">
+        {(["requests", "offers", "bookings"] as const).map((name) => (
           <Button
-            key={t}
+            key={name}
             role="tab"
-            aria-selected={tab === t}
-            variant={tab === t ? "default" : "outline"}
-            onClick={() => setTab(t)}
+            aria-selected={tab === name}
+            variant={tab === name ? "default" : "outline"}
+            onClick={() => setTab(name)}
           >
-            {TAB_LABEL[t]}
+            {t(TAB_LABEL[name])}
           </Button>
         ))}
       </div>
       {tab === "requests" ? (
         <>
           <SelectField
-            label="Show"
+            label={t("Show")}
             className="w-52"
             value={filter}
             onChange={(e) => setFilter(e.target.value as RequestStatus | "")}
           >
             {FEED_FILTERS.map((f) => (
               <option key={f.value} value={f.value}>
-                {f.label}
+                {t(f.label)}
               </option>
             ))}
           </SelectField>
@@ -120,12 +124,13 @@ export function GarageDashboardPage() {
 }
 
 function RequestFeed({ garageId, status }: { garageId: string; status: RequestStatus | null }) {
+  const { t } = useTranslation();
   const list = usePagedList<GarageRepairRequest>(`feed:${garageId}:${status ?? "all"}`, (offset, signal) =>
     garageWorkApi.feed(garageId, offset, status, { signal }),
   );
-  if (list.status === "loading") return <p role="status">Loading…</p>;
+  if (list.status === "loading") return <p role="status">{t("Loading…")}</p>;
   if (list.status === "error") return <p role="alert" className="text-red-800">{describeRepairError(list.error)}</p>;
-  if (list.items.length === 0) return <Empty>No requests here yet.</Empty>;
+  if (list.items.length === 0) return <Empty>{t("No requests here yet.")}</Empty>;
   return (
     <>
       <ul className="grid gap-3">
@@ -143,8 +148,8 @@ function RequestFeed({ garageId, status }: { garageId: string; status: RequestSt
                 </span>
               </div>
               <p className="mt-1 text-sm text-slate-600">
-                {r.category?.name_en ?? "Repair"} ·{" "}
-                {r.vehicle ? `${r.vehicle.make} ${r.vehicle.model} (${r.vehicle.year})` : "Car"} · {r.district}
+                {r.category ? localName(r.category) : t("Repair")} ·{" "}
+                {r.vehicle ? `${r.vehicle.make} ${r.vehicle.model} (${r.vehicle.year})` : t("Car")} · {r.district}
                 {r.distance_km != null ? ` · ${formatDistance(r.distance_km)} away` : ""} · {formatDate(r.created_at)}
               </p>
             </Link>
@@ -153,22 +158,23 @@ function RequestFeed({ garageId, status }: { garageId: string; status: RequestSt
       </ul>
       {list.items.length < list.total ? (
         <Button variant="outline" onClick={() => void list.loadMore()} disabled={list.loadingMore}>
-          Show more
+          {t("Show more")}
         </Button>
       ) : null}
     </>
   );
 }
 
-const TAB_LABEL = { requests: "Requests", offers: "My offers", bookings: "Bookings" } as const;
+const TAB_LABEL = { requests: N_("Requests"), offers: N_("My offers"), bookings: N_("Bookings") } as const;
 
 function GarageOffers({ garageId }: { garageId: string }) {
+  const { t } = useTranslation();
   const list = usePagedList<Quotation>(`garage-offers:${garageId}`, (offset, signal) =>
     garageWorkApi.quotations(garageId, offset, { signal }),
   );
-  if (list.status === "loading") return <p role="status">Loading…</p>;
+  if (list.status === "loading") return <p role="status">{t("Loading…")}</p>;
   if (list.status === "error") return <p role="alert" className="text-red-800">{describeRepairError(list.error)}</p>;
-  if (list.items.length === 0) return <Empty>You have not sent any offers yet.</Empty>;
+  if (list.items.length === 0) return <Empty>{t("You have not sent any offers yet.")}</Empty>;
   return (
     <>
       <ul className="grid gap-3">
@@ -179,10 +185,10 @@ function GarageOffers({ garageId }: { garageId: string }) {
               className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-5 hover:border-sky-300"
             >
               <span>
-                <span className="block font-semibold">{q.request_title ?? "Repair request"}</span>
+                <span className="block font-semibold">{q.request_title ?? t("Repair request")}</span>
                 <span className="text-sm text-slate-600">
-                  <Amount money={q.total} /> · {q.price_type === "ESTIMATE" ? "Estimate" : "Confirmed price"} · sent{" "}
-                  {formatDate(q.created_at)}
+                  <Amount money={q.total} /> · {q.price_type === "ESTIMATE" ? t("Estimate") : t("Confirmed price")} ·{" "}
+                  {t("sent {{date}}", { date: formatDate(q.created_at) })}
                 </span>
               </span>
               <StatusBadge status={q.status} />
@@ -192,7 +198,7 @@ function GarageOffers({ garageId }: { garageId: string }) {
       </ul>
       {list.items.length < list.total ? (
         <Button variant="outline" onClick={() => void list.loadMore()} disabled={list.loadingMore}>
-          Show more
+          {t("Show more")}
         </Button>
       ) : null}
     </>
@@ -200,12 +206,13 @@ function GarageOffers({ garageId }: { garageId: string }) {
 }
 
 function GarageBookings({ garageId }: { garageId: string }) {
+  const { t } = useTranslation();
   const list = usePagedList<Booking>(`garage-bookings:${garageId}`, (offset, signal) =>
     garageWorkApi.bookings(garageId, offset, { signal }),
   );
-  if (list.status === "loading") return <p role="status">Loading…</p>;
+  if (list.status === "loading") return <p role="status">{t("Loading…")}</p>;
   if (list.status === "error") return <p role="alert" className="text-red-800">{describeRepairError(list.error)}</p>;
-  if (list.items.length === 0) return <Empty>No bookings yet.</Empty>;
+  if (list.items.length === 0) return <Empty>{t("No bookings yet.")}</Empty>;
   return (
     <ul className="grid gap-3">
       {list.items.map((b) => (
@@ -217,7 +224,7 @@ function GarageBookings({ garageId }: { garageId: string }) {
             <span>
               <span className="block font-semibold">{b.request.title}</span>
               <span className="text-sm text-slate-600">
-                {b.customer_name} · booked {formatDate(b.created_at)}
+                {b.customer_name} · {t("booked {{date}}", { date: formatDate(b.created_at) })}
               </span>
             </span>
             <StatusBadge status={b.status} />
@@ -230,6 +237,7 @@ function GarageBookings({ garageId }: { garageId: string }) {
 
 /** /garage/:garageId/requests/:requestId: one request, and this garage's offer. */
 export function GarageRequestPage() {
+  const { t } = useTranslation();
   const { garageId = "", requestId = "" } = useParams();
   const request = useResource(`garage-request:${garageId}:${requestId}`, (signal) =>
     garageWorkApi.request(garageId, requestId, { signal }),
@@ -246,7 +254,7 @@ export function GarageRequestPage() {
           setWithdrawing(true);
           try {
             await garageWorkApi.withdraw(garageId, mine.id);
-            toast({ title: "Offer withdrawn" });
+            toast({ title: t("Offer withdrawn") });
             request.reload();
           } catch (err) {
             toast({ title: describeRepairError(err), tone: "error" });
@@ -258,40 +266,40 @@ export function GarageRequestPage() {
           <Page
             title={r.title}
             intro={<StatusBadge status={r.status} />}
-            back={{ to: `/garage/${garageId}`, label: "Workspace" }}
+            back={{ to: `/garage/${garageId}`, label: t("Workspace") }}
           >
-            <Card title="Request">
+            <Card title={t("Request")}>
               <dl className="grid gap-4 sm:grid-cols-2">
-                <Detail term="Customer">{r.customer_name}</Detail>
-                <Detail term="Car">
+                <Detail term={t("Customer")}>{r.customer_name}</Detail>
+                <Detail term={t("Car")}>
                   {r.vehicle ? `${r.vehicle.make} ${r.vehicle.model} (${r.vehicle.year})` : "—"}
                 </Detail>
-                <Detail term="Service">{r.category?.name_en ?? "—"}</Detail>
-                <Detail term="Area">
+                <Detail term={t("Service")}>{r.category ? localName(r.category) : "—"}</Detail>
+                <Detail term={t("Area")}>
                   {r.district}
-                  {r.distance_km != null ? ` · about ${formatDistance(r.distance_km)} from you` : ""}
+                  {r.distance_km != null ? ` · ${t("about {{distance}} from you", { distance: formatDistance(r.distance_km) })}` : ""}
                 </Detail>
                 <div className="sm:col-span-2">
-                  <Detail term="Problem">
+                  <Detail term={t("Problem")}>
                     <span className="whitespace-pre-line">{r.symptoms}</span>
                   </Detail>
                 </div>
               </dl>
-              <p className="mt-3 text-xs text-slate-500">The exact address is shared only once the customer books you.</p>
+              <p className="mt-3 text-xs text-slate-500">{t("The exact address is shared only once the customer books you.")}</p>
             </Card>
             {mine && mine.status !== "WITHDRAWN" ? (
-              <Card title="Your offer">
+              <Card title={t("Your offer")}>
                 <QuoteCard quote={mine} />
                 {mine.status === "SUBMITTED" ? (
                   <Button variant="outline" className="mt-3" onClick={() => void withdraw()} disabled={withdrawing}>
-                    {withdrawing ? "Withdrawing…" : "Withdraw offer"}
+                    {withdrawing ? t("Withdrawing…") : t("Withdraw offer")}
                   </Button>
                 ) : null}
               </Card>
             ) : r.status === "OPEN" ? (
               <QuoteForm garageId={garageId} requestId={r.id} onSent={request.reload} />
             ) : (
-              <Empty>This request no longer takes offers.</Empty>
+              <Empty>{t("This request no longer takes offers.")}</Empty>
             )}
           </Page>
         );
@@ -326,6 +334,7 @@ export function previewTotal(lines: { quantity: string; unit_price: string }[]):
 }
 
 function QuoteForm({ garageId, requestId, onSent }: { garageId: string; requestId: string; onSent: () => void }) {
+  const { t } = useTranslation();
   const toast = useToast();
   const [lines, setLines] = useState<Line[]>([newLine("LABOR")]);
   const [priceType, setPriceType] = useState<PriceType>("ESTIMATE");
@@ -359,7 +368,7 @@ function QuoteForm({ garageId, requestId, onSent }: { garageId: string; requestI
         // datetime-local is the user's wall clock; Baku is UTC+4 all year.
         appointment_options: slots.filter(Boolean).map((s) => `${s}:00+04:00`),
       });
-      toast({ title: "Offer sent", description: "The customer can now compare it." });
+      toast({ title: t("Offer sent"), description: t("The customer can now compare it.") });
       onSent();
     } catch (err) {
       setError(describeRepairError(err));
@@ -368,29 +377,29 @@ function QuoteForm({ garageId, requestId, onSent }: { garageId: string; requestI
   }
 
   return (
-    <Card title="Send an offer">
+    <Card title={t("Send an offer")}>
       <form onSubmit={(e) => void submit(e)} className="grid gap-5" noValidate>
         <fieldset className="grid gap-3">
-          <legend className="mb-2 font-medium">Itemized price (AZN)</legend>
+          <legend className="mb-2 font-medium">{t("Itemized price (AZN)")}</legend>
           {lines.map((line, i) => (
             <div key={line.key} className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[8rem_1fr_5rem_7rem_auto] sm:items-end">
               <SelectField
-                label="Type"
+                label={t("Type")}
                 value={line.kind}
                 onChange={(e) => update(line.key, { kind: e.target.value as ItemKind })}
               >
-                <option value="LABOR">Labor</option>
-                <option value="PART">Part</option>
-                <option value="DIAGNOSTIC">Diagnostic</option>
+                <option value="LABOR">{t("Labor")}</option>
+                <option value="PART">{t("Part")}</option>
+                <option value="DIAGNOSTIC">{t("Diagnostic")}</option>
               </SelectField>
-              <LineInput label="Description" value={line.description} maxLength={255} onChange={(v) => update(line.key, { description: v })} />
-              <LineInput label="Qty" inputMode="decimal" value={line.quantity} onChange={(v) => update(line.key, { quantity: v })} />
-              <LineInput label="Unit price" inputMode="decimal" placeholder="0.00" value={line.unit_price} onChange={(v) => update(line.key, { unit_price: v })} />
+              <LineInput label={t("Description")} value={line.description} maxLength={255} onChange={(v) => update(line.key, { description: v })} />
+              <LineInput label={t("Qty")} inputMode="decimal" value={line.quantity} onChange={(v) => update(line.key, { quantity: v })} />
+              <LineInput label={t("Unit price")} inputMode="decimal" placeholder="0.00" value={line.unit_price} onChange={(v) => update(line.key, { unit_price: v })} />
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label={`Remove line ${i + 1}`}
+                aria-label={t("Remove line {{number}}", { number: i + 1 })}
                 disabled={lines.length === 1}
                 onClick={() => setLines((all) => all.filter((l) => l.key !== line.key))}
               >
@@ -400,41 +409,41 @@ function QuoteForm({ garageId, requestId, onSent }: { garageId: string; requestI
           ))}
           <div>
             <Button type="button" variant="outline" onClick={() => setLines((all) => [...all, newLine("PART")])} disabled={lines.length >= 50}>
-              <Plus aria-hidden="true" /> Add line
+              <Plus aria-hidden="true" /> {t("Add line")}
             </Button>
           </div>
           <p className="text-sm text-slate-700" aria-live="polite">
-            Estimated total: {preview ? `${preview} AZN` : "—"}{" "}
-            <span className="text-slate-500">(the saved total is calculated by Mufta.az)</span>
+            {t("Estimated total: {{amount}}", { amount: preview ? `${preview} AZN` : "—" })}{" "}
+            <span className="text-slate-500">{t("(the saved total is calculated by Mufta.az)")}</span>
           </p>
         </fieldset>
 
         <fieldset className="grid gap-2">
-          <legend className="mb-1 font-medium">Price type</legend>
+          <legend className="mb-1 font-medium">{t("Price type")}</legend>
           <label className="flex items-center gap-2">
             <input type="radio" name="price_type" checked={priceType === "ESTIMATE"} onChange={() => setPriceType("ESTIMATE")} />
-            Estimate – may change after inspection
+            {t("Estimate – may change after inspection")}
           </label>
           <label className="flex items-center gap-2">
             <input type="radio" name="price_type" checked={priceType === "CONFIRMED"} onChange={() => setPriceType("CONFIRMED")} />
-            Confirmed price
+            {t("Confirmed price")}
           </label>
         </fieldset>
 
         <FormField
-          label="Estimated duration (hours)"
+          label={t("Estimated duration (hours)")}
           inputMode="numeric"
           value={hours}
           onChange={(e) => setHours(e.target.value.replace(/\D/g, "").slice(0, 4))}
         />
 
         <fieldset className="grid gap-2">
-          <legend className="mb-1 font-medium">Start times you can offer (optional, up to 3, Baku time)</legend>
+          <legend className="mb-1 font-medium">{t("Start times you can offer (optional, up to 3, Baku time)")}</legend>
           {slots.map((slot, i) => (
             <Input
               key={i}
               type="datetime-local"
-              aria-label={`Start time ${i + 1}`}
+              aria-label={t("Start time {{number}}", { number: i + 1 })}
               className="h-10 max-w-xs"
               value={slot}
               onChange={(e) => setSlots((all) => all.map((s, j) => (j === i ? e.target.value : s)))}
@@ -443,17 +452,17 @@ function QuoteForm({ garageId, requestId, onSent }: { garageId: string; requestI
           {slots.length < 3 ? (
             <div>
               <Button type="button" variant="ghost" onClick={() => setSlots((all) => [...all, ""])}>
-                Add another time
+                {t("Add another time")}
               </Button>
             </div>
           ) : null}
         </fieldset>
 
-        <TextAreaField label="Notes for the customer (optional)" rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <TextAreaField label={t("Notes for the customer (optional)")} rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
         <FormError message={error} />
         <div>
           <Button type="submit" size="lg" className="h-10 px-5" disabled={!valid || pending}>
-            {pending ? "Sending…" : "Send offer"}
+            {pending ? t("Sending…") : t("Send offer")}
           </Button>
         </div>
       </form>
@@ -477,6 +486,7 @@ function LineInput({
 
 /** /garage/:garageId/bookings/:bookingId: move the repair forward, post progress, propose extra work. */
 export function GarageBookingPage() {
+  const { t } = useTranslation();
   const { garageId = "", bookingId = "" } = useParams();
   const booking = useResource(`garage-booking:${garageId}:${bookingId}`, (signal) =>
     garageWorkApi.booking(garageId, bookingId, { signal }),
@@ -484,14 +494,14 @@ export function GarageBookingPage() {
   return (
     <Loaded resource={booking}>
       {(b) => (
-        <Page title={b.request.title} intro={`Booking for ${b.customer_name}`} back={{ to: `/garage/${garageId}`, label: "Workspace" }}>
+        <Page title={b.request.title} intro={t("Booking for {{name}}", { name: b.customer_name })} back={{ to: `/garage/${garageId}`, label: t("Workspace") }}>
           <GarageActions garageId={garageId} booking={b} onChange={booking.set} />
           <ReceivedReview booking={b} />
           <DisputeCard booking={b} />
           <BookingSummary booking={b} audience="garage" />
           <Timeline booking={b} />
           {b.proposals.length > 0 ? (
-            <Card title="Extra-work proposals">
+            <Card title={t("Extra-work proposals")}>
               <div className="grid gap-3">
                 {b.proposals.map((p) => (
                   <ProposalCard
@@ -525,6 +535,7 @@ function WithdrawProposal({
   proposalId: string;
   onChange: (b: Booking) => void;
 }) {
+  const { t } = useTranslation();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   return (
@@ -538,18 +549,19 @@ function WithdrawProposal({
           .withdrawProposal(garageId, bookingId, proposalId)
           .then((b) => {
             onChange(b);
-            toast({ title: "Proposal withdrawn" });
+            toast({ title: t("Proposal withdrawn") });
           })
           .catch((err: unknown) => toast({ title: describeRepairError(err), tone: "error" }))
           .finally(() => setBusy(false));
       }}
     >
-      Withdraw proposal
+      {t("Withdraw proposal")}
     </Button>
   );
 }
 
 function GarageActions({ garageId, booking, onChange }: { garageId: string; booking: Booking; onChange: (b: Booking) => void }) {
+  const { t } = useTranslation();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -573,49 +585,49 @@ function GarageActions({ garageId, booking, onChange }: { garageId: string; book
 
   const status = booking.status;
   if (status === "COMPLETED") {
-    return <Card title="Repair completed">This booking is closed.</Card>;
+    return <Card title={t("Repair completed")}>{t("This booking is closed.")}</Card>;
   }
 
   return (
-    <Card title="Next step" tone="attention">
+    <Card title={t("Next step")} tone="attention">
       {status === "CONFIRMED" ? (
-        <Button disabled={busy} onClick={() => void run(() => garageWorkApi.setStatus(garageId, booking.id, "IN_REPAIR"), "Repair started")}>
-          Start repair
+        <Button disabled={busy} onClick={() => void run(() => garageWorkApi.setStatus(garageId, booking.id, "IN_REPAIR"), t("Repair started"))}>
+          {t("Start repair")}
         </Button>
       ) : null}
       {status === "IN_REPAIR" ? (
         <div className="flex flex-wrap gap-2">
           <Button
             disabled={busy || booking.has_pending_proposal}
-            onClick={() => void run(() => garageWorkApi.setStatus(garageId, booking.id, "AWAITING_CONFIRMATION"), "Marked as done")}
+            onClick={() => void run(() => garageWorkApi.setStatus(garageId, booking.id, "AWAITING_CONFIRMATION"), t("Marked as done"))}
           >
-            Mark repair done
+            {t("Mark repair done")}
           </Button>
           <Button variant="outline" disabled={busy || booking.has_pending_proposal} onClick={() => setProposing(true)}>
-            Propose extra work
+            {t("Propose extra work")}
           </Button>
         </div>
       ) : null}
       {status === "IN_REPAIR" && booking.has_pending_proposal ? (
-        <p className="mt-2 text-sm text-amber-900">Waiting for the customer to answer your extra-work proposal.</p>
+        <p className="mt-2 text-sm text-amber-900">{t("Waiting for the customer to answer your extra-work proposal.")}</p>
       ) : null}
       {status === "AWAITING_CONFIRMATION" ? (
-        <p>Waiting for the customer to confirm the repair is done.</p>
+        <p>{t("Waiting for the customer to confirm the repair is done.")}</p>
       ) : null}
-      {status === "DISPUTED" ? <p>The customer reported a problem. A Mufta.az admin is reviewing it.</p> : null}
+      {status === "DISPUTED" ? <p>{t("The customer reported a problem. A Mufta.az admin is reviewing it.")}</p> : null}
 
       {status === "CONFIRMED" || status === "IN_REPAIR" ? (
         <form
           className="mt-5 grid gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() => garageWorkApi.progress(garageId, booking.id, message), "Update posted").then((ok) => {
+            void run(() => garageWorkApi.progress(garageId, booking.id, message), t("Update posted")).then((ok) => {
               if (ok) setMessage("");
             });
           }}
         >
           <TextAreaField
-            label="Progress update for the customer"
+            label={t("Progress update for the customer")}
             rows={3}
             maxLength={2000}
             value={message}
@@ -623,7 +635,7 @@ function GarageActions({ garageId, booking, onChange }: { garageId: string; book
           />
           <div>
             <Button type="submit" variant="outline" disabled={busy || !message.trim()}>
-              Post update
+              {t("Post update")}
             </Button>
           </div>
         </form>
@@ -635,7 +647,7 @@ function GarageActions({ garageId, booking, onChange }: { garageId: string; book
         <ProposalDialog
           onClose={() => setProposing(false)}
           onSubmit={async (input) => {
-            const ok = await run(() => garageWorkApi.propose(garageId, booking.id, input), "Proposal sent to the customer");
+            const ok = await run(() => garageWorkApi.propose(garageId, booking.id, input), t("Proposal sent to the customer"));
             if (ok) setProposing(false);
           }}
           busy={busy}
@@ -657,6 +669,7 @@ function ProposalDialog({
   busy: boolean;
   error: string | null;
 }) {
+  const { t } = useTranslation();
   const [reason, setReason] = useState("");
   const [lines, setLines] = useState<Line[]>([newLine("PART")]);
   const update = (key: number, change: Partial<Line>) =>
@@ -669,33 +682,33 @@ function ProposalDialog({
   return (
     <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
       <DialogContent className="max-w-2xl">
-        <DialogTitle>Propose extra work</DialogTitle>
-        <DialogDescription>The customer must approve before you do this work.</DialogDescription>
-        <TextAreaField label="Why is it needed" hint="At least 10 characters." rows={3} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <DialogTitle>{t("Propose extra work")}</DialogTitle>
+        <DialogDescription>{t("The customer must approve before you do this work.")}</DialogDescription>
+        <TextAreaField label={t("Why is it needed")} hint={t("At least 10 characters.")} rows={3} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
         {lines.map((line, i) => (
           <div key={line.key} className="grid gap-2 sm:grid-cols-[7rem_1fr_4.5rem_6.5rem_auto] sm:items-end">
-            <SelectField label="Type" value={line.kind} onChange={(e) => update(line.key, { kind: e.target.value as ItemKind })}>
-              <option value="LABOR">Labor</option>
-              <option value="PART">Part</option>
+            <SelectField label={t("Type")} value={line.kind} onChange={(e) => update(line.key, { kind: e.target.value as ItemKind })}>
+              <option value="LABOR">{t("Labor")}</option>
+              <option value="PART">{t("Part")}</option>
             </SelectField>
-            <LineInput label="Description" value={line.description} maxLength={255} onChange={(v) => update(line.key, { description: v })} />
-            <LineInput label="Qty" inputMode="decimal" value={line.quantity} onChange={(v) => update(line.key, { quantity: v })} />
-            <LineInput label="Unit price" inputMode="decimal" value={line.unit_price} onChange={(v) => update(line.key, { unit_price: v })} />
-            <Button type="button" variant="ghost" size="icon" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines((all) => all.filter((l) => l.key !== line.key))}>
+            <LineInput label={t("Description")} value={line.description} maxLength={255} onChange={(v) => update(line.key, { description: v })} />
+            <LineInput label={t("Qty")} inputMode="decimal" value={line.quantity} onChange={(v) => update(line.key, { quantity: v })} />
+            <LineInput label={t("Unit price")} inputMode="decimal" value={line.unit_price} onChange={(v) => update(line.key, { unit_price: v })} />
+            <Button type="button" variant="ghost" size="icon" aria-label={t("Remove line {{number}}", { number: i + 1 })} disabled={lines.length === 1} onClick={() => setLines((all) => all.filter((l) => l.key !== line.key))}>
               <Trash2 />
             </Button>
           </div>
         ))}
         <div>
           <Button type="button" variant="outline" onClick={() => setLines((all) => [...all, newLine("LABOR")])}>
-            <Plus aria-hidden="true" /> Add line
+            <Plus aria-hidden="true" /> {t("Add line")}
           </Button>
         </div>
-        <p className="text-sm">Estimated extra: {preview ? `${preview} AZN` : "—"}</p>
+        <p className="text-sm">{t("Estimated extra: {{amount}}", { amount: preview ? `${preview} AZN` : "—" })}</p>
         <FormError message={error} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             disabled={!valid || busy}
@@ -706,7 +719,7 @@ function ProposalDialog({
               })
             }
           >
-            {busy ? "Sending…" : "Send to customer"}
+            {busy ? t("Sending…") : t("Send to customer")}
           </Button>
         </div>
       </DialogContent>

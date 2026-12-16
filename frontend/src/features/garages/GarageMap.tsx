@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { Link } from "react-router";
+import { useTranslation } from "react-i18next";
 
 import {
   AZ_LEAFLET_BOUNDS,
@@ -62,6 +63,7 @@ export default function GarageMap({
   className,
   label,
 }: Props) {
+  const { t } = useTranslation();
   return (
     // isolate: Leaflet's panes use z-index 400+, which must stay below the sticky header.
     <div role="region" aria-label={label} className={`relative isolate ${className ?? ""}`}>
@@ -88,20 +90,20 @@ export default function GarageMap({
             <Popup>
               <div className="grid gap-1 text-sm">
                 <strong className="text-base">{garage.name}</strong>
-                {garage.is_demo ? <span className="text-xs text-amber-800">Demo garage (fictional)</span> : null}
+                {garage.is_demo ? <span className="text-xs text-amber-800">{t("Demo garage (fictional)")}</span> : null}
                 <span>
                   {garage.rating.average !== null
                     ? `★ ${formatRating(garage.rating.average)} (${garage.rating.count})`
-                    : "No reviews yet"}
+                    : t("No reviews yet")}
                   {garage.starting_price ? ` · from ${formatMoney(garage.starting_price)}` : ""}
                 </span>
-                {linkToProfiles ? <Link to={`/garages/${garage.slug}`}>View garage</Link> : null}
+                {linkToProfiles ? <Link to={`/garages/${garage.slug}`}>{t("View garage")}</Link> : null}
               </div>
             </Popup>
           </Marker>
         ))}
         {origin ? (
-          <Marker position={[origin.lat, origin.lon]} icon={originIcon} title="Your location" alt="Your location" />
+          <Marker position={[origin.lat, origin.lon]} icon={originIcon} title={t("Your location")} alt={t("Your location")} />
         ) : null}
       </MapContainer>
     </div>

@@ -13,7 +13,7 @@ const USER = {
   full_name: "Kamal Aliyev",
   phone: null,
   role: "CUSTOMER",
-  preferred_language: "az",
+  preferred_language: "en",
   created_at: "2026-12-10T08:00:00Z",
 };
 

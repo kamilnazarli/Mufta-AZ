@@ -1,16 +1,18 @@
 import { MapPin, Navigation, Phone } from "lucide-react";
 import { Link } from "react-router";
+import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 
 import type { GarageCard as Garage } from "./api";
-import { formatDistance, formatMoney } from "./format";
+import { formatDistance, formatMoney, localName } from "./format";
 import { DemoBadge, OpenStatus, RatingSummary, SaveButton, VerifiedBadge } from "./parts";
 import type { SavedGarages } from "./useSavedGarages";
 
 const MAX_SERVICES = 4;
 
 export function GarageCard({ garage, saved }: { garage: Garage; saved: SavedGarages }) {
+  const { t } = useTranslation();
   const headingId = `garage-${garage.id}`;
   const services = garage.services.slice(0, MAX_SERVICES);
   const moreServices = garage.services.length - services.length;
@@ -29,7 +31,7 @@ export function GarageCard({ garage, saved }: { garage: Garage; saved: SavedGara
             className="size-full object-cover"
           />
         ) : (
-          <div className="grid size-full place-items-center text-sm text-slate-400">No photo</div>
+          <div className="grid size-full place-items-center text-sm text-slate-400">{t("No photo")}</div>
         )}
         <div className="absolute bottom-3 left-3 flex gap-1.5">
           {garage.is_demo ? <DemoBadge /> : null}
@@ -67,24 +69,24 @@ export function GarageCard({ garage, saved }: { garage: Garage; saved: SavedGara
               <span className="ml-1.5 inline-flex items-center gap-0.5 font-medium whitespace-nowrap text-sky-800">
                 <Navigation className="size-3" aria-hidden="true" />
                 {formatDistance(garage.distance_km)}
-                <span className="sr-only"> away</span>
+                <span className="sr-only"> {t("away")}</span>
               </span>
             ) : null}
           </span>
         </p>
 
         {services.length ? (
-          <ul aria-label="Services" className="flex flex-wrap gap-1.5">
+          <ul aria-label={t("Services")} className="flex flex-wrap gap-1.5">
             {services.map((service) => (
               <li
                 key={service.code}
                 className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700"
               >
-                {service.name_en}
+                {localName(service)}
               </li>
             ))}
             {moreServices > 0 ? (
-              <li className="rounded-full px-1 py-0.5 text-xs text-slate-500">+{moreServices} more</li>
+              <li className="rounded-full px-1 py-0.5 text-xs text-slate-500">{t("+{{count}} more", { count: moreServices })}</li>
             ) : null}
           </ul>
         ) : null}
@@ -93,13 +95,13 @@ export function GarageCard({ garage, saved }: { garage: Garage; saved: SavedGara
           <div>
             {garage.starting_price ? (
               <>
-                <p className="text-xs text-slate-500">From</p>
+                <p className="text-xs text-slate-500">{t("From")}</p>
                 <p className="text-lg font-bold text-slate-900">
                   {formatMoney(garage.starting_price)}
                 </p>
               </>
             ) : (
-              <p className="text-sm text-slate-500">Price on request</p>
+              <p className="text-sm text-slate-500">{t("Price on request")}</p>
             )}
           </div>
           <div className="flex gap-2">
@@ -112,7 +114,7 @@ export function GarageCard({ garage, saved }: { garage: Garage; saved: SavedGara
             ) : null}
             <Button asChild size="lg">
               <Link to={`/garages/${garage.slug}`} aria-label={`View ${garage.name}`}>
-                View
+                {t("View")}
               </Link>
             </Button>
           </div>

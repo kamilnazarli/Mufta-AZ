@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Bell } from "lucide-react";
 import { Link, useLocation } from "react-router";
+import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
 
@@ -10,6 +11,7 @@ const REFRESH_MS = 60_000;
 
 /** The header bell with the unread count, refreshed every minute and on each page change. */
 export function NotificationBell({ className }: { className?: string }) {
+  const { t } = useTranslation();
   const { pathname } = useLocation();
   const [unread, setUnread] = useState(0);
 
@@ -28,7 +30,7 @@ export function NotificationBell({ className }: { className?: string }) {
     };
   }, [pathname]);
 
-  const label = unread > 0 ? `Notifications, ${unread} unread` : "Notifications";
+  const label = unread > 0 ? `Notifications, ${unread} unread` : t("Notifications");
   return (
     <Link
       to="/notifications"

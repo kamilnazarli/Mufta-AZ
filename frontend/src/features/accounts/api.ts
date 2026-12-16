@@ -1,9 +1,10 @@
 /** Accounts API calls and types (mirrors backend accounts schemas). */
 
-import { apiGet, apiPost } from "@/shared/api/client";
+import type { Language } from "@/i18n";
+import { apiGet, apiPatch, apiPost } from "@/shared/api/client";
 
+export type { Language } from "@/i18n";
 export type Role = "CUSTOMER" | "GARAGE_STAFF" | "ADMIN";
-export type Language = "az" | "en";
 
 export type User = {
   id: string;
@@ -19,6 +20,7 @@ export type RegisterInput = {
   email: string;
   password: string;
   full_name: string;
+  preferred_language?: Language;
 };
 
 export type LoginInput = {
@@ -31,6 +33,7 @@ export const accountsApi = {
   register: (input: RegisterInput) => apiPost<User>("/auth/register", input),
   login: (input: LoginInput) => apiPost<User>("/auth/login", input),
   logout: () => apiPost<void>("/auth/logout"),
+  updateMe: (changes: { preferred_language?: Language }) => apiPatch<User>("/users/me", changes),
 };
 
 /** Password length rule, mirrored from the backend for instant feedback. */

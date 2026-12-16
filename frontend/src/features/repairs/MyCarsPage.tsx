@@ -2,7 +2,9 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Car, Pencil, Plus, Trash2 } from "lucide-react";
 import { Link, Navigate } from "react-router";
+import { useTranslation } from "react-i18next";
 
+import { i18n, N_ } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import type { User } from "@/features/accounts/api";
@@ -16,18 +18,18 @@ import { describeRepairError } from "./errors";
 import { Detail, Empty, Loaded, Page, SelectField } from "./ui";
 
 const FUEL: Record<FuelType, string> = {
-  PETROL: "Petrol",
-  DIESEL: "Diesel",
-  HYBRID: "Hybrid",
-  ELECTRIC: "Electric",
+  PETROL: N_("Petrol"),
+  DIESEL: N_("Diesel"),
+  HYBRID: N_("Hybrid"),
+  ELECTRIC: N_("Electric"),
   LPG: "LPG (gas)",
-  OTHER: "Other",
+  OTHER: N_("Other"),
 };
 
 const GEARBOX: Record<Transmission, string> = {
-  MANUAL: "Manual",
-  AUTOMATIC: "Automatic",
-  OTHER: "Other",
+  MANUAL: N_("Manual"),
+  AUTOMATIC: N_("Automatic"),
+  OTHER: N_("Other"),
 };
 
 /** Rules mirrored from the backend for quick feedback; the server checks them again. */
@@ -42,18 +44,19 @@ export function MyCarsPage({ user }: { user: User }) {
 }
 
 function CustomerCars() {
+  const { t } = useTranslation();
   const cars = useResource("my-cars", (signal) => vehiclesApi.list({ signal }));
   const [editing, setEditing] = useState<Vehicle | "new" | null>(null);
   const [removing, setRemoving] = useState<Vehicle | null>(null);
 
   return (
     <Page
-      title="My cars"
-      intro="Your cars, ready to pick when you send a repair request."
-      back={{ to: "/requests", label: "My Requests" }}
+      title={t("My cars")}
+      intro={t("Your cars, ready to pick when you send a repair request.")}
+      back={{ to: "/requests", label: t("My Requests") }}
       actions={
         <Button size="lg" className="h-10 px-4" onClick={() => setEditing("new")}>
-          <Plus aria-hidden="true" /> Add a car
+          <Plus aria-hidden="true" /> {t("Add a car")}
         </Button>
       }
     >
@@ -61,9 +64,9 @@ function CustomerCars() {
         {(page) =>
           page.items.length === 0 ? (
             <Empty>
-              You have not added a car yet.{" "}
+              {t("You have not added a car yet.")}{" "}
               <button type="button" className="text-sky-700 underline" onClick={() => setEditing("new")}>
-                Add your first car
+                {t("Add your first car")}
               </button>
               .
             </Empty>
@@ -108,6 +111,7 @@ export function carName(car: Pick<Vehicle, "make" | "model" | "year">): string {
 }
 
 function CarCard({ car, onEdit, onRemove }: { car: Vehicle; onEdit: () => void; onRemove: () => void }) {
+  const { t } = useTranslation();
   return (
     <article aria-label={carName(car)} className="rounded-2xl border border-slate-200 bg-white p-5">
       <header className="flex items-start justify-between gap-3">
@@ -127,10 +131,10 @@ function CarCard({ car, onEdit, onRemove }: { car: Vehicle; onEdit: () => void; 
         </div>
       </header>
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-        <Detail term="Fuel">{car.fuel_type ? FUEL[car.fuel_type] : "—"}</Detail>
-        <Detail term="Gearbox">{car.transmission ? GEARBOX[car.transmission] : "—"}</Detail>
-        <Detail term="Plate">{car.plate_number ?? "—"}</Detail>
-        <Detail term="VIN">
+        <Detail term={t("Fuel")}>{car.fuel_type ? t(FUEL[car.fuel_type]) : "—"}</Detail>
+        <Detail term={t("Gearbox")}>{car.transmission ? t(GEARBOX[car.transmission]) : "—"}</Detail>
+        <Detail term={t("Plate")}>{car.plate_number ?? "—"}</Detail>
+        <Detail term={t("VIN")}>
           <span className="break-all">{car.vin ?? "—"}</span>
         </Detail>
       </dl>
@@ -183,18 +187,19 @@ export function changedFields(before: VehicleInput, after: VehicleInput): Vehicl
 
 function problems(d: Draft): Partial<Record<keyof Draft, string>> {
   const found: Partial<Record<keyof Draft, string>> = {};
-  if (!d.make.trim()) found.make = "Enter the make, e.g. Toyota.";
-  if (!d.model.trim()) found.model = "Enter the model, e.g. Corolla.";
+  if (!d.make.trim()) found.make = i18n.t("Enter the make, e.g. Toyota.");
+  if (!d.model.trim()) found.model = i18n.t("Enter the model, e.g. Corolla.");
   const year = Number(d.year);
   if (!/^\d{4}$/.test(d.year) || year < YEAR_MIN || year > yearMax()) {
-    found.year = `Enter a year between ${YEAR_MIN} and ${yearMax()}.`;
+    found.year = i18n.t("Enter a year between {{min}} and {{max}}.", { min: YEAR_MIN, max: yearMax() });
   }
   const vin = d.vin.trim().toUpperCase();
-  if (vin && !VIN.test(vin)) found.vin = "A VIN is 17 letters and digits, without I, O or Q.";
+  if (vin && !VIN.test(vin)) found.vin = i18n.t("A VIN is 17 letters and digits, without I, O or Q.");
   return found;
 }
 
 function CarDialog({ car, onClose, onSaved }: { car: Vehicle | null; onClose: () => void; onSaved: () => void }) {
+  const { t } = useTranslation();
   const toast = useToast();
   const [draft, setDraft] = useState<Draft>(() => toDraft(car));
   const [touched, setTouched] = useState(false);
@@ -218,7 +223,7 @@ function CarDialog({ car, onClose, onSaved }: { car: Vehicle | null; onClose: ()
       } else {
         await vehiclesApi.add(input);
       }
-      toast({ title: car ? "Car updated" : "Car added" });
+      toast({ title: car ? t("Car updated") : t("Car added") });
       onSaved();
     } catch (err) {
       setError(describeRepairError(err));
@@ -229,51 +234,50 @@ function CarDialog({ car, onClose, onSaved }: { car: Vehicle | null; onClose: ()
   return (
     <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
       <DialogContent className="max-w-xl">
-        <DialogTitle>{car ? `Edit ${carName(car)}` : "Add a car"}</DialogTitle>
+        <DialogTitle>{car ? `Edit ${carName(car)}` : t("Add a car")}</DialogTitle>
         <DialogDescription>
-          Make, model and year are required. The plate number is shown only to a garage you book; the VIN is
-          never shared with garages.
+          {t("Make, model and year are required. The plate number is shown only to a garage you book; the VIN is never shared with garages.")}
         </DialogDescription>
         <form onSubmit={(e) => void submit(e)} className="grid gap-4" noValidate>
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Make" value={draft.make} maxLength={60} error={shown.make} onChange={(e) => set({ make: e.target.value })} />
-            <FormField label="Model" value={draft.model} maxLength={60} error={shown.model} onChange={(e) => set({ model: e.target.value })} />
+            <FormField label={t("Make")} value={draft.make} maxLength={60} error={shown.make} onChange={(e) => set({ make: e.target.value })} />
+            <FormField label={t("Model")} value={draft.model} maxLength={60} error={shown.model} onChange={(e) => set({ model: e.target.value })} />
             <FormField
-              label="Year"
+              label={t("Year")}
               inputMode="numeric"
               value={draft.year}
               error={shown.year}
               onChange={(e) => set({ year: e.target.value.replace(/\D/g, "").slice(0, 4) })}
             />
-            <SelectField label="Fuel (optional)" value={draft.fuel_type} onChange={(e) => set({ fuel_type: e.target.value as FuelType | "" })}>
-              <option value="">Not specified</option>
+            <SelectField label={t("Fuel (optional)")} value={draft.fuel_type} onChange={(e) => set({ fuel_type: e.target.value as FuelType | "" })}>
+              <option value="">{t("Not specified")}</option>
               {Object.entries(FUEL).map(([value, label]) => (
                 <option key={value} value={value}>
-                  {label}
+                  {t(label)}
                 </option>
               ))}
             </SelectField>
             <SelectField
-              label="Gearbox (optional)"
+              label={t("Gearbox (optional)")}
               value={draft.transmission}
               onChange={(e) => set({ transmission: e.target.value as Transmission | "" })}
             >
-              <option value="">Not specified</option>
+              <option value="">{t("Not specified")}</option>
               {Object.entries(GEARBOX).map(([value, label]) => (
                 <option key={value} value={value}>
-                  {label}
+                  {t(label)}
                 </option>
               ))}
             </SelectField>
             <FormField
-              label="Plate number (optional)"
+              label={t("Plate number (optional)")}
               value={draft.plate_number}
               maxLength={15}
               onChange={(e) => set({ plate_number: e.target.value })}
             />
           </div>
           <FormField
-            label="VIN (optional)"
+            label={t("VIN (optional)")}
             value={draft.vin}
             maxLength={17}
             error={shown.vin}
@@ -283,10 +287,10 @@ function CarDialog({ car, onClose, onSaved }: { car: Vehicle | null; onClose: ()
           <FormError message={error} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : car ? "Save changes" : "Add car"}
+              {pending ? t("Saving…") : car ? t("Save changes") : t("Add car")}
             </Button>
           </div>
         </form>
@@ -296,6 +300,7 @@ function CarDialog({ car, onClose, onSaved }: { car: Vehicle | null; onClose: ()
 }
 
 function RemoveDialog({ car, onClose, onRemoved }: { car: Vehicle; onClose: () => void; onRemoved: () => void }) {
+  const { t } = useTranslation();
   const toast = useToast();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -305,7 +310,7 @@ function RemoveDialog({ car, onClose, onRemoved }: { car: Vehicle; onClose: () =
     setError(null);
     try {
       await vehiclesApi.remove(car.id);
-      toast({ title: "Car removed" });
+      toast({ title: t("Car removed") });
       onRemoved();
     } catch (err) {
       setError(describeRepairError(err));
@@ -316,18 +321,17 @@ function RemoveDialog({ car, onClose, onRemoved }: { car: Vehicle; onClose: () =
   return (
     <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
       <DialogContent>
-        <DialogTitle>Remove {carName(car)}?</DialogTitle>
+        <DialogTitle>{t("Remove {{car}}?", { car: carName(car) })}</DialogTitle>
         <DialogDescription>
-          It disappears from your list and from new requests. Requests and bookings you already made with it keep
-          showing it.
+          {t("It disappears from your list and from new requests. Requests and bookings you already made with it keep showing it.")}
         </DialogDescription>
         <FormError message={error} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
-            Keep it
+            {t("Keep it")}
           </Button>
           <Button variant="destructive" onClick={() => void remove()} disabled={pending}>
-            {pending ? "Removing…" : "Remove car"}
+            {pending ? t("Removing…") : t("Remove car")}
           </Button>
         </div>
       </DialogContent>
@@ -337,9 +341,10 @@ function RemoveDialog({ car, onClose, onRemoved }: { car: Vehicle; onClose: () =
 
 /** A small link used by other pages ("Manage your cars"). */
 export function ManageCarsLink() {
+  const { t } = useTranslation();
   return (
     <Link to="/cars" className="text-sm text-sky-700 underline-offset-4 hover:underline">
-      Manage your cars
+      {t("Manage your cars")}
     </Link>
   );
 }

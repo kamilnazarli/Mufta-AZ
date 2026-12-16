@@ -114,6 +114,7 @@ describe("Register", () => {
       full_name: "Kamal Aliyev",
       email: "kamal@example.az",
       password: "correct horse battery",
+      preferred_language: "en",
     });
   });
 });

@@ -1,11 +1,13 @@
 import type { Role } from "@/features/accounts/api";
+import { i18n } from "@/i18n";
 
 import type { AppNotification } from "./api";
 
 /** The sentence and link for one notification. Garage staff open bookings in their workspace. */
 export function describeNotification(n: AppNotification, role: Role): { text: string; to: string | null } {
   const p = n.payload;
-  const title = `“${p.title ?? "your repair"}”`;
+  const title = `“${p.title ?? i18n.t("your repair")}”`;
+  const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(key, { title, ...values });
   const booking =
     p.booking_id == null
       ? null
@@ -15,42 +17,42 @@ export function describeNotification(n: AppNotification, role: Role): { text: st
 
   switch (n.kind) {
     case "REQUEST_RECEIVED":
-      return { text: `New repair request: ${title}`, to: p.garage_id ? `/garage/${p.garage_id}/requests/${p.request_id}` : null };
+      return { text: t("New repair request: {{title}}"), to: p.garage_id ? `/garage/${p.garage_id}/requests/${p.request_id}` : null };
     case "OFFER_RECEIVED":
-      return { text: `${p.garage_name ?? "A garage"} sent an offer for ${title}`, to: `/requests/${p.request_id}` };
+      return { text: t("{{garage}} sent an offer for {{title}}", { garage: p.garage_name ?? i18n.t("A garage") }), to: `/requests/${p.request_id}` };
     case "BOOKING_STATUS":
-      return { text: statusText(p.status, title), to: booking };
+      return { text: statusText(p.status, t), to: booking };
     case "PROGRESS_POSTED":
-      return { text: `The garage posted an update on ${title}`, to: booking };
+      return { text: t("The garage posted an update on {{title}}"), to: booking };
     case "EXTRA_WORK_PROPOSED":
-      return { text: `The garage proposes extra work on ${title}. Approve or reject it.`, to: booking };
+      return { text: t("The garage proposes extra work on {{title}}. Approve or reject it."), to: booking };
     case "EXTRA_WORK_DECIDED":
-      return { text: `The customer ${p.approved ? "approved" : "rejected"} your extra work on ${title}`, to: booking };
+      return { text: p.approved ? t("The customer approved your extra work on {{title}}") : t("The customer rejected your extra work on {{title}}"), to: booking };
     case "REVIEW_RECEIVED":
-      return { text: `New ${p.rating ?? ""}-star review for ${title}`, to: booking };
+      return { text: t("New {{rating}}-star review for {{title}}", { rating: p.rating ?? "" }), to: booking };
     case "MESSAGE_RECEIVED":
       return {
-        text: `New message from ${p.sender_name ?? "someone"}`,
+        text: t("New message from {{name}}", { name: p.sender_name ?? i18n.t("someone") }),
         to: p.conversation_id ? `/messages/${p.conversation_id}` : "/messages",
       };
     case "POST_COMMENTED":
-      return { text: `${p.sender_name ?? "Someone"} commented on your post ${title}`, to: p.post_id ? `/community/${p.post_id}` : null };
+      return { text: t("{{name}} commented on your post {{title}}", { name: p.sender_name ?? i18n.t("Someone") }), to: p.post_id ? `/community/${p.post_id}` : null };
   }
 }
 
-function statusText(status: string | undefined, title: string): string {
+function statusText(status: string | undefined, t: (key: string) => string): string {
   switch (status) {
     case "CONFIRMED":
-      return `Your offer was accepted: ${title} is booked`;
+      return t("Your offer was accepted: {{title}} is booked");
     case "IN_REPAIR":
-      return `Repair in progress: ${title}`;
+      return t("Repair in progress: {{title}}");
     case "AWAITING_CONFIRMATION":
-      return `The garage marked ${title} done. Confirm it or report a problem.`;
+      return t("The garage marked {{title}} done. Confirm it or report a problem.");
     case "COMPLETED":
-      return `${title} is completed`;
+      return t("{{title}} is completed");
     case "DISPUTED":
-      return `The customer reported a problem with ${title}`;
+      return t("The customer reported a problem with {{title}}");
     default:
-      return `${title} was updated`;
+      return t("{{title}} was updated");
   }
 }

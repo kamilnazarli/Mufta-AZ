@@ -123,6 +123,12 @@ PostgreSQL is the sole operational relational database for this project.
         `@types/leaflet`. **Not approved:** Pillow, MinIO + boto3,
         Sonner. How uploaded photos are stored is open (`DESIGN.md`
         D-20): ask before building any upload.
+-   Languages (owner decision, 2026-12-16): the web client is in
+    Azerbaijani (default) and English. Approved dependencies: `i18next`
+    and `react-i18next`. Every user-facing string goes through `t()` (or
+    `N_()` for constants); the English text is the key and
+    `frontend/src/i18n/az.json` holds the Azerbaijani. Details:
+    `DESIGN.md` §12.
 -   Requests, messages, community and notifications (owner decisions,
     2026-12-15; details in `DESIGN.md` §1.1):
     -   A customer can edit a request's title, description and exact

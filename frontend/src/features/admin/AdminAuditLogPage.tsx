@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, Navigate } from "react-router";
+import { useTranslation } from "react-i18next";
 
+import { i18n, N_ } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import type { User } from "@/features/accounts/api";
 import { usePagedList } from "@/features/garages/usePagedList";
@@ -12,42 +14,43 @@ import type { AuditEntityType, AuditEntry, AuditFilter } from "./api";
 import { describeAdminError } from "./errors";
 
 const ENTITY_TYPES: Record<AuditEntityType, string> = {
-  garage: "Garages",
-  user: "Users",
-  review: "Reviews",
-  community_report: "Community reports",
-  dispute: "Disputes",
-  service_category: "Service categories",
+  garage: N_("Garages"),
+  user: N_("Users"),
+  review: N_("Reviews"),
+  community_report: N_("Community reports"),
+  dispute: N_("Disputes"),
+  service_category: N_("Service categories"),
 };
 
 const ACTIONS: Record<string, string> = {
-  "garage.created": "created the garage",
-  "garage.verified": "verified the garage",
-  "garage.suspended": "suspended the garage",
-  "garage.services_set": "changed the services of",
-  "garage.profile_updated": "changed the profile of",
-  "garage.hours_set": "changed the working hours of",
-  "garage.requests_paused": "paused new requests for",
-  "garage.requests_resumed": "resumed new requests for",
-  "user.disabled": "disabled the account",
-  "user.enabled": "enabled the account",
-  "review.hidden": "hid a review",
-  "review.shown": "showed a review again",
-  "community_report.resolved": "decided a community report",
-  "community_report.content_shown": "showed reported content again",
-  "dispute.resolved": "resolved a dispute",
-  "service_category.created": "added the service category",
-  "service_category.updated": "changed the service category",
-  "service_category.hidden": "hid the service category",
-  "service_category.shown": "showed the service category again",
+  "garage.created": N_("created the garage"),
+  "garage.verified": N_("verified the garage"),
+  "garage.suspended": N_("suspended the garage"),
+  "garage.services_set": N_("changed the services of"),
+  "garage.profile_updated": N_("changed the profile of"),
+  "garage.hours_set": N_("changed the working hours of"),
+  "garage.requests_paused": N_("paused new requests for"),
+  "garage.requests_resumed": N_("resumed new requests for"),
+  "user.disabled": N_("disabled the account"),
+  "user.enabled": N_("enabled the account"),
+  "review.hidden": N_("hid a review"),
+  "review.shown": N_("showed a review again"),
+  "community_report.resolved": N_("decided a community report"),
+  "community_report.content_shown": N_("showed reported content again"),
+  "dispute.resolved": N_("resolved a dispute"),
+  "service_category.created": N_("added the service category"),
+  "service_category.updated": N_("changed the service category"),
+  "service_category.hidden": N_("hid the service category"),
+  "service_category.shown": N_("showed the service category again"),
 };
 
 const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
 
 /** One line for an entry: who did what, plus the note or reason when there is one. */
 export function describeAuditEntry(entry: AuditEntry): { summary: string; note: string | null; to: string | null } {
-  const who = entry.actor_name ?? (entry.actor_id ? "An admin" : "The command-line tool");
-  const what = ACTIONS[entry.action] ?? entry.action;
+  const who = entry.actor_name ?? (entry.actor_id ? i18n.t("An admin") : i18n.t("The command-line tool"));
+  const action = ACTIONS[entry.action];
+  const what = action ? i18n.t(action) : entry.action;
   const d = entry.details;
   const name = text(d.name) ?? (entry.entity_type === "service_category" ? text(d.code) : null);
   const resolution = text(d.resolution);
@@ -71,17 +74,18 @@ export function describeAuditEntry(entry: AuditEntry): { summary: string; note: 
 
 /** /admin/audit-log: every admin action and garage owners' profile changes, newest first. Admins only (the API enforces it). */
 export function AdminAuditLogPage({ user }: { user: User }) {
+  const { t } = useTranslation();
   const [entityType, setEntityType] = useState<AuditEntityType | "">("");
   if (user.role !== "ADMIN") return <Navigate to="/" replace />;
   return (
-    <Page title="Audit log" intro="Who changed what, and why. Entries cannot be edited or removed.">
+    <Page title={t("Audit log")} intro={t("Who changed what, and why. Entries cannot be edited or removed.")}>
       <AdminNav />
       <div className="max-w-64">
-        <SelectField label="Show" value={entityType} onChange={(e) => setEntityType(e.target.value as AuditEntityType | "")}>
-          <option value="">Everything</option>
-          {(Object.keys(ENTITY_TYPES) as AuditEntityType[]).map((t) => (
-            <option key={t} value={t}>
-              {ENTITY_TYPES[t]}
+        <SelectField label={t("Show")} value={entityType} onChange={(e) => setEntityType(e.target.value as AuditEntityType | "")}>
+          <option value="">{t("Everything")}</option>
+          {(Object.keys(ENTITY_TYPES) as AuditEntityType[]).map((type) => (
+            <option key={type} value={type}>
+              {t(ENTITY_TYPES[type])}
             </option>
           ))}
         </SelectField>
@@ -97,12 +101,13 @@ export function AuditHistory({ entityId }: { entityId: string }) {
 }
 
 function AuditList({ filter, links }: { filter: AuditFilter; links: boolean }) {
+  const { t } = useTranslation();
   const list = usePagedList<AuditEntry>(`audit:${JSON.stringify(filter)}`, (offset, signal) =>
     auditApi.list(filter, offset, { signal }),
   );
-  if (list.status === "loading") return <p role="status">Loading…</p>;
+  if (list.status === "loading") return <p role="status">{t("Loading…")}</p>;
   if (list.status === "error") return <p role="alert" className="text-red-800">{describeAdminError(list.error)}</p>;
-  if (list.items.length === 0) return <Empty>Nothing recorded yet.</Empty>;
+  if (list.items.length === 0) return <Empty>{t("Nothing recorded yet.")}</Empty>;
   return (
     <>
       <ol className="grid gap-2">
@@ -127,7 +132,7 @@ function AuditList({ filter, links }: { filter: AuditFilter; links: boolean }) {
       </ol>
       {list.items.length < list.total ? (
         <Button variant="outline" onClick={() => void list.loadMore()} disabled={list.loadingMore}>
-          Show more
+          {t("Show more")}
         </Button>
       ) : null}
     </>

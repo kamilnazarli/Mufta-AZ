@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.14: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community and messages built (§5, §6, §7.6, §8, §10); the rest is pending project-owner review |
+| **Status** | Draft v0.15: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community and messages built (§5, §6, §7.6, §8, §10); the rest is pending project-owner review |
 | **Date** | 2026-12-13 |
 | **Scope** | MVP / Baku pilot |
 | **Related** | [`CLAUDE.md`](CLAUDE.md) (standing rules and confirmed decisions) |
@@ -1099,9 +1099,24 @@ twice, never an argument); it logs the account out everywhere.
 
 - Supported languages: **Azerbaijani (`az`, default)** and **English
   (`en`)**.
-- Frontend: all UI strings live in `src/i18n/{az,en}.json`
-  (**Proposed** library: `react-i18next`). The language is taken from the
-  user's `preferred_language`, then the browser locale, then `az`.
+- Frontend (**built**, owner decision 2026-12-16): `i18next` +
+  `react-i18next`. The English text is the translation key
+  (`t("Log in")`); `src/i18n/az.json` holds the Azerbaijani for every key
+  and `src/i18n/en.json` only English plural forms. Strings kept in
+  constants are marked `N_("…")` and translated where shown.
+  `tests/i18n.test.tsx` fails when a string has no Azerbaijani, or when
+  placeholders differ.
+- Choosing the language: a logged-in user's `preferred_language`; for a
+  visitor, the choice saved on the device (`localStorage`
+  `mufta.language`, not a credential), then the browser's languages,
+  then `az`. The **AZ | EN** switch in the header (and the mobile menu)
+  changes it at once and, when logged in, saves it to the account
+  (`PATCH /users/me`). Registration sends the current language. The
+  `<html lang>` follows the choice.
+- Dates use the interface language (`az-Latn-AZ` or `en-GB`), always in
+  Baku time. Service categories show `name_az` or `name_en`.
+- The Azerbaijani text was written without a native-speaker review; it
+  should be reviewed before launch.
 - Backend: API errors return language-neutral `code`s that the frontend
   translates. Text generated on the server (notifications, and future
   emails) is rendered in the recipient's `preferred_language`.
@@ -1112,9 +1127,8 @@ twice, never an argument); it logs the account out everywhere.
 - Formatting: the display timezone is `Asia/Baku`, and storage is UTC.
   The built pages show prices as "25 AZN". The `₼` sign is not used
   because the site font lacks it and it rendered badly.
-- Current state: the built pages are in English only, with Azerbaijani
-  category names shown alongside. Translation (`az` default) is not
-  built yet.
+- User-generated content (posts, reviews, garage descriptions, demo data)
+  is shown as written.
 - Searching Azerbaijani text in PostgreSQL uses the `simple` text-search
   configuration, because no Azerbaijani stemmer exists. Basic
   case-folding handles the special letters (ə, ı, ö, ü, ğ, ş, ç).
@@ -1298,8 +1312,9 @@ in-app notifications, community and messages.
    again; paging for comments and long conversations~~ **done
    2026-12-16**; authors delete their own posts and comments (removed
    for everyone, kept for moderation) **done 2026-12-16**.
-6. **Azerbaijani and English** in the web client (§12). Needs approval
-   of an i18n library first (CLAUDE.md §10).
+6. ~~**Azerbaijani and English** in the web client (§12)~~ **done
+   2026-12-16** (`i18next`, `react-i18next` approved). Azerbaijani text
+   needs a native-speaker review.
 
 ### Needs a decision first
 
@@ -1332,6 +1347,7 @@ in-app notifications, community and messages.
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
 | 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
 | 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |
+| 0.15 | 2026-12-16 | §17 item 6 done: Azerbaijani (default) and English web client (§12): `i18next`/`react-i18next`, AZ \| EN switch saved to the account, locale-aware dates, category names in the chosen language. |
 | 0.14 | 2026-12-16 | Owner decisions: authors delete their own community content (§1.1), D-22 partly decided. §17 item 5 done: `deleted_at` on posts and comments (§5), `DELETE` endpoints (§10), delete buttons in the web client, "deleted by the author" in the admin report queue. |
 | 0.13 | 2026-12-16 | Owner decision on garage self-management recorded (§1.1, §4). §17 item 3 done: garage profile endpoints (§10), the workspace **Garage profile** page, four new audit actions (§5); admin `garage.services_set` entries now carry the garage name. |
 | 0.12 | 2026-12-16 | §17 item 4 done: admin service categories API and `/admin/categories` screen; four `service_category.*` audit actions (§2, §5, §10). |

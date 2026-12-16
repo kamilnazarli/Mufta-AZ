@@ -1,7 +1,9 @@
 /** Small pieces shared by the admin pages. */
 
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 
+import { N_ } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { FormError } from "@/features/accounts/FormField";
@@ -12,9 +14,9 @@ import type { VerificationStatus } from "./api";
 import { describeAdminError } from "./errors";
 
 const VERIFICATION: Record<VerificationStatus, { label: string; tone: string }> = {
-  PENDING: { label: "Pending", tone: "bg-amber-100 text-amber-900" },
-  VERIFIED: { label: "Verified", tone: "bg-emerald-100 text-emerald-800" },
-  SUSPENDED: { label: "Suspended", tone: "bg-red-100 text-red-800" },
+  PENDING: { label: N_("Pending"), tone: "bg-amber-100 text-amber-900" },
+  VERIFIED: { label: N_("Verified"), tone: "bg-emerald-100 text-emerald-800" },
+  SUSPENDED: { label: N_("Suspended"), tone: "bg-red-100 text-red-800" },
 };
 
 /** Status as text (never colour alone). */
@@ -23,7 +25,9 @@ export function Badge({ label, tone }: { label: string; tone: string }) {
 }
 
 export function VerificationBadge({ status }: { status: VerificationStatus }) {
-  return <Badge {...VERIFICATION[status]} />;
+  const { t } = useTranslation();
+  const { label, tone } = VERIFICATION[status];
+  return <Badge label={t(label)} tone={tone} />;
 }
 
 export const VERIFICATION_LABELS: Record<VerificationStatus, string> = {
@@ -51,6 +55,7 @@ export function ReasonDialog({
   /** Throws to show the error in the dialog; resolves to close it. */
   onConfirm: (reason: string) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,8 +80,8 @@ export function ReasonDialog({
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
         <TextAreaField
-          label="Reason"
-          hint="At least 3 characters. Kept in the audit log."
+          label={t("Reason")}
+          hint={t("At least 3 characters. Kept in the audit log.")}
           rows={3}
           maxLength={500}
           value={reason}
@@ -85,7 +90,7 @@ export function ReasonDialog({
         <FormError message={error} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button variant="destructive" disabled={busy || reason.trim().length < 3} onClick={() => void confirm()}>
             {busy ? busyLabel : confirmLabel}

@@ -2,12 +2,13 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Flag, Heart, Trash2 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
+import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/features/accounts/AuthProvider";
 import { FormError } from "@/features/accounts/FormField";
-import { formatDate } from "@/features/garages/format";
+import { formatDate, localName } from "@/features/garages/format";
 import { MessageButton } from "@/features/messages/MessageButton";
 import { describeRepairError } from "@/features/repairs/errors";
 import { Card, Loaded, Page, TextAreaField } from "@/features/repairs/ui";
@@ -29,6 +30,7 @@ export function PostPage() {
 type Target = { kind: "post"; id: string } | { kind: "comment"; id: string };
 
 function PostView({ post, onChange }: { post: PostDetail; onChange: (p: PostDetail) => void }) {
+  const { t } = useTranslation();
   const { state } = useAuth();
   const canWrite = state.status === "authenticated" && state.user.role !== "ADMIN";
   const [reporting, setReporting] = useState<Target | null>(null);
@@ -76,15 +78,15 @@ function PostView({ post, onChange }: { post: PostDetail; onChange: (p: PostDeta
       title={post.title}
       intro={
         <span className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-semibold text-sky-700">{post.category?.name_en ?? "General"}</span>
+          <span className="font-semibold text-sky-700">{post.category ? localName(post.category) : t("General")}</span>
           {carLabel(post) ? <span>· {carLabel(post)}</span> : null}
           <span>·</span>
           <AuthorLine name={post.author_name} role={post.author_role} date={formatDate(post.created_at)} />
         </span>
       }
-      back={{ to: "/community", label: "Community" }}
+      back={{ to: "/community", label: t("Community") }}
     >
-      <Card title="Question">
+      <Card title={t("Question")}>
         <p className="whitespace-pre-line">{post.body}</p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <Button
@@ -92,50 +94,50 @@ function PostView({ post, onChange }: { post: PostDetail; onChange: (p: PostDeta
             aria-pressed={post.liked_by_me}
             disabled={!canWrite}
             onClick={() => void toggleLike()}
-            title={canWrite ? undefined : "Log in to like posts"}
+            title={canWrite ? undefined : t("Log in to like posts")}
           >
             <Heart aria-hidden="true" className={cn(post.liked_by_me && "fill-rose-500 text-rose-500")} />
-            {post.liked_by_me ? "Liked" : "Like"} · {post.like_count}
+            {post.liked_by_me ? t("Liked") : t("Like")} · {post.like_count}
           </Button>
           {state.status === "authenticated" && !post.is_mine ? (
-            <MessageButton target={{ via_post_id: post.id }} label={`Message ${post.author_name}`} />
+            <MessageButton target={{ via_post_id: post.id }} label={t("Message {{name}}", { name: post.author_name })} />
           ) : null}
           {canWrite && !post.is_mine ? (
             <Button variant="ghost" onClick={() => setReporting({ kind: "post", id: post.id })}>
-              <Flag aria-hidden="true" /> Report
+              <Flag aria-hidden="true" /> {t("Report")}
             </Button>
           ) : null}
           {post.is_mine ? (
             <Button variant="ghost" onClick={() => setDeleting({ kind: "post", id: post.id })}>
-              <Trash2 aria-hidden="true" /> Delete post
+              <Trash2 aria-hidden="true" /> {t("Delete post")}
             </Button>
           ) : null}
         </div>
         <FormError message={error} />
-        <p className="mt-4 text-xs text-slate-500">Advice here is not a diagnosis. Have a garage check your car before you drive it.</p>
+        <p className="mt-4 text-xs text-slate-500">{t("Advice here is not a diagnosis. Have a garage check your car before you drive it.")}</p>
       </Card>
 
-      <Card title={`Comments (${commentCount})`}>
-        {comments.length === 0 ? <p className="text-slate-600">No comments yet.</p> : null}
+      <Card title={t("Comments ({{count}})", { count: commentCount })}>
+        {comments.length === 0 ? <p className="text-slate-600">{t("No comments yet.")}</p> : null}
         <ul className="grid gap-4">
           {comments.map((c) => (
             <li key={c.id} className="border-b border-slate-100 pb-4 last:border-0 last:pb-0">
-              <article aria-label={`Comment by ${c.author_name}`}>
+              <article aria-label={t("Comment by {{name}}", { name: c.author_name })}>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
                   <AuthorLine name={c.author_name} role={c.author_role} date={formatDate(c.created_at)} />
                   {!c.is_mine && state.status === "authenticated" ? (
                     <span className="flex gap-1">
-                      <MessageButton target={{ via_comment_id: c.id }} size="sm" variant="ghost" label="Message" />
+                      <MessageButton target={{ via_comment_id: c.id }} size="sm" variant="ghost" label={t("Message")} />
                       {canWrite ? (
                         <Button variant="ghost" size="sm" onClick={() => setReporting({ kind: "comment", id: c.id })}>
-                          <Flag aria-hidden="true" /> Report
+                          <Flag aria-hidden="true" /> {t("Report")}
                         </Button>
                       ) : null}
                     </span>
                   ) : null}
                   {c.is_mine ? (
                     <Button variant="ghost" size="sm" onClick={() => setDeleting({ kind: "comment", id: c.id })}>
-                      <Trash2 aria-hidden="true" /> Delete
+                      <Trash2 aria-hidden="true" /> {t("Delete")}
                     </Button>
                   ) : null}
                 </div>
@@ -146,7 +148,7 @@ function PostView({ post, onChange }: { post: PostDetail; onChange: (p: PostDeta
         </ul>
         {comments.length < commentCount ? (
           <Button variant="outline" className="mt-4" onClick={() => void loadMore()} disabled={loadingMore}>
-            {loadingMore ? "Loading…" : `Show more comments (${commentCount - comments.length})`}
+            {loadingMore ? t("Loading…") : t("Show more comments ({{count}})", { count: commentCount - comments.length })}
           </Button>
         ) : null}
         {canWrite ? (
@@ -154,9 +156,8 @@ function PostView({ post, onChange }: { post: PostDetail; onChange: (p: PostDeta
         ) : state.status === "anonymous" ? (
           <p className="mt-4 text-sm">
             <Link to="/login" className="text-sky-700 underline">
-              Log in
-            </Link>{" "}
-            to comment.
+              {t("Log in to comment")}
+            </Link>
           </p>
         ) : null}
       </Card>
@@ -177,6 +178,7 @@ function PostView({ post, onChange }: { post: PostDetail; onChange: (p: PostDeta
 }
 
 function CommentForm({ postId, onPosted }: { postId: string; onPosted: (p: PostDetail) => void }) {
+  const { t } = useTranslation();
   const [body, setBody] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -198,11 +200,11 @@ function CommentForm({ postId, onPosted }: { postId: string; onPosted: (p: PostD
 
   return (
     <form onSubmit={(e) => void submit(e)} className="mt-6 grid gap-3">
-      <TextAreaField label="Your comment" rows={3} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />
+      <TextAreaField label={t("Your comment")} rows={3} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />
       <FormError message={error} />
       <div>
         <Button type="submit" disabled={pending || !body.trim()}>
-          {pending ? "Sending…" : "Comment"}
+          {pending ? t("Sending…") : t("Comment")}
         </Button>
       </div>
     </form>
@@ -210,6 +212,7 @@ function CommentForm({ postId, onPosted }: { postId: string; onPosted: (p: PostD
 }
 
 function ReportDialog({ target, onClose }: { target: Target; onClose: () => void }) {
+  const { t } = useTranslation();
   const toast = useToast();
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
@@ -221,7 +224,7 @@ function ReportDialog({ target, onClose }: { target: Target; onClose: () => void
     try {
       const text = reason.trim();
       await (target.kind === "post" ? communityApi.reportPost(target.id, text) : communityApi.reportComment(target.id, text));
-      toast({ title: "Thank you. An admin will review it." });
+      toast({ title: t("Thank you. An admin will review it.") });
       onClose();
     } catch (err) {
       setError(describeRepairError(err));
@@ -232,16 +235,16 @@ function ReportDialog({ target, onClose }: { target: Target; onClose: () => void
   return (
     <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
       <DialogContent>
-        <DialogTitle>Report this {target.kind}?</DialogTitle>
-        <DialogDescription>An admin reviews every report. It stays visible until they decide.</DialogDescription>
-        <TextAreaField label="What is wrong with it?" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <DialogTitle>{target.kind === "post" ? t("Report this post?") : t("Report this comment?")}</DialogTitle>
+        <DialogDescription>{t("An admin reviews every report. It stays visible until they decide.")}</DialogDescription>
+        <TextAreaField label={t("What is wrong with it?")} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
         <FormError message={error} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button variant="destructive" disabled={pending || reason.trim().length < 3} onClick={() => void send()}>
-            {pending ? "Sending…" : "Send report"}
+            {pending ? t("Sending…") : t("Send report")}
           </Button>
         </div>
       </DialogContent>
@@ -250,6 +253,7 @@ function ReportDialog({ target, onClose }: { target: Target; onClose: () => void
 }
 
 function DeleteDialog({ target, onClose, onDeleted }: { target: Target; onClose: () => void; onDeleted: (t: Target) => void }) {
+  const { t } = useTranslation();
   const toast = useToast();
   const navigate = useNavigate();
   const [pending, setPending] = useState(false);
@@ -261,11 +265,11 @@ function DeleteDialog({ target, onClose, onDeleted }: { target: Target; onClose:
     try {
       if (target.kind === "post") {
         await communityApi.deletePost(target.id);
-        toast({ title: "Post deleted" });
+        toast({ title: t("Post deleted") });
         void navigate("/community");
       } else {
         await communityApi.deleteComment(target.id);
-        toast({ title: "Comment deleted" });
+        toast({ title: t("Comment deleted") });
       }
       onDeleted(target);
     } catch (err) {
@@ -277,19 +281,19 @@ function DeleteDialog({ target, onClose, onDeleted }: { target: Target; onClose:
   return (
     <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
       <DialogContent>
-        <DialogTitle>Delete this {target.kind}?</DialogTitle>
+        <DialogTitle>{target.kind === "post" ? t("Delete this post?") : t("Delete this comment?")}</DialogTitle>
         <DialogDescription>
           {target.kind === "post"
-            ? "The post and its comments disappear for everyone. You cannot undo this."
-            : "The comment disappears for everyone. You cannot undo this."}
+            ? t("The post and its comments disappear for everyone. You cannot undo this.")
+            : t("The comment disappears for everyone. You cannot undo this.")}
         </DialogDescription>
         <FormError message={error} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button variant="destructive" disabled={pending} onClick={() => void remove()}>
-            {pending ? "Deleting…" : "Delete"}
+            {pending ? t("Deleting…") : t("Delete")}
           </Button>
         </div>
       </DialogContent>

@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import {
   CircleAlert,
   Crosshair,
@@ -13,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 
+import { N_ } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { describeError } from "@/features/accounts/errorMessages";
@@ -24,7 +26,7 @@ import { useToast } from "@/shared/ui/toaster";
 import { garageQueryString, garagesApi } from "./api";
 import type { City, GarageCard as Garage, GarageQuery, ServiceCategory, SortOrder } from "./api";
 import { GarageCard, GarageCardSkeleton } from "./GarageCard";
-import { pluralize } from "./format";
+import { localName } from "./format";
 import { MIN_RATING_OPTIONS, useGarageFilters } from "./useGarageFilters";
 import type { GarageFilters } from "./useGarageFilters";
 import { useSavedGarages } from "./useSavedGarages";
@@ -37,12 +39,13 @@ const MAP_LIMIT = 100;
 const SEARCH_DELAY_MS = 350;
 
 const SORT_LABELS: Record<SortOrder, string> = {
-  rating: "Highest rated",
-  price: "Lowest price",
-  distance: "Nearest",
+  rating: N_("Highest rated"),
+  price: N_("Lowest price"),
+  distance: N_("Nearest"),
 };
 
 export function GaragesPage() {
+  const { t } = useTranslation();
   const { filters, update, clear, isFiltered } = useGarageFilters();
   const location = useUserLocation();
   const saved = useSavedGarages();
@@ -85,9 +88,9 @@ export function GaragesPage() {
     <div className="flex-1 bg-slate-50">
       <section className="border-b border-slate-200 bg-white">
         <div className="mx-auto max-w-6xl px-5 pt-10 pb-6">
-          <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Garages</h1>
+          <h1 className="text-3xl font-bold tracking-tight md:text-4xl">{t("Garages")}</h1>
           <p className="mt-2 text-slate-600">
-            Find independent garages in Azerbaijan and compare ratings, services and prices.
+            {t("Find independent garages in Azerbaijan and compare ratings, services and prices.")}
           </p>
           <div className="mt-6 grid gap-3 lg:grid-cols-[1fr_auto]">
             <SearchBox value={filters.q} onSearch={(q) => update({ q }, { replace: true })} />
@@ -106,8 +109,7 @@ export function GaragesPage() {
 
         {filters.sort === "distance" && !location.origin ? (
           <Notice>
-            To sort by nearest, use your location or pick it on the map. Showing the highest rated
-            for now.
+            {t("To sort by nearest, use your location or pick it on the map. Showing the highest rated for now.")}
           </Notice>
         ) : null}
 
@@ -117,9 +119,9 @@ export function GaragesPage() {
               <Notice tone="info">
                 <span className="flex flex-wrap items-center gap-3">
                   <Crosshair className="size-4" aria-hidden="true" />
-                  Click the map where you are (in Azerbaijan).
+                  {t("Click the map where you are (in Azerbaijan).")}
                   <Button size="sm" variant="outline" onClick={() => setPicking(false)}>
-                    Cancel
+                    {t("Cancel")}
                   </Button>
                 </span>
               </Notice>
@@ -127,12 +129,12 @@ export function GaragesPage() {
             <Suspense
               fallback={
                 <div className="grid h-[480px] place-items-center rounded-2xl border border-slate-200 bg-white text-slate-500">
-                  Loading map…
+                  {t("Loading map…")}
                 </div>
               }
             >
               <GarageMap
-                label="Map of garages"
+                label={t("Map of garages")}
                 garages={results.items}
                 origin={location.origin}
                 onPick={picking ? handlePick : undefined}
@@ -141,7 +143,7 @@ export function GaragesPage() {
             </Suspense>
             {results.total > MAP_LIMIT ? (
               <p className="mt-2 text-sm text-slate-500">
-                The map shows the first {MAP_LIMIT} matches. Add filters to narrow them down.
+                {t("The map shows the first {{count}} matches. Add filters to narrow them down.", { count: MAP_LIMIT })}
               </p>
             ) : null}
           </div>
@@ -158,7 +160,7 @@ export function GaragesPage() {
               onClick={results.loadMore}
               disabled={results.loadingMore}
             >
-              {results.loadingMore ? "Loading…" : `Show more garages (${results.total - results.items.length} left)`}
+              {results.loadingMore ? t("Loading…") : t("Show more garages ({{count}} left)", { count: results.total - results.items.length })}
             </Button>
           </div>
         ) : null}
@@ -180,6 +182,7 @@ type Results = {
 };
 
 function useGarageResults(filters: GarageFilters, sort: SortOrder, origin: LatLon | null): Results {
+  const { t } = useTranslation();
   const toast = useToast();
   const query: GarageQuery = {
     q: filters.q || undefined,
@@ -224,7 +227,7 @@ function useGarageResults(filters: GarageFilters, sort: SortOrder, origin: LatLo
           : previous,
       );
     } catch (err) {
-      toast({ title: "Could not load more garages", description: describeError(err).text, tone: "error" });
+      toast({ title: t("Could not load more garages"), description: describeError(err).text, tone: "error" });
     } finally {
       setLoadingMore(false);
     }
@@ -259,6 +262,7 @@ function useCatalogue<T>(load: (signal: AbortSignal) => Promise<T>): T | null {
 // --- Pieces ------------------------------------------------------------------------
 
 function SearchBox({ value, onSearch }: { value: string; onSearch: (q: string) => void }) {
+  const { t } = useTranslation();
   const [text, setText] = useState(value);
 
   // Follow the URL when it changes from outside (back button, "Clear filters").
@@ -277,7 +281,7 @@ function SearchBox({ value, onSearch }: { value: string; onSearch: (q: string) =
   return (
     <form
       role="search"
-      aria-label="Search garages"
+      aria-label={t("Search garages")}
       onSubmit={(event) => {
         event.preventDefault();
         onSearch(text.trim());
@@ -285,7 +289,7 @@ function SearchBox({ value, onSearch }: { value: string; onSearch: (q: string) =
       className="relative"
     >
       <label htmlFor="garage-search" className="sr-only">
-        Search garages by name
+        {t("Search garages by name")}
       </label>
       <Search
         className="pointer-events-none absolute top-1/2 left-3 size-4.5 -translate-y-1/2 text-slate-400"
@@ -297,7 +301,7 @@ function SearchBox({ value, onSearch }: { value: string; onSearch: (q: string) =
         value={text}
         maxLength={100}
         onChange={(event) => setText(event.target.value)}
-        placeholder="Search garages by name"
+        placeholder={t("Search garages by name")}
         className="h-11 pl-10 text-base"
       />
     </form>
@@ -305,10 +309,10 @@ function SearchBox({ value, onSearch }: { value: string; onSearch: (q: string) =
 }
 
 const LOCATION_PROBLEMS: Partial<Record<string, string>> = {
-  denied: "Location access was blocked. You can pick your location on the map instead.",
-  unavailable: "Your location could not be found. You can pick it on the map instead.",
+  denied: N_("Location access was blocked. You can pick your location on the map instead."),
+  unavailable: N_("Your location could not be found. You can pick it on the map instead."),
   outside_azerbaijan:
-    "That location is outside Azerbaijan. Mufta.az works in Azerbaijan: pick a location on the map.",
+    N_("That location is outside Azerbaijan. Mufta.az works in Azerbaijan: pick a location on the map."),
 };
 
 function LocationControl({
@@ -320,6 +324,7 @@ function LocationControl({
   onPick: () => void;
   picking: boolean;
 }) {
+  const { t } = useTranslation();
   const { status, source, clear } = useUserLocation();
   const problem = LOCATION_PROBLEMS[status];
 
@@ -328,11 +333,11 @@ function LocationControl({
       {status === "set" ? (
         <div className="flex h-11 items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-sm text-emerald-900">
           <LocateFixed className="size-4 shrink-0" aria-hidden="true" />
-          <span>{source === "map" ? "Using the location you picked" : "Using your location"}</span>
+          <span>{source === "map" ? t("Using the location you picked") : t("Using your location")}</span>
           <Button variant="ghost" size="sm" onClick={onPick} className="text-emerald-900">
-            Change
+            {t("Change")}
           </Button>
-          <Button variant="ghost" size="icon-sm" onClick={clear} aria-label="Stop using my location">
+          <Button variant="ghost" size="icon-sm" onClick={clear} aria-label={t("Stop using my location")}>
             <X aria-hidden="true" />
           </Button>
         </div>
@@ -350,7 +355,7 @@ function LocationControl({
             ) : (
               <LocateFixed data-icon="inline-start" aria-hidden="true" />
             )}
-            {status === "locating" ? "Finding you…" : "Use my location"}
+            {status === "locating" ? t("Finding you…") : t("Use my location")}
           </Button>
           <Button
             variant="outline"
@@ -360,13 +365,13 @@ function LocationControl({
             aria-pressed={picking}
           >
             <MapPinned data-icon="inline-start" aria-hidden="true" />
-            Pick on map
+            {t("Pick on map")}
           </Button>
         </div>
       )}
       {problem ? (
         <p role="alert" className="max-w-md text-sm text-amber-800">
-          {problem}
+          {t(problem)}
         </p>
       ) : null}
     </div>
@@ -374,6 +379,7 @@ function LocationControl({
 }
 
 function CategoryChips({ selected, onSelect }: { selected: string; onSelect: (code: string) => void }) {
+  const { t } = useTranslation();
   const categories = useCatalogue<ServiceCategory[]>((signal) => garagesApi.categories({ signal }));
   if (!categories) return <div className="mt-5 h-8" aria-hidden="true" />;
 
@@ -399,9 +405,9 @@ function CategoryChips({ selected, onSelect }: { selected: string; onSelect: (co
   };
 
   return (
-    <ul aria-label="Service category" className="-mx-5 mt-5 flex gap-2 overflow-x-auto px-5 pb-1">
-      {chip("", "All services")}
-      {categories.map((category) => chip(category.code, category.name_en))}
+    <ul aria-label={t("Service category")} className="-mx-5 mt-5 flex gap-2 overflow-x-auto px-5 pb-1">
+      {chip("", t("All services"))}
+      {categories.map((category) => chip(category.code, localName(category)))}
     </ul>
   );
 }
@@ -417,20 +423,21 @@ function Toolbar({
   loading: boolean;
   update: (changes: Partial<GarageFilters>) => void;
 }) {
+  const { t } = useTranslation();
   const cities = useCatalogue<City[]>((signal) => garagesApi.cities({ signal }));
 
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <p aria-live="polite" className="text-sm font-medium text-slate-700">
-        {loading ? "Searching…" : `${pluralize(total, "garage", "garages")} found`}
+        {loading ? t("Searching…") : t("{{count}} garages found", { count: total })}
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <Select
-          label="City"
+          label={t("City")}
           value={filters.city}
           onChange={(city) => update({ city })}
           options={[
-            { value: "", label: "All cities" },
+            { value: "", label: t("All cities") },
             ...(cities ?? []).map((c) => ({ value: c.city, label: `${c.city} (${c.garage_count})` })),
             // Keep a city from a shared link visible even before the list loads.
             ...(filters.city && !cities?.some((c) => c.city === filters.city)
@@ -439,26 +446,26 @@ function Toolbar({
           ]}
         />
         <Select
-          label="Rating"
+          label={t("Rating")}
           value={filters.minRating === null ? "" : String(filters.minRating)}
           onChange={(value) => update({ minRating: value ? Number(value) : null })}
           options={[
-            { value: "", label: "Any rating" },
-            ...MIN_RATING_OPTIONS.map((r) => ({ value: String(r), label: `${r}★ and up` })),
+            { value: "", label: t("Any rating") },
+            ...MIN_RATING_OPTIONS.map((r) => ({ value: String(r), label: t("{{rating}}★ and up", { rating: r }) })),
           ]}
         />
         <Select
-          label="Sort by"
+          label={t("Sort by")}
           value={filters.sort}
           onChange={(sort) => update({ sort: sort as SortOrder })}
-          options={(Object.keys(SORT_LABELS) as SortOrder[]).map((s) => ({ value: s, label: SORT_LABELS[s] }))}
+          options={(Object.keys(SORT_LABELS) as SortOrder[]).map((s) => ({ value: s, label: t(SORT_LABELS[s]) }))}
         />
-        <div role="group" aria-label="View" className="flex rounded-lg border border-slate-200 bg-white p-0.5">
+        <div role="group" aria-label={t("View")} className="flex rounded-lg border border-slate-200 bg-white p-0.5">
           <ViewButton active={filters.view === "list"} onClick={() => update({ view: "list" })} icon={<List aria-hidden="true" />}>
-            List
+            {t("List")}
           </ViewButton>
           <ViewButton active={filters.view === "map"} onClick={() => update({ view: "map" })} icon={<MapIcon aria-hidden="true" />}>
-            Map
+            {t("Map")}
           </ViewButton>
         </div>
       </div>
@@ -550,14 +557,15 @@ function Results({
   isFiltered: boolean;
   onClear: () => void;
 }) {
+  const { t } = useTranslation();
   if (results.status === "error") {
     return (
       <div role="alert" className="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-red-200 bg-white px-6 py-12 text-center">
         <CircleAlert className="size-8 text-red-500" aria-hidden="true" />
-        <p className="font-semibold">Garages could not be loaded</p>
+        <p className="font-semibold">{t("Garages could not be loaded")}</p>
         <p className="max-w-md text-sm text-slate-600">{describeError(results.error).text}</p>
         <Button variant="outline" size="lg" onClick={results.retry}>
-          Try again
+          {t("Try again")}
         </Button>
       </div>
     );
@@ -577,15 +585,15 @@ function Results({
     return (
       <div className="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
         <SearchX className="size-8 text-slate-400" aria-hidden="true" />
-        <p className="font-semibold">{isFiltered ? "No garages match your filters" : "No garages listed yet"}</p>
+        <p className="font-semibold">{isFiltered ? t("No garages match your filters") : t("No garages listed yet")}</p>
         <p className="max-w-md text-sm text-slate-600">
           {isFiltered
-            ? "Try another name, city or service, or lower the minimum rating."
-            : "Garages appear here once they join Mufta.az."}
+            ? t("Try another name, city or service, or lower the minimum rating.")
+            : t("Garages appear here once they join Mufta.az.")}
         </p>
         {isFiltered ? (
           <Button variant="outline" size="lg" onClick={onClear}>
-            Clear filters
+            {t("Clear filters")}
           </Button>
         ) : null}
       </div>
@@ -593,7 +601,7 @@ function Results({
   }
 
   return (
-    <ul aria-label="Garages" className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+    <ul aria-label={t("Garages")} className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
       {results.items.map((garage) => (
         <li key={garage.id} className="flex">
           <div className="flex w-full">
