@@ -27,6 +27,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.core.money import line_total
 from app.modules.accounts import service as accounts
+from app.modules.audit import service as audit
+from app.modules.audit.domain import AuditAction, AuditEntity
 from app.modules.bookings import repository
 from app.modules.bookings.domain import (
     PROGRESS_ALLOWED,
@@ -631,6 +633,14 @@ def resolve_dispute(
             _require_move(db, BookingStatus(booking.status), BookingStatus.IN_REPAIR, Actor.ADMIN)
             booking.done_marked_at = None
             _move(db, booking, BookingStatus.IN_REPAIR, Actor.ADMIN, admin_id, note=note)
+        audit.record(
+            db,
+            actor_id=admin_id,
+            action=AuditAction.DISPUTE_RESOLVED,
+            entity_type=AuditEntity.DISPUTE,
+            entity_id=dispute.id,
+            details={"booking_id": str(booking.id), "resolution": resolution.value, "note": note},
+        )
         db.commit()
     view = _views(db, [booking], now=now, auto_days=auto_days)[0]
     return AdminDisputeView(_dispute(dispute), view)

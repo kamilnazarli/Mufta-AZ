@@ -200,6 +200,10 @@ def test_admin_shows_hidden_content_again(market: Market) -> None:
     assert post["title"] == "Wrongly hidden"
     assert [c["id"] for c in post["comments"]] == [comment_id]
 
+    audit = market.admin.get("/admin/audit-log", params={"entity_type": "community_report"})
+    actions = sorted(e["action"] for e in audit.json()["items"])
+    assert actions == ["community_report.content_shown"] * 2 + ["community_report.resolved"] * 2
+
 
 def test_only_admins_unhide(market: Market) -> None:
     post_id = _post(market).json()["id"]

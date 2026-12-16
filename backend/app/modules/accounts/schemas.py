@@ -77,3 +77,26 @@ class UpdateProfileRequest(_Input):
 class ChangePasswordRequest(_Input):
     current_password: Password
     new_password: Password
+
+
+# --- Admin --------------------------------------------------------------------------
+
+
+class AdminUserResponse(BaseModel):
+    """A user as admins see them: contact details included, never the password."""
+
+    id: uuid.UUID
+    email: str
+    full_name: str
+    phone: str | None
+    role: Role
+    preferred_language: Language
+    is_active: bool
+    created_at: datetime
+    last_seen_at: datetime | None = Field(
+        description="Latest activity of a session that still exists; null when logged out"
+    )
+
+
+class DisableUserRequest(_Input):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]

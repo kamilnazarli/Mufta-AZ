@@ -1,25 +1,29 @@
 """HTTP routes for accounts. Each route calls one service function."""
 
+import uuid
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Cookie, Depends, Request, Response, status
+from fastapi import APIRouter, Cookie, Depends, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.core.pagination import Page, PageParamsDep
 from app.core.rate_limit import RateLimiter
 from app.db.session import get_db
-from app.modules.accounts import service
+from app.modules.accounts import admin, service
 from app.modules.accounts.cookies import (
     SESSION_COOKIE,
     clear_session_cookies,
     set_session_cookies,
 )
-from app.modules.accounts.dependencies import CurrentUserDep, csrf_header
-from app.modules.accounts.domain import normalize_email
+from app.modules.accounts.dependencies import CurrentUserDep, csrf_header, require_role
+from app.modules.accounts.domain import Role, normalize_email
 from app.modules.accounts.rate_limits import AccountLimiters
 from app.modules.accounts.schemas import (
+    AdminUserResponse,
     ChangePasswordRequest,
+    DisableUserRequest,
     LoginRequest,
     RegisterRequest,
     UpdateProfileRequest,
@@ -29,10 +33,12 @@ from app.modules.accounts.service import CurrentUser, ProfileChanges
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 users_router = APIRouter(prefix="/users", tags=["users"])
+admin_router = APIRouter(prefix="/admin/users", tags=["admin"])
 
 DbDep = Annotated[Session, Depends(get_db)]
 SessionCookie = Annotated[str | None, Cookie(alias=SESSION_COOKIE)]
 CsrfHeader = Annotated[str | None, Depends(csrf_header)]
+AdminDep = Annotated[CurrentUser, Depends(require_role(Role.ADMIN))]
 
 
 def get_limiters(request: Request) -> AccountLimiters:
@@ -209,3 +215,71 @@ def update_me(body: UpdateProfileRequest, db: DbDep, user: CurrentUserDep) -> Us
         fields=frozenset(body.model_fields_set),
     )
     return _to_response(service.update_profile(db, user=user, changes=changes))
+
+
+# --- Admin: users -------------------------------------------------------------------
+
+_ADMIN_ERRORS: dict[int | str, dict[str, Any]] = {
+    401: {"description": "Not logged in"},
+    403: {"description": "Not an admin, or CSRF check failed"},
+}
+
+
+@admin_router.get(
+    "",
+    response_model=Page[AdminUserResponse],
+    summary="Users, newest first (search by email or name)",
+    responses=_ADMIN_ERRORS,
+)
+def admin_list_users(
+    db: DbDep,
+    user: AdminDep,
+    page: PageParamsDep,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    role: Role | None = None,
+    active: bool | None = None,
+) -> dict[str, Any]:
+    items, total = admin.list_users(
+        db, q=q, role=role, active=active, limit=page.limit, offset=page.offset
+    )
+    return {"items": items, "total": total, "limit": page.limit, "offset": page.offset}
+
+
+@admin_router.get(
+    "/{user_id}",
+    response_model=AdminUserResponse,
+    summary="One user",
+    responses={**_ADMIN_ERRORS, 404: {"description": "No such user"}},
+)
+def admin_get_user(user_id: uuid.UUID, db: DbDep, user: AdminDep) -> admin.AdminUserView:
+    return admin.get_user(db, user_id=user_id)
+
+
+@admin_router.post(
+    "/{user_id}/disable",
+    response_model=AdminUserResponse,
+    summary="Disable an account and end its sessions (safe to repeat)",
+    responses={
+        **_ADMIN_ERRORS,
+        404: {"description": "No such user"},
+        409: {"description": "Admin accounts cannot be disabled here (`cannot_change_admin`)"},
+    },
+)
+def admin_disable_user(
+    user_id: uuid.UUID, body: DisableUserRequest, db: DbDep, user: AdminDep
+) -> admin.AdminUserView:
+    return admin.set_active(db, admin_id=user.id, user_id=user_id, active=False, reason=body.reason)
+
+
+@admin_router.post(
+    "/{user_id}/enable",
+    response_model=AdminUserResponse,
+    summary="Enable a disabled account (safe to repeat)",
+    responses={
+        **_ADMIN_ERRORS,
+        404: {"description": "No such user"},
+        409: {"description": "Admin accounts cannot be changed here (`cannot_change_admin`)"},
+    },
+)
+def admin_enable_user(user_id: uuid.UUID, db: DbDep, user: AdminDep) -> admin.AdminUserView:
+    return admin.set_active(db, admin_id=user.id, user_id=user_id, active=True, reason=None)
