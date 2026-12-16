@@ -3,9 +3,9 @@ import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 /**
- * Prepares the journeys' database: migrates it and creates one verified garage
+ * Prepares the journeys' database: migrates it, creates one verified garage
  * (with its owner account) through the operator CLI, the same way a real garage
- * is onboarded. Names are unique per run, so runs never collide and no cleanup
+ * is onboarded, and an admin account (also CLI-only). Names are unique per run, so runs never collide and no cleanup
  * is needed. Details reach the tests through process.env.
  */
 const backendDir = fileURLToPath(new URL("../../../backend", import.meta.url));
@@ -43,6 +43,18 @@ export default function globalSetup() {
   backend(["python", "-m", "app.modules.garages.cli", "set-services", "--slug", slug, "--categories", "BRAKES"]);
   backend(["python", "-m", "app.modules.garages.cli", "verify-garage", "--slug", slug]);
 
+  const adminEmail = `admin-${run}@e2e.mufta.az`;
+  const adminPassword = `E2e-${randomBytes(12).toString("base64url")}`;
+  backend(
+    [
+      "python", "-m", "app.modules.accounts.cli", "create-admin",
+      "--email", adminEmail, "--full-name", "Leyla Admin", "--password-stdin",
+    ],
+    `${adminPassword}\n`,
+  );
+
+  process.env.E2E_ADMIN_EMAIL = adminEmail;
+  process.env.E2E_ADMIN_PASSWORD = adminPassword;
   process.env.E2E_GARAGE_NAME = name;
   process.env.E2E_GARAGE_EMAIL = email;
   process.env.E2E_GARAGE_PASSWORD = password;

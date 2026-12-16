@@ -10,8 +10,11 @@ import { RequireAuth } from "@/features/accounts/RequireAuth";
 import { GarageProfilePage } from "@/features/garages/GarageProfilePage";
 import { GaragesPage } from "@/features/garages/GaragesPage";
 import { LandingPage } from "@/features/landing/LandingPage";
+import { AdminAuditLogPage } from "@/features/admin/AdminAuditLogPage";
+import { AdminGaragePage, AdminGaragesPage, AdminNewGaragePage } from "@/features/admin/AdminGaragesPage";
 import { AdminReportsPage } from "@/features/admin/AdminReportsPage";
 import { AdminReviewsPage } from "@/features/admin/AdminReviewsPage";
+import { AdminUsersPage } from "@/features/admin/AdminUsersPage";
 import { CommunityPage } from "@/features/community/CommunityPage";
 import { PostPage } from "@/features/community/PostPage";
 import { NotificationsPage } from "@/features/notifications/NotificationsPage";
@@ -78,6 +81,23 @@ export function AppRoutes() {
           element={<RequireAuth>{(user) => <NotificationsPage user={user} />}</RequireAuth>}
         />
         <Route path="/admin" element={<Navigate to="/admin/disputes" replace />} />
+        <Route
+          path="/admin/garages"
+          element={<RequireAuth>{(user) => <AdminGaragesPage user={user} />}</RequireAuth>}
+        />
+        <Route
+          path="/admin/garages/new"
+          element={<RequireAuth>{(user) => <AdminNewGaragePage user={user} />}</RequireAuth>}
+        />
+        <Route
+          path="/admin/garages/:garageId"
+          element={<RequireAuth>{(user) => <AdminGaragePage user={user} />}</RequireAuth>}
+        />
+        <Route path="/admin/users" element={<RequireAuth>{(user) => <AdminUsersPage user={user} />}</RequireAuth>} />
+        <Route
+          path="/admin/audit-log"
+          element={<RequireAuth>{(user) => <AdminAuditLogPage user={user} />}</RequireAuth>}
+        />
         <Route
           path="/admin/reports"
           element={<RequireAuth>{(user) => <AdminReportsPage user={user} />}</RequireAuth>}
