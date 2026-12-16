@@ -157,7 +157,7 @@ foreign keys between modules' tables are allowed.
 | `accounts` | Users, roles, registration, login and logout, sessions, CSRF, password hashing, own profile, admin CLI (**built**) |
 | `vehicles` | Customer vehicle profiles (**built**) |
 | `garages` | Garage profiles, service categories and starting prices, working hours, photos, memberships, verification status, public questions and answers, saved garages, demo data and admin CLI (**built**, §5, §10) |
-| `catalog` | Merged into `garages`: service categories live there (admin management to come) |
+| `catalog` | Merged into `garages`: service categories live there, managed by admins at `/admin/categories` |
 | `community` | Posts, comments, likes, reports and the admin report queue (**built**, §5, §10) |
 | `messaging` | One-to-one in-app conversations with a verified garage or another user, blocking, rate limits (**built**, §5, §10) |
 | `repair_requests` | Requests, chosen recipient garages, itemized quotations and their totals, the garage feed, and acceptance as a building block for bookings (**built**). The planned `quotations` module is merged here: quotes never exist without their request. |
@@ -611,7 +611,8 @@ See §13.
 `actor_id` (FK users, nullable: `NULL` for the command-line tools),
 `action` (`garage.created`, `garage.verified`, `garage.suspended`,
 `garage.services_set`, `user.disabled`, `user.enabled`, `review.hidden`,
-`review.shown`, `community_report.resolved`,
+`review.shown`, `service_category.created`, `service_category.updated`,
+`service_category.hidden`, `service_category.shown`, `community_report.resolved`,
 `community_report.content_shown`, `dispute.resolved`; the database checks
 the `entity.verb` format only, so a new action needs no migration),
 `entity_type`, `entity_id`, `details` (jsonb: ids, old and new status, the
@@ -994,7 +995,8 @@ complete) are idempotent by design, as described in §7.3.
 | Admin garages (**built**) | `GET /admin/garages?q&status&include_demo` (every garage, newest first; `q` matches name or slug); `POST /admin/garages` (garage + owner account: `{name, description?, phone?, email?, address_line, city, district?, latitude, longitude, owner: {email, full_name, password}}`; 201; `email_taken`, `password_too_short`, `location_outside_azerbaijan`); `GET /admin/garages/{id}` (with `category_codes` and `members`); `POST /admin/garages/{id}/verify` (`demo_garage`); `POST /admin/garages/{id}/suspend` (`{reason}`); `PUT /admin/garages/{id}/services` (`{category_codes, service_radius_km?}`; `unknown_category`, `invalid_radius`). Verify and suspend are safe to repeat. |
 | Admin users (**built**) | `GET /admin/users?q&role&active` (`q` matches email or name; includes `is_active` and `last_seen_at`); `GET /admin/users/{id}`; `POST /admin/users/{id}/disable` (`{reason}`; ends all the user's sessions) and `/enable`; both safe to repeat; admin accounts: 409 `cannot_change_admin` |
 | Audit log (**built**) | `GET /admin/audit-log?entity_type&entity_id&actor_id` (admins; newest first; each entry has `actor_name`) |
-| Admin (not built) | `/admin/service-categories`, `/admin/kb-articles`, `/admin/bookings/{id}/history` |
+| Admin service categories (**built**) | `GET /admin/service-categories` (every category, hidden ones too, by position then code, with `garage_count` and `open_request_count`); `POST /admin/service-categories` (`{code, name_en, name_az, position?}`; 201; the code is trimmed and upper-cased, must match `^[A-Z][A-Z_]*$`, and never changes; `position` defaults to the end of the list; 409 `category_code_taken`); `PATCH /admin/service-categories/{id}` (`{name_en?, name_az?, position?}`, position 0–1000); `POST /admin/service-categories/{id}/hide` (409 `category_has_open_requests` while an open request uses it) and `/show`. Hide and show are safe to repeat. A hidden category disappears from the public list, garage matching and new requests and posts; existing requests, bookings, posts and garage services keep it. There is no delete. |
+| Admin (not built) | `/admin/kb-articles`, `/admin/bookings/{id}/history` |
 | Health (**built**) | `GET /health` (liveness), `GET /health/ready` (database reachable); unauthenticated, no sensitive data |
 
 Garage endpoints carry `garage_id` in the path because a user may belong
@@ -1282,7 +1284,8 @@ in-app notifications, community and messages.
 3. **Garage self-management**: staff edit their profile, services,
    starting prices and working hours; the owner manages staff
    (`/garage/{garage_id}/profile`, memberships).
-4. **Admin service categories** (`/admin/service-categories`); the pilot
+4. ~~**Admin service categories** (`/admin/service-categories`)~~ **done
+   2026-12-16**: add, rename, reorder, hide and show, audited. The pilot
    list itself still needs D-6.
 5. **Phase 4 follow-ups**: ~~admins show hidden posts and comments
    again; paging for comments and long conversations~~ **done
@@ -1323,4 +1326,5 @@ in-app notifications, community and messages.
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
 | 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
 | 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |
+| 0.12 | 2026-12-16 | §17 item 4 done: admin service categories API and `/admin/categories` screen; four `service_category.*` audit actions (§2, §5, §10). |
 | 0.11 | 2026-12-16 | §17 item 2 done: admin garages and users screens and API, `audit` module with the append-only `audit_log` (§2, §4, §5, §10, §14). New open decision D-22 (suspension). §10 Idempotency marked **Proposed** (it was documented but never built); §14 CI row no longer lists eslint, which is not configured. |
