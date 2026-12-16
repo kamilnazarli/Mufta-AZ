@@ -5,7 +5,8 @@ import { logIn, newSession, PASSWORD, testAdmin, uniqueEmail } from "./helpers";
 /**
  * Garage onboarding from the web against the real backend: an admin creates a
  * garage with its owner account, gives it a service and verifies it; the garage
- * is listed and the owner works in it; the audit log records each step; finally
+ * is listed and the owner fills in its profile and pauses new requests; the audit
+ * log records each step; finally
  * the admin disables the owner, who is logged out at once.
  */
 test("an admin onboards a garage from the web and can disable its owner", async ({ browser }) => {
@@ -57,6 +58,22 @@ test("an admin onboards a garage from the web and can disable its owner", async 
   await expect(owner).toHaveURL(/\/garage\/[0-9a-f-]{36}$/);
   await expect(owner.getByRole("heading", { level: 1, name: "Garage workspace" })).toBeVisible();
 
+  // Owner: fill in the profile, set a starting price and pause new requests.
+  await owner.getByRole("link", { name: "Garage profile" }).click();
+  await owner.getByLabel("About the garage").fill("Brakes and suspension, Səbail.");
+  await owner.getByLabel("Website").fill("https://web-usta.example.az");
+  await owner.getByRole("button", { name: "Save profile" }).click();
+  await expect(owner.getByText("Profile saved").first()).toBeVisible();
+  await owner.getByLabel("Brakes starting price (AZN)").fill("40");
+  await owner.getByRole("button", { name: "Save services" }).click();
+  await expect(owner.getByText("Services saved").first()).toBeVisible();
+  await owner.getByRole("button", { name: "Pause new requests" }).click();
+  await expect(owner.getByText("New requests are paused.")).toBeVisible();
+  await owner.getByRole("link", { name: "View public page" }).click();
+  await expect(owner.getByText("Brakes and suspension, Səbail.")).toBeVisible();
+  await expect(owner.getByText("This garage is not taking new requests at the moment.")).toBeVisible();
+  await expect(owner.getByText(/40\s*AZN/).first()).toBeVisible();
+
   // Admin: disable the owner, with a reason.
   await admin.goto("/admin/users");
   await admin.getByLabel("Search by email or name").fill(ownerEmail);
@@ -92,4 +109,7 @@ test("an admin onboards a garage from the web and can disable its owner", async 
   const disabled = admin.getByRole("listitem").filter({ hasText: `“${reason}”` });
   await expect(disabled).toContainText("Leyla Admin disabled the account");
   await expect(admin.getByRole("link", { name: `Leyla Admin created the garage “${name}”` })).toBeVisible();
+  // ... and the owner's own changes.
+  await expect(admin.getByRole("link", { name: `Elçin Məmmədov paused new requests for “${name}”` })).toBeVisible();
+  await expect(admin.getByRole("link", { name: `Elçin Məmmədov changed the profile of “${name}”` })).toBeVisible();
 });

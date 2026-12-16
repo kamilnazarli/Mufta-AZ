@@ -196,9 +196,19 @@ Admins manage garages and accounts in the web client: `/admin/garages`
 (create a garage with its owner account, verify, suspend, set services),
 `/admin/categories` (add, rename, reorder, hide or show service
 categories), `/admin/users` (disable or enable customer and garage-staff
-accounts) and `/admin/audit-log` (every admin action). The API is under `/api/v1/admin/`
+accounts) and `/admin/audit-log` (every admin action, and garage owners'
+profile changes). The API is under `/api/v1/admin/`
 (`DESIGN.md` §10). Admin accounts themselves are still created only with
 the CLI.
+
+### Garage profile (web, garage owners)
+
+In the garage workspace, **Garage profile** (`/garage/{id}/profile`) lets
+the garage's owner change its description and public contacts, working
+hours, services with starting prices, service radius, and pause or resume
+new requests. Other staff members see the page read-only. The garage's
+name, address and map location are changed by an admin. Every change is
+in the admin audit log.
 
 ### Garage administration (CLI, from `backend/`)
 

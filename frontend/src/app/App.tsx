@@ -9,6 +9,7 @@ import { RegisterPage } from "@/features/accounts/RegisterPage";
 import { RequireAuth } from "@/features/accounts/RequireAuth";
 import { GarageProfilePage } from "@/features/garages/GarageProfilePage";
 import { GaragesPage } from "@/features/garages/GaragesPage";
+import { OwnProfilePage } from "@/features/garages/OwnProfilePage";
 import { LandingPage } from "@/features/landing/LandingPage";
 import { AdminAuditLogPage } from "@/features/admin/AdminAuditLogPage";
 import { AdminCategoriesPage } from "@/features/admin/AdminCategoriesPage";
@@ -66,6 +67,10 @@ export function AppRoutes() {
         <Route
           path="/garage/:garageId"
           element={<RequireAuth>{() => <GarageDashboardPage />}</RequireAuth>}
+        />
+        <Route
+          path="/garage/:garageId/profile"
+          element={<RequireAuth>{() => <OwnProfilePage />}</RequireAuth>}
         />
         <Route
           path="/garage/:garageId/requests/:requestId"

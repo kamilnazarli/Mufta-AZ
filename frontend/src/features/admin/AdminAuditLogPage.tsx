@@ -24,7 +24,11 @@ const ACTIONS: Record<string, string> = {
   "garage.created": "created the garage",
   "garage.verified": "verified the garage",
   "garage.suspended": "suspended the garage",
-  "garage.services_set": "changed the garage's services",
+  "garage.services_set": "changed the services of",
+  "garage.profile_updated": "changed the profile of",
+  "garage.hours_set": "changed the working hours of",
+  "garage.requests_paused": "paused new requests for",
+  "garage.requests_resumed": "resumed new requests for",
   "user.disabled": "disabled the account",
   "user.enabled": "enabled the account",
   "review.hidden": "hid a review",
@@ -65,7 +69,7 @@ export function describeAuditEntry(entry: AuditEntry): { summary: string; note: 
   return { summary, note: text(d.reason) ?? text(d.note), to };
 }
 
-/** /admin/audit-log: every admin action, newest first. Admins only (the API enforces it). */
+/** /admin/audit-log: every admin action and garage owners' profile changes, newest first. Admins only (the API enforces it). */
 export function AdminAuditLogPage({ user }: { user: User }) {
   const [entityType, setEntityType] = useState<AuditEntityType | "">("");
   if (user.role !== "ADMIN") return <Navigate to="/" replace />;

@@ -89,6 +89,7 @@ phases: (1) navigation, garage discovery and profiles, demo data;
 | Editing a request (2026-12-15) | The customer can edit the **title, description and exact address** only while the request is `OPEN` and **no offer** has been sent. Car, service, location and recipients are fixed. |
 | Messages (2026-12-15) | Any logged-in user can message a **verified garage**, or **another user** reached from a community post or comment. Garage staff answer as the garage. Rate-limited; either side can **block** a conversation. Phones and emails stay hidden. |
 | Community posts (2026-12-15) | Title, text, a **topic** (a service category) and optionally the car's make, model and year. Text only until D-20. Comments, likes, reports; admins hide posts or comments. |
+| Garage self-management (2026-12-16) | Only the garage's **`OWNER`** edits: description, public phone, email and website, working hours, services with starting prices and service radius, and the **pause new requests** switch. `STAFF` members can read the profile. **Name, address and map location stay admin-only.** Managing staff accounts stays CLI-only. While paused, customers cannot choose the garage and it cannot send new offers (eligibility, §8); offers already sent and bookings continue. |
 | Notifications (2026-12-15) | In-app only (bell with unread count). Customer: new offer, booking status changes, extra work proposed, repair marked done, dispute decided. Garage: new request, offer accepted, extra work answered, repair confirmed or disputed, new review. Everyone: new message, comment on your post. |
 
 ### Non-goals (MVP)
@@ -264,7 +265,7 @@ user's memberships.
 | Propose additional work | — | ✅ own garage booking | read all |
 | Approve / reject additional work | ✅ own booking | — | — |
 | Write review | ✅ own completed booking | read own garage | hide/unhide |
-| Edit garage profile | — | `OWNER` of garage | ✅ |
+| Edit garage profile: description, contacts, hours, services and prices, radius, pause new requests (**built**) | — | `OWNER` of the garage (`STAFF`: read only; others `404`) | ✅ via admin screens; name and location admin-only |
 | Verify / suspend garage, create a garage and its owner, set its services (**built**) | — | — | ✅ |
 | Disable / enable a customer or garage-staff account (**built**) | — | — | ✅ (not admin accounts) |
 | Read the audit log (**built**) | — | — | ✅ |
@@ -387,7 +388,7 @@ it is data, so changing it needs no code change.
 | service_radius_km | numeric(5,1), default 15 | `CHECK` > 0; for request matching (Phase 3) |
 | verification_status | varchar | `PENDING` \| `VERIFIED` \| `SUSPENDED` |
 | is_demo | bool | Fictional demo garage (§14.1); never `VERIFIED` |
-| is_accepting_requests | bool | Simple availability toggle; full definition **OPEN** (D-5) |
+| is_accepting_requests | bool | Simple availability toggle the owner switches in the workspace (**built**); full availability definition **OPEN** (D-5) |
 
 #### `garage_working_hours` (built)
 `(garage_id, weekday)` primary key, weekday 0 = Monday; `opens_at`,
@@ -610,7 +611,8 @@ See §13.
 #### `audit_log` (append-only, built)
 `actor_id` (FK users, nullable: `NULL` for the command-line tools),
 `action` (`garage.created`, `garage.verified`, `garage.suspended`,
-`garage.services_set`, `user.disabled`, `user.enabled`, `review.hidden`,
+`garage.services_set`, `garage.profile_updated`, `garage.hours_set`,
+`garage.requests_paused`, `garage.requests_resumed`, `user.disabled`, `user.enabled`, `review.hidden`,
 `review.shown`, `service_category.created`, `service_category.updated`,
 `service_category.hidden`, `service_category.shown`, `community_report.resolved`,
 `community_report.content_shown`, `dispute.resolved`; the database checks
@@ -985,7 +987,8 @@ complete) are idempotent by design, as described in §7.3.
 | Garages (public, **built**) | `GET /service-categories`; `GET /garages` (filters `q`, `city`, `category`, `min_rating`, `sort=rating\|price\|distance`, optional `lat`/`lon`, paginated); `GET /garages/cities`; `GET /garages/{slug}` (profile; optional `lat`/`lon` adds the distance) |
 | Garage questions (**built**) | `GET /garages/{slug}/questions` (public); `POST /garages/{slug}/questions` (logged in, CSRF, 10 per user per hour); `POST /garages/{slug}/questions/{id}/answer` (`GARAGE_STAFF` member of that garage) |
 | Saved garages (**built**) | `GET /users/me/saved-garages`; `PUT` and `DELETE /users/me/saved-garages/{garage_id}` (idempotent); `GET /users/me/garages` (own memberships) |
-| Garage management | `GET/PATCH /garage/{garage_id}/profile`, membership management (`OWNER`) |
+| Garage profile (**built**) | `GET /garage/{garage_id}/profile` (any member; `my_role`, `can_edit`, read-only name and location); owner only (`STAFF`: 403 `owner_only`; non-members: 404): `PATCH /garage/{garage_id}/profile` (`{description?, phone?, email?, website?, is_accepting_requests?}`; only fields sent change, `null` clears; website must be `http(s)://`), `PUT /garage/{garage_id}/working-hours` (`{working_hours: [{weekday, opens_at, closes_at}]}`; a day left out is closed; `invalid_hours`, `duplicate_weekday`), `PUT /garage/{garage_id}/services` (`{services: [{category_code, starting_price}], service_radius_km}`; price an AZN string or `null` for "on request", at most 100 000; active categories only, a hidden one stays on the garage; `unknown_category`, `duplicate_category`, `invalid_radius`). Each returns the profile, is safe to repeat and is audited only when something changed. |
+| Garage membership management | Not built: stays CLI-only (owner, 2026-12-16) |
 | Attachments | `GET /attachments/{id}` |
 | Notifications (**built**) | `GET /notifications?unread=`, `GET /notifications/unread-count`, `POST /notifications/{id}/read` (204), `POST /notifications/read-all` (204). Only your own. |
 | Community (**built**) | `GET /community/posts?category_id&q` and `GET /community/posts/{id}` (public; the post carries its first 50 comments and `comment_count`); `GET /community/posts/{id}/comments` (public, paged, oldest first); `POST /community/posts`, `POST /community/posts/{id}/comments` (customers and garage staff); `PUT` and `DELETE /community/posts/{id}/like`; `POST /community/posts/{id}/report` and `POST /community/comments/{id}/report` (201 new, 200 repeat) |
@@ -1281,9 +1284,10 @@ in-app notifications, community and messages.
    services), `/admin/users` (disable, enable) and `/admin/audit-log`;
    every admin action is audited (§5, §10). What suspension does to live
    offers and bookings waits for **D-22**.
-3. **Garage self-management**: staff edit their profile, services,
-   starting prices and working hours; the owner manages staff
-   (`/garage/{garage_id}/profile`, memberships).
+3. ~~**Garage self-management**~~ **done 2026-12-16**: the owner edits
+   the description, contacts, working hours, services with starting
+   prices, radius, and pauses new requests at `/garage/{garage_id}/profile`
+   (§1.1, §10). Managing staff accounts stays CLI-only.
 4. ~~**Admin service categories** (`/admin/service-categories`)~~ **done
    2026-12-16**: add, rename, reorder, hide and show, audited. The pilot
    list itself still needs D-6.
@@ -1326,5 +1330,6 @@ in-app notifications, community and messages.
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
 | 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
 | 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |
+| 0.13 | 2026-12-16 | Owner decision on garage self-management recorded (§1.1, §4). §17 item 3 done: garage profile endpoints (§10), the workspace **Garage profile** page, four new audit actions (§5); admin `garage.services_set` entries now carry the garage name. |
 | 0.12 | 2026-12-16 | §17 item 4 done: admin service categories API and `/admin/categories` screen; four `service_category.*` audit actions (§2, §5, §10). |
 | 0.11 | 2026-12-16 | §17 item 2 done: admin garages and users screens and API, `audit` module with the append-only `audit_log` (§2, §4, §5, §10, §14). New open decision D-22 (suspension). §10 Idempotency marked **Proposed** (it was documented but never built); §14 CI row no longer lists eslint, which is not configured. |

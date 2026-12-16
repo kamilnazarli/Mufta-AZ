@@ -138,6 +138,13 @@ PostgreSQL is the sole operational relational database for this project.
     -   In-app notifications (a bell with an unread count) for the
         repair workflow, new messages and comments on your posts. No
         email, SMS or push until D-4.
+-   Garage self-management (owner decision, 2026-12-16; details in
+    `DESIGN.md` §1.1): only the garage's `OWNER` edits its description,
+    public phone, email and website, working hours, services with
+    starting prices, service radius, and pauses or resumes new
+    requests. `STAFF` members read the profile only. Name, address and
+    map location stay admin-only. Staff (membership) management stays
+    CLI-only.
 -   Country: Azerbaijan. Maps open on Baku and stay within Azerbaijan;
     locations outside it are refused (`DESIGN.md` §8.1). Times are Baku
     time, phones +994, prices AZN.

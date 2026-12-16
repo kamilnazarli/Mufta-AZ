@@ -269,6 +269,7 @@ def set_services_by_id(
         entity_type=AuditEntity.GARAGE,
         entity_id=garage.id,
         details={
+            "name": garage.name,
             "categories": sorted(codes),
             "service_radius_km": str(garage.service_radius_km),
         },
