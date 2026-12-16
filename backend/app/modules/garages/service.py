@@ -19,6 +19,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.core.geo import in_azerbaijan
 from app.modules.accounts import service as accounts
+from app.modules.audit import service as audit
+from app.modules.audit.domain import AuditAction, AuditEntity
 from app.modules.garages import repository
 from app.modules.garages.domain import (
     MembershipRole,
@@ -312,14 +314,33 @@ def set_review_hidden(
     if review is None:
         db.rollback()
         raise AppError(404, "not_found", "Review not found.")
-    if reason is None:
+    if reason is None and review.hidden_at is not None:
         review.hidden_at = review.hidden_by_id = review.hidden_reason = None
-    elif review.hidden_at is None:
+        _audit_review(db, admin_id, review, AuditAction.REVIEW_SHOWN, {})
+    elif reason is not None and review.hidden_at is None:
         review.hidden_at, review.hidden_by_id, review.hidden_reason = now, admin_id, reason
+        _audit_review(db, admin_id, review, AuditAction.REVIEW_HIDDEN, {"reason": reason})
     db.commit()
     garage = db.get_one(Garage, review.garage_id)  # NOT NULL foreign key
     names = accounts.public_names(db, [review.author_id] if review.author_id else [])
     return _admin_review(review, garage, names)
+
+
+def _audit_review(
+    db: Session,
+    admin_id: uuid.UUID,
+    review: GarageReview,
+    action: AuditAction,
+    details: dict[str, str],
+) -> None:
+    audit.record(
+        db,
+        actor_id=admin_id,
+        action=action,
+        entity_type=AuditEntity.REVIEW,
+        entity_id=review.id,
+        details={"garage_id": str(review.garage_id), **details},
+    )
 
 
 def list_questions(

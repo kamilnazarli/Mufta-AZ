@@ -272,4 +272,4 @@ def resolve_report(
     responses={404: {"description": "No such report"}},
 )
 def unhide_reported(report_id: uuid.UUID, db: DbDep, user: AdminDep) -> service.ReportView:
-    return service.unhide_reported(db, report_id=report_id)
+    return service.unhide_reported(db, admin_id=user.id, report_id=report_id)

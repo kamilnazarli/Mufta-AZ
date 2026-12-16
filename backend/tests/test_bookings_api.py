@@ -355,6 +355,13 @@ def test_dispute_goes_to_the_admin_who_sends_it_back_to_repair(market: Market) -
     assert other.status_code == 409
     assert market.admin.get("/admin/disputes").json()["total"] == 0
     assert market.admin.get("/admin/disputes", params={"status": "RESOLVED"}).json()["total"] == 1
+    # The decision is audited once, even though it was sent twice.
+    audit = market.admin.get("/admin/audit-log", params={"entity_type": "dispute"}).json()
+    assert [(e["action"], e["entity_id"]) for e in audit["items"]] == [
+        ("dispute.resolved", dispute["id"])
+    ]
+    assert audit["items"][0]["details"]["resolution"] == "BACK_TO_REPAIR"
+    assert audit["items"][0]["actor_id"] == str(market.admin.user_id)
 
     # The garage fixes it and marks it done again; the customer confirms.
     assert _status(market, booking_id, "AWAITING_CONFIRMATION").status_code == 200
@@ -491,6 +498,12 @@ def test_admin_hides_a_review_from_the_page_and_the_rating(market: Market) -> No
     shown = market.admin.post(f"/admin/reviews/{review_id}/unhide")
     assert shown.json()["hidden_at"] is None
     assert market.customer.client.get(f"/api/v1/garages/{slug}").json()["rating"]["count"] == 1
+    assert market.admin.post(f"/admin/reviews/{review_id}/unhide").status_code == 200
+
+    # One entry per change; repeats are not audited.
+    audit = market.admin.get("/admin/audit-log", params={"entity_id": review_id}).json()
+    assert [e["action"] for e in audit["items"]] == ["review.shown", "review.hidden"]
+    assert audit["items"][1]["details"]["reason"] == "Insults staff"
 
 
 def test_only_admins_moderate_reviews(market: Market) -> None:

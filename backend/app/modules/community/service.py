@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.modules.accounts import service as accounts
+from app.modules.audit import service as audit
+from app.modules.audit.domain import AuditAction, AuditEntity
 from app.modules.community import repository
 from app.modules.community.domain import (
     COMMENTS_PAGE_SIZE,
@@ -301,6 +303,14 @@ def resolve_report(
 
     if action is ReportAction.HIDE and target.hidden_at is None:
         target.hidden_at, target.hidden_by_id, target.hidden_reason = now, admin_id, note
+    audit.record(
+        db,
+        actor_id=admin_id,
+        action=AuditAction.REPORT_RESOLVED,
+        entity_type=AuditEntity.COMMUNITY_REPORT,
+        entity_id=current.id,
+        details={**_report_target(current), "resolution": action.value, "note": note},
+    )
     repository.resolve_open_reports(
         db,
         post_id=current.post_id,
@@ -317,7 +327,7 @@ def resolve_report(
     return _report_view(db, current)
 
 
-def unhide_reported(db: Session, *, report_id: uuid.UUID) -> ReportView:
+def unhide_reported(db: Session, *, admin_id: uuid.UUID, report_id: uuid.UUID) -> ReportView:
     """Show the post or comment behind a report again. Safe to repeat.
 
     The report keeps its recorded decision; only the content's visibility changes.
@@ -334,12 +344,27 @@ def unhide_reported(db: Session, *, report_id: uuid.UUID) -> ReportView:
     if target is None:
         db.rollback()
         raise AppError(404, "not_found", "Report not found.")
-    target.hidden_at = target.hidden_by_id = target.hidden_reason = None
+    if target.hidden_at is not None:
+        target.hidden_at = target.hidden_by_id = target.hidden_reason = None
+        audit.record(
+            db,
+            actor_id=admin_id,
+            action=AuditAction.REPORT_CONTENT_SHOWN,
+            entity_type=AuditEntity.COMMUNITY_REPORT,
+            entity_id=found.id,
+            details=_report_target(found),
+        )
     db.commit()
     return _report_view(db, found)
 
 
 # --- Helpers --------------------------------------------------------------------
+
+
+def _report_target(report: CommunityReport) -> dict[str, str]:
+    if report.post_id is not None:
+        return {"post_id": str(report.post_id)}
+    return {"comment_id": str(report.comment_id)}
 
 
 def _visible_post(db: Session, post_id: uuid.UUID) -> CommunityPost:

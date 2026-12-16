@@ -8,6 +8,7 @@ from app.core.origin_check import OriginCheckMiddleware
 from app.core.request_id import RequestIdMiddleware
 from app.modules.accounts import api as accounts_api
 from app.modules.accounts.rate_limits import AccountLimiters
+from app.modules.audit import api as audit_api
 from app.modules.bookings import api as bookings_api
 from app.modules.community import api as community_api
 from app.modules.garages import api as garages_api
@@ -43,11 +44,14 @@ def create_app() -> FastAPI:
     # Domain module routers (app/modules/<module>/api.py) are registered here.
     app.include_router(accounts_api.router, prefix=API_PREFIX)
     app.include_router(accounts_api.users_router, prefix=API_PREFIX)
+    app.include_router(accounts_api.admin_router, prefix=API_PREFIX)
+    app.include_router(audit_api.router, prefix=API_PREFIX)
     app.include_router(vehicles_api.router, prefix=API_PREFIX)
     app.include_router(garages_api.categories_router, prefix=API_PREFIX)
     app.include_router(garages_api.router, prefix=API_PREFIX)
     app.include_router(garages_api.me_router, prefix=API_PREFIX)
     app.include_router(garages_api.admin_router, prefix=API_PREFIX)
+    app.include_router(garages_api.admin_garages_router, prefix=API_PREFIX)
     app.include_router(repair_requests_api.router, prefix=API_PREFIX)
     app.include_router(repair_requests_api.garage_router, prefix=API_PREFIX)
     app.include_router(bookings_api.accept_router, prefix=API_PREFIX)

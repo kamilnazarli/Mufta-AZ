@@ -11,9 +11,11 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.core.schemas import MoneyFromQepik
+from app.modules.accounts.schemas import Email, FullName, Password, Phone
 from app.modules.garages.domain import (
     ANSWER_MAX_LENGTH,
     HIDE_REASON_MAX_LENGTH,
+    NAME_MAX_LENGTH,
     QUESTION_MAX_LENGTH,
     QUESTION_MIN_LENGTH,
 )
@@ -159,3 +161,87 @@ class AnswerQuestionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     answer: AnswerText
+
+
+# --- Admin: garages -----------------------------------------------------------------
+
+
+class AdminMemberResponse(_FromView):
+    user_id: uuid.UUID
+    full_name: str
+    role: str
+
+
+class AdminGarageResponse(_FromView):
+    id: uuid.UUID
+    slug: str
+    name: str
+    description: str | None
+    phone: str | None = Field(description="Public business phone")
+    email: str | None = Field(description="Public business email")
+    address_line: str
+    city: str
+    district: str | None
+    latitude: float
+    longitude: float
+    service_radius_km: float
+    verification_status: str = Field(description="PENDING, VERIFIED or SUSPENDED")
+    is_demo: bool
+    is_accepting_requests: bool
+    created_at: datetime
+    category_codes: list[str] = Field(description="Service categories the garage offers")
+    members: list[AdminMemberResponse]
+
+
+GarageName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NAME_MAX_LENGTH)
+]
+Line255 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+Line80 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+Description = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+]
+
+
+class NewOwnerRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Email = Field(description="Login email of the owner's new garage-staff account")
+    full_name: FullName
+    password: Password = Field(
+        description="Initial password; hand it to the owner privately (no email yet, D-4)"
+    )
+
+
+class CreateGarageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: GarageName
+    description: Description | None = None
+    phone: Phone | None = Field(default=None, description="Public business phone, +994…")
+    email: Email | None = Field(default=None, description="Public business email")
+    address_line: Line255
+    city: Line80
+    district: Line80 | None = None
+    latitude: float = Field(ge=-90, le=90, description="Must be in Azerbaijan")
+    longitude: float = Field(ge=-180, le=180, description="Must be in Azerbaijan")
+    owner: NewOwnerRequest
+
+
+class SuspendGarageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)
+    ] = Field(description="Why the garage is suspended; kept in the audit log")
+
+
+class SetServicesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category_codes: list[Annotated[str, StringConstraints(max_length=40)]] = Field(
+        max_length=50, description="Codes of active service categories; replaces the current set"
+    )
+    service_radius_km: float | None = Field(
+        default=None, gt=0, le=500, description="Leave out to keep the current radius"
+    )
