@@ -557,6 +557,15 @@ def close_request(db: Session, *, request_id: uuid.UUID) -> None:
         request.status = RequestStatus.CLOSED.value
 
 
+def open_requests_by_category(db: Session) -> dict[uuid.UUID, int]:
+    """How many OPEN requests each service category has (categories with none are left out).
+
+    The admin category screen uses it: hiding a category would leave its open
+    requests unable to receive offers (DESIGN.md §8 eligibility needs an active category).
+    """
+    return repository.open_counts_by_category(db)
+
+
 def requests_by_id(db: Session, request_ids: list[uuid.UUID]) -> dict[uuid.UUID, RequestView]:
     """Full request views (with the exact address). The caller authorizes access."""
     found = repository.requests_by_id(db, request_ids)
