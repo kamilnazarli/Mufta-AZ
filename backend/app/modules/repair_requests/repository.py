@@ -12,7 +12,7 @@ from datetime import datetime
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.modules.repair_requests.domain import QuotationStatus
+from app.modules.repair_requests.domain import QuotationStatus, RequestStatus
 from app.modules.repair_requests.models import (
     Quotation,
     QuotationItem,
@@ -241,3 +241,12 @@ def requests_by_id(db: Session, request_ids: Iterable[uuid.UUID]) -> dict[uuid.U
     if not ids:
         return {}
     return {r.id: r for r in db.scalars(select(RepairRequest).where(RepairRequest.id.in_(ids)))}
+
+
+def open_counts_by_category(db: Session) -> dict[uuid.UUID, int]:
+    rows = db.execute(
+        select(RepairRequest.service_category_id, func.count())
+        .where(RepairRequest.status == RequestStatus.OPEN.value)
+        .group_by(RepairRequest.service_category_id)
+    )
+    return {category_id: count for category_id, count in rows}
