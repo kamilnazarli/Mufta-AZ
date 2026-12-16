@@ -72,7 +72,15 @@ export function GarageDashboardPage() {
   const [filter, setFilter] = useState<RequestStatus | "">("OPEN");
 
   return (
-    <Page title="Garage workspace" intro="Requests customers sent to your garage, your offers and your bookings.">
+    <Page
+      title="Garage workspace"
+      intro="Requests customers sent to your garage, your offers and your bookings."
+      actions={
+        <Button asChild variant="outline">
+          <Link to={`/garage/${garageId}/profile`}>Garage profile</Link>
+        </Button>
+      }
+    >
       <div role="tablist" aria-label="Workspace" className="flex gap-2">
         {(["requests", "offers", "bookings"] as const).map((t) => (
           <Button

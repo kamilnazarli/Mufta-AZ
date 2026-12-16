@@ -53,6 +53,7 @@ def create_app() -> FastAPI:
     app.include_router(garages_api.admin_router, prefix=API_PREFIX)
     app.include_router(garages_api.admin_garages_router, prefix=API_PREFIX)
     app.include_router(garages_api.admin_categories_router, prefix=API_PREFIX)
+    app.include_router(garages_api.workspace_router, prefix=API_PREFIX)
     app.include_router(repair_requests_api.router, prefix=API_PREFIX)
     app.include_router(repair_requests_api.garage_router, prefix=API_PREFIX)
     app.include_router(bookings_api.accept_router, prefix=API_PREFIX)
