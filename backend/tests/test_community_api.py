@@ -243,3 +243,106 @@ def test_comments_come_in_pages(market: Market, monkeypatch: pytest.MonkeyPatch)
     assert ([c["body"] for c in rest["items"]], rest["total"]) == (["Answer 3"], 3)
     missing = market.customer.client.get(f"{API}/community/posts/{uuid.uuid4()}/comments")
     assert missing.status_code == 404
+
+
+# --- Authors delete their own posts and comments (owner decision 2026-12-17) ----------
+
+
+def _comment(market: Market, post_id: str, actor: Any, body: str) -> dict[str, Any]:
+    response = actor.post(f"/community/posts/{post_id}/comments", {"body": body})
+    assert response.status_code == 201, response.text
+    comment: dict[str, Any] = next(c for c in response.json()["comments"] if c["body"] == body)
+    return comment
+
+
+def test_author_deletes_their_post_with_its_comments(market: Market) -> None:
+    keep = _post(market, title="Keep this one").json()["id"]
+    post_id = _post(market).json()["id"]
+    _comment(market, post_id, market.staff_a, "Probably light rust.")
+
+    deleted = market.customer.delete(f"/community/posts/{post_id}")
+
+    assert deleted.status_code == 204, deleted.text
+    listing = market.other_customer.get("/community/posts").json()
+    assert [p["id"] for p in listing["items"]] == [keep]
+    for actor in (market.customer, market.other_customer, market.staff_a):
+        assert actor.get(f"/community/posts/{post_id}").status_code == 404
+        assert actor.get(f"/community/posts/{post_id}/comments").status_code == 404
+    # Nobody can comment, like or report it any more; deleting again is fine.
+    assert (
+        market.staff_a.post(
+            f"/community/posts/{post_id}/comments", {"body": "Still there?"}
+        ).status_code
+        == 404
+    )
+    assert market.other_customer.put(f"/community/posts/{post_id}/like").status_code == 404
+    report = market.other_customer.post(f"/community/posts/{post_id}/report", {"reason": "Spam"})
+    assert report.status_code == 404
+    assert market.customer.delete(f"/community/posts/{post_id}").status_code == 204
+    # A conversation cannot be started from it either.
+    started = market.other_customer.post("/conversations", {"via_post_id": post_id})
+    assert started.status_code == 404, started.text
+
+
+def test_author_deletes_their_comment(market: Market) -> None:
+    post_id = _post(market).json()["id"]
+    mine = _comment(market, post_id, market.staff_a, "Light rust, normal.")
+    theirs = _comment(market, post_id, market.other_customer, "Same on my car.")
+
+    deleted = market.staff_a.delete(f"/community/comments/{mine['id']}")
+
+    assert deleted.status_code == 204, deleted.text
+    post = market.customer.get(f"/community/posts/{post_id}").json()
+    assert [c["id"] for c in post["comments"]] == [theirs["id"]]
+    assert post["comment_count"] == 1
+    assert market.staff_a.delete(f"/community/comments/{mine['id']}").status_code == 204
+    reported = market.customer.post(f"/community/comments/{mine['id']}/report", {"reason": "x" * 5})
+    assert reported.status_code == 404
+
+
+def test_only_the_author_deletes(market: Market) -> None:
+    post_id = _post(market).json()["id"]
+    comment = _comment(market, post_id, market.staff_a, "Light rust, normal.")
+
+    for path, author in (
+        (f"/community/posts/{post_id}", market.customer),
+        (f"/community/comments/{comment['id']}", market.staff_a),
+    ):
+        for other in (market.other_customer, market.staff_b):
+            refused = other.delete(path)
+            assert refused.status_code == 403, path
+            assert error(refused) == "not_author"
+        assert market.admin.delete(path).status_code == 403  # admins hide, they do not delete
+        anonymous = market.customer.client.__class__(market.customer.client.app)
+        assert anonymous.delete(f"{API}{path}").status_code == 401
+        no_csrf = author.client.delete(f"{API}{path}")
+        assert error(no_csrf) == "csrf_failed"
+    assert market.customer.get(f"/community/posts/{post_id}").json()["comment_count"] == 1
+    assert market.customer.delete(f"/community/posts/{uuid.uuid4()}").status_code == 404
+    assert market.customer.delete(f"/community/comments/{uuid.uuid4()}").status_code == 404
+    # Someone else's post that is gone looks like any missing post.
+    market.customer.delete(f"/community/posts/{post_id}")
+    assert market.other_customer.delete(f"/community/posts/{post_id}").status_code == 404
+
+
+def test_deleted_content_stays_in_the_report_queue(market: Market) -> None:
+    post_id = _post(market, title="Cheap parts here").json()["id"]
+    market.other_customer.post(f"/community/posts/{post_id}/report", {"reason": "Advertising"})
+
+    market.customer.delete(f"/community/posts/{post_id}")
+
+    queue = market.admin.get("/admin/community-reports").json()
+    assert queue["total"] == 1
+    report = queue["items"][0]
+    assert report["content"]["title"] == "Cheap parts here"
+    assert report["content"]["deleted_by_author"] is True
+    assert report["content"]["hidden"] is False
+    # The admin can still decide it; showing it again does not undo the deletion.
+    hidden = market.admin.post(
+        f"/admin/community-reports/{report['id']}/resolve", {"action": "HIDE", "note": "Ads"}
+    )
+    assert hidden.status_code == 200, hidden.text
+    shown = market.admin.post(f"/admin/community-reports/{report['id']}/unhide")
+    assert shown.json()["content"]["hidden"] is False
+    assert shown.json()["content"]["deleted_by_author"] is True
+    assert market.other_customer.get(f"/community/posts/{post_id}").status_code == 404

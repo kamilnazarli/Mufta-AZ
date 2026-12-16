@@ -68,6 +68,8 @@ class CommunityPost(UUIDPrimaryKey, Timestamps, Base):
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
     )
     hidden_reason: Mapped[str | None] = mapped_column(String(REASON_MAX_LENGTH), nullable=True)
+    # Set when the author deletes it: hidden from everyone, kept for moderation.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CommunityComment(UUIDPrimaryKey, Base):
@@ -94,6 +96,8 @@ class CommunityComment(UUIDPrimaryKey, Base):
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
     )
     hidden_reason: Mapped[str | None] = mapped_column(String(REASON_MAX_LENGTH), nullable=True)
+    # Set when the author deletes it: hidden from everyone, kept for moderation.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CommunityLike(Base):

@@ -105,6 +105,9 @@ function ReportItem({ report, onDecided }: { report: CommunityReport; onDecided:
             {content.title}
           </Link>
           <p className="mt-1 whitespace-pre-line text-slate-700">{content.text}</p>
+          {content.deleted_by_author ? (
+            <p className="mt-2 text-xs font-semibold text-slate-500">Deleted by the author · hidden from everyone</p>
+          ) : null}
         </blockquote>
         {report.status === "OPEN" ? (
           <div className="mt-3 flex flex-wrap gap-2">

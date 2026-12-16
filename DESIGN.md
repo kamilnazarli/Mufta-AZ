@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.8: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community and messages built (§5, §6, §7.6, §8, §10); the rest is pending project-owner review |
+| **Status** | Draft v0.14: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community and messages built (§5, §6, §7.6, §8, §10); the rest is pending project-owner review |
 | **Date** | 2026-12-13 |
 | **Scope** | MVP / Baku pilot |
 | **Related** | [`CLAUDE.md`](CLAUDE.md) (standing rules and confirmed decisions) |
@@ -89,6 +89,7 @@ phases: (1) navigation, garage discovery and profiles, demo data;
 | Editing a request (2026-12-15) | The customer can edit the **title, description and exact address** only while the request is `OPEN` and **no offer** has been sent. Car, service, location and recipients are fixed. |
 | Messages (2026-12-15) | Any logged-in user can message a **verified garage**, or **another user** reached from a community post or comment. Garage staff answer as the garage. Rate-limited; either side can **block** a conversation. Phones and emails stay hidden. |
 | Community posts (2026-12-15) | Title, text, a **topic** (a service category) and optionally the car's make, model and year. Text only until D-20. Comments, likes, reports; admins hide posts or comments. |
+| Deleting your own community content (2026-12-16) | Authors delete their own posts and comments. Deleted content disappears for everyone (deleting a post removes its comments from view) but stays in the database for moderation: admins still see it in reports, marked "deleted by the author". Admins cannot restore it. Erasing personal data on request is a separate privacy question. |
 | Garage self-management (2026-12-16) | Only the garage's **`OWNER`** edits: description, public phone, email and website, working hours, services with starting prices and service radius, and the **pause new requests** switch. `STAFF` members can read the profile. **Name, address and map location stay admin-only.** Managing staff accounts stays CLI-only. While paused, customers cannot choose the garage and it cannot send new offers (eligibility, §8); offers already sent and bookings continue. |
 | Notifications (2026-12-15) | In-app only (bell with unread count). Customer: new offer, booking status changes, extra work proposed, repair marked done, dispute decided. Garage: new request, offer accepted, extra work answered, repair confirmed or disputed, new review. Everyone: new message, comment on your post. |
 
@@ -579,6 +580,8 @@ are **OPEN** (D-4).
   `car_year`. Comments: `post_id`, `author_id`, `author_role`, `body`
   (≤ 2000). Both carry `hidden_at`, `hidden_by_id`, `hidden_reason`
   (CHECK: all set or none); hidden content is left out for everyone.
+  Both carry `deleted_at`, set when the author deletes it: left out for
+  everyone like hidden content, kept for the report queue.
 - Likes: primary key `(post_id, user_id)`; like and unlike are idempotent.
 - Reports: exactly one of `post_id` or `comment_id` (CHECK), `reason`,
   `status` (`OPEN`, `RESOLVED`), `resolution` (`HIDE`, `DISMISS`),
@@ -991,7 +994,7 @@ complete) are idempotent by design, as described in §7.3.
 | Garage membership management | Not built: stays CLI-only (owner, 2026-12-16) |
 | Attachments | `GET /attachments/{id}` |
 | Notifications (**built**) | `GET /notifications?unread=`, `GET /notifications/unread-count`, `POST /notifications/{id}/read` (204), `POST /notifications/read-all` (204). Only your own. |
-| Community (**built**) | `GET /community/posts?category_id&q` and `GET /community/posts/{id}` (public; the post carries its first 50 comments and `comment_count`); `GET /community/posts/{id}/comments` (public, paged, oldest first); `POST /community/posts`, `POST /community/posts/{id}/comments` (customers and garage staff); `PUT` and `DELETE /community/posts/{id}/like`; `POST /community/posts/{id}/report` and `POST /community/comments/{id}/report` (201 new, 200 repeat) |
+| Community (**built**) | `GET /community/posts?category_id&q` and `GET /community/posts/{id}` (public; the post carries its first 50 comments and `comment_count`); `GET /community/posts/{id}/comments` (public, paged, oldest first); `POST /community/posts`, `POST /community/posts/{id}/comments` (customers and garage staff); `PUT` and `DELETE /community/posts/{id}/like`; `POST /community/posts/{id}/report` and `POST /community/comments/{id}/report` (201 new, 200 repeat); `DELETE /community/posts/{id}` and `DELETE /community/comments/{id}` (author only, 204, repeat is a no-op; anyone else gets 403 `not_author`) |
 | Messages (**built**) | `GET /conversations`; `POST /conversations` (`{garage_id}` of a verified garage, or `{via_post_id}` / `{via_comment_id}`; 201 new, 200 existing; `cannot_message_self`); `GET /conversations/{id}` (marks read; the latest 50 messages and `has_earlier`); `GET /conversations/{id}/messages?before={message_id}` (the 50 before that message; does not mark read); `POST /conversations/{id}/messages` (`conversation_blocked`); `POST /conversations/{id}/block` and `/unblock` (`not_blocked_by_you`). Not your conversation: 404. |
 | Moderation (admin, **built**) | `GET /admin/reviews?hidden=`, `POST /admin/reviews/{id}/hide` (`{reason}`), `POST /admin/reviews/{id}/unhide`; hidden reviews leave the garage's rating and lists. `GET /admin/community-reports?status=`, `POST /admin/community-reports/{id}/resolve` (`HIDE` or `DISMISS`, with a note; a different second decision is 409 `report_resolved`); `POST /admin/community-reports/{id}/unhide` shows the post or comment again (safe to repeat; the report keeps its decision). |
 | Assistant | `POST /assistant/ask` |
@@ -1254,7 +1257,7 @@ these may be implemented until the owner decides them.
 | D-19 | Contact disclosure: exact address and phone shown to the garage only after booking | Privacy, garage UX | Yes (proposed). **Decided 2026-12-10** that a user's own phone and email are never public; contact goes through in-app messages. |
 | D-20 | Photo storage and image dependencies (Pillow, MinIO + boto3 not approved) | §9, all uploads (community, requests, progress) | **Open**: needed before Phase 2 |
 | D-21 | Map tile provider for production | Map pages | Public OpenStreetMap tiles in development. Their usage policy does not allow heavy production traffic; choose a provider before launch. |
-| D-22 | What suspending a garage does to offers already sent, bookings in progress, and its staff's logins and messages | `accept_quotation` eligibility check, booking actions, messaging | **Open** (raised 2026-12-16). Today suspension only removes the garage from listings and new requests: a customer can still accept an offer it sent before, and its staff keep working their bookings. |
+| D-22 | What suspending a garage does to offers already sent, bookings in progress, and its staff's logins and messages | `accept_quotation` eligibility check, booking actions, messaging | **Partly decided** (owner, 2026-12-16): a suspended garage is removed from search and from new requests (as built). Still open: whether a customer can accept an offer it sent before, whether its staff keep working bookings in progress, and its logins and messages. Today both still work. |
 
 ---
 
@@ -1293,9 +1296,8 @@ in-app notifications, community and messages.
    list itself still needs D-6.
 5. **Phase 4 follow-ups**: ~~admins show hidden posts and comments
    again; paging for comments and long conversations~~ **done
-   2026-12-16**. Still to do: authors delete their own posts and
-   comments (how deletion works needs the owner's choice: removed for
-   everyone but kept for moderation, or erased).
+   2026-12-16**; authors delete their own posts and comments (removed
+   for everyone, kept for moderation) **done 2026-12-16**.
 6. **Azerbaijani and English** in the web client (§12). Needs approval
    of an i18n library first (CLAUDE.md §10).
 
@@ -1330,6 +1332,7 @@ in-app notifications, community and messages.
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
 | 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
 | 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |
+| 0.14 | 2026-12-16 | Owner decisions: authors delete their own community content (§1.1), D-22 partly decided. §17 item 5 done: `deleted_at` on posts and comments (§5), `DELETE` endpoints (§10), delete buttons in the web client, "deleted by the author" in the admin report queue. |
 | 0.13 | 2026-12-16 | Owner decision on garage self-management recorded (§1.1, §4). §17 item 3 done: garage profile endpoints (§10), the workspace **Garage profile** page, four new audit actions (§5); admin `garage.services_set` entries now carry the garage name. |
 | 0.12 | 2026-12-16 | §17 item 4 done: admin service categories API and `/admin/categories` screen; four `service_category.*` audit actions (§2, §5, §10). |
 | 0.11 | 2026-12-16 | §17 item 2 done: admin garages and users screens and API, `audit` module with the append-only `audit_log` (§2, §4, §5, §10, §14). New open decision D-22 (suspension). §10 Idempotency marked **Proposed** (it was documented but never built); §14 CI row no longer lists eslint, which is not configured. |

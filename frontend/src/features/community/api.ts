@@ -61,6 +61,7 @@ export type CommunityReport = {
     text: string;
     author_name: string;
     hidden: boolean;
+    deleted_by_author: boolean;
   };
 };
 
@@ -78,6 +79,8 @@ export const communityApi = {
   comment: (postId: string, body: string) => apiPost<PostDetail>(`/community/posts/${enc(postId)}/comments`, { body }),
   like: (postId: string, liked: boolean) =>
     liked ? apiPut<Post>(`/community/posts/${enc(postId)}/like`) : apiDelete<Post>(`/community/posts/${enc(postId)}/like`),
+  deletePost: (postId: string) => apiDelete<void>(`/community/posts/${enc(postId)}`),
+  deleteComment: (commentId: string) => apiDelete<void>(`/community/comments/${enc(commentId)}`),
   reportPost: (postId: string, reason: string) =>
     apiPost<{ created: boolean }>(`/community/posts/${enc(postId)}/report`, { reason }),
   reportComment: (commentId: string, reason: string) =>

@@ -135,6 +135,8 @@ PostgreSQL is the sole operational relational database for this project.
     -   Community posts have a title, text, a topic (a service category)
         and optionally the car's make, model and year. Text only until
         D-20. Comments, likes and reports; admins hide posts or comments.
+        Authors delete their own posts and comments: gone for everyone,
+        kept for admins' moderation (owner decision, 2026-12-16).
     -   In-app notifications (a bell with an unread count) for the
         repair workflow, new messages and comments on your posts. No
         email, SMS or push until D-4.

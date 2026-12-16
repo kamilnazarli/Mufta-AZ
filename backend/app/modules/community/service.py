@@ -81,6 +81,7 @@ class ReportedContent:
     text: str
     author_name: str
     hidden: bool
+    deleted_by_author: bool
 
 
 @dataclass(frozen=True)
@@ -153,13 +154,13 @@ def author_of(
     """The author of a visible post or comment (messaging starts from one, §1.1)."""
     if post_id is not None:
         post = repository.get_post(db, post_id)
-        return post.author_id if post is not None and post.hidden_at is None else None
+        return post.author_id if post is not None and _shown(post) else None
     if comment_id is not None:
         comment = repository.get_comment(db, comment_id)
-        if comment is None or comment.hidden_at is not None:
+        if comment is None or not _shown(comment):
             return None
         parent = repository.get_post(db, comment.post_id)
-        return comment.author_id if parent is not None and parent.hidden_at is None else None
+        return comment.author_id if parent is not None and _shown(parent) else None
     return None
 
 
@@ -237,7 +238,7 @@ def report(
         _visible_post(db, post_id)
     else:
         comment = repository.get_comment(db, comment_id) if comment_id else None
-        if comment is None or comment.hidden_at is not None:
+        if comment is None or not _shown(comment):
             raise AppError(404, "not_found", "Comment not found.")
         _visible_post(db, comment.post_id)
     if repository.report_by(db, reporter_id, post_id=post_id, comment_id=comment_id):
@@ -257,6 +258,44 @@ def report(
         db.rollback()
         return False
     return True
+
+
+def delete_post(db: Session, *, user_id: uuid.UUID, post_id: uuid.UUID, now: datetime) -> None:
+    """The author deletes their post: hidden from everyone with its comments, kept for
+    moderation (owner decision 2026-12-17). Safe to repeat."""
+    post = repository.get_post(db, post_id, lock=True)
+    _check_author(db, post, user_id, "Post not found.")
+    assert post is not None  # noqa: S101  (checked above)
+    if post.deleted_at is None:
+        post.deleted_at = now
+    db.commit()
+
+
+def delete_comment(
+    db: Session, *, user_id: uuid.UUID, comment_id: uuid.UUID, now: datetime
+) -> None:
+    """The author deletes their comment; kept for moderation. Safe to repeat."""
+    comment = repository.get_comment(db, comment_id, lock=True)
+    _check_author(db, comment, user_id, "Comment not found.")
+    assert comment is not None  # noqa: S101  (checked above)
+    if comment.deleted_at is None:
+        comment.deleted_at = now
+    db.commit()
+
+
+def _check_author(
+    db: Session,
+    item: CommunityPost | CommunityComment | None,
+    user_id: uuid.UUID,
+    missing: str,
+) -> None:
+    """404 when the item is gone or hidden from this user; 403 when someone else wrote it."""
+    if item is None or (item.author_id != user_id and not _shown(item)):
+        db.rollback()
+        raise AppError(404, "not_found", missing)
+    if item.author_id != user_id:
+        db.rollback()
+        raise AppError(403, "not_author", "Only the author can delete this.")
 
 
 # --- Moderation (admin) ----------------------------------------------------------------
@@ -369,9 +408,14 @@ def _report_target(report: CommunityReport) -> dict[str, str]:
 
 def _visible_post(db: Session, post_id: uuid.UUID) -> CommunityPost:
     post = repository.get_post(db, post_id)
-    if post is None or post.hidden_at is not None:
+    if post is None or not _shown(post):
         raise AppError(404, "not_found", "Post not found.")
     return post
+
+
+def _shown(item: CommunityPost | CommunityComment) -> bool:
+    """Neither hidden by an admin nor deleted by its author."""
+    return item.hidden_at is None and item.deleted_at is None
 
 
 def _post_views(
@@ -418,6 +462,7 @@ def _report_view(db: Session, r: CommunityReport) -> ReportView:
         assert post is not None  # noqa: S101  (foreign key, cascades on delete)
         kind, post_id, comment_id, title = "POST", post.id, None, post.title
         text, author, hidden = post.body, post.author_id, post.hidden_at is not None
+        deleted = post.deleted_at is not None
     else:
         assert r.comment_id is not None  # noqa: S101  (CHECK one_target)
         comment = repository.get_comment(db, r.comment_id)
@@ -426,6 +471,7 @@ def _report_view(db: Session, r: CommunityReport) -> ReportView:
         kind, post_id, comment_id = "COMMENT", comment.post_id, comment.id
         title = parent.title if parent is not None else ""
         text, author, hidden = comment.body, comment.author_id, comment.hidden_at is not None
+        deleted = comment.deleted_at is not None
     names = accounts.public_names(db, {author, r.reporter_id})
     return ReportView(
         id=r.id,
@@ -436,6 +482,13 @@ def _report_view(db: Session, r: CommunityReport) -> ReportView:
         resolution=ReportAction(r.resolution) if r.resolution else None,
         resolved_at=r.resolved_at,
         content=ReportedContent(
-            kind, post_id, comment_id, title, text, names.get(author, "Mufta user"), hidden
+            kind,
+            post_id,
+            comment_id,
+            title,
+            text,
+            names.get(author, "Mufta user"),
+            hidden,
+            deleted,
         ),
     )

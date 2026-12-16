@@ -93,9 +93,8 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
    categories (no delete; hiding is refused while open requests use the
    category), all audited. Which categories the pilot offers still needs
    D-6.
-8. **Blocked — owner decision.** *Authors delete their own posts and
-   comments* (§17 item 5): soft-hide for everyone but kept for moderation,
-   or erased.
+8. ~~**Authors delete their own posts and comments**~~ **done
+   2026-12-16** (owner chose: removed for everyone, kept for moderation).
 9. **Blocked — dependency approval.** *Azerbaijani and English UI*
    (§17 item 6): needs an i18n library approved.
 

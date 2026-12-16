@@ -27,7 +27,10 @@ def list_posts(
     limit: int,
     offset: int,
 ) -> tuple[list[CommunityPost], int]:
-    conditions: list[ColumnElement[bool]] = [CommunityPost.hidden_at.is_(None)]
+    conditions: list[ColumnElement[bool]] = [
+        CommunityPost.hidden_at.is_(None),
+        CommunityPost.deleted_at.is_(None),
+    ]
     if category_id is not None:
         conditions.append(CommunityPost.category_id == category_id)
     if query:
@@ -72,7 +75,11 @@ def visible_comments(
     return list(
         db.scalars(
             select(CommunityComment)
-            .where(CommunityComment.post_id == post_id, CommunityComment.hidden_at.is_(None))
+            .where(
+                CommunityComment.post_id == post_id,
+                CommunityComment.hidden_at.is_(None),
+                CommunityComment.deleted_at.is_(None),
+            )
             .order_by(CommunityComment.created_at, CommunityComment.id)
             .limit(limit)
             .offset(offset)
@@ -84,7 +91,11 @@ def comment_counts(db: Session, post_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID
     ids = list(post_ids)
     rows = db.execute(
         select(CommunityComment.post_id, func.count())
-        .where(CommunityComment.post_id.in_(ids), CommunityComment.hidden_at.is_(None))
+        .where(
+            CommunityComment.post_id.in_(ids),
+            CommunityComment.hidden_at.is_(None),
+            CommunityComment.deleted_at.is_(None),
+        )
         .group_by(CommunityComment.post_id)
     )
     return {post_id: count for post_id, count in rows}
