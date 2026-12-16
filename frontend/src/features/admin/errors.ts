@@ -10,6 +10,9 @@ const MESSAGES: Record<string, string> = {
   unknown_category: "One of the service categories no longer exists. Reload the page.",
   password_too_short: "The owner's password needs at least 10 characters.",
   password_too_long: "The owner's password can have at most 128 characters.",
+  category_code_taken: "Another category already uses this code.",
+  category_has_open_requests:
+    "Customers have open requests in this category. Hide it once they are booked, cancelled or closed.",
   password_too_common: "The owner's password is too common. Choose another.",
 };
 

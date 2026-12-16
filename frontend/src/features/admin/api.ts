@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut } from "@/shared/api/client";
+import { apiGet, apiPatch, apiPost, apiPut } from "@/shared/api/client";
 import type { Page } from "@/features/garages/api";
 
 type Options = { signal?: AbortSignal };
@@ -125,7 +125,7 @@ export const adminUsersApi = {
 
 // --- Audit log ------------------------------------------------------------------------
 
-export type AuditEntityType = "garage" | "user" | "review" | "community_report" | "dispute";
+export type AuditEntityType = "garage" | "user" | "review" | "community_report" | "dispute" | "service_category";
 
 export type AuditEntry = {
   id: string;
@@ -146,4 +146,30 @@ export const auditApi = {
       `/admin/audit-log?${query({ entity_type: filter.entityType, entity_id: filter.entityId, limit: 20, offset })}`,
       options,
     ),
+};
+
+// --- Service categories (admin) -------------------------------------------------------
+
+export type AdminCategory = {
+  id: string;
+  code: string;
+  name_en: string;
+  name_az: string;
+  position: number;
+  is_active: boolean;
+  garage_count: number;
+  open_request_count: number;
+};
+
+export type NewCategory = { code: string; name_en: string; name_az: string };
+export type CategoryChanges = { name_en?: string; name_az?: string; position?: number };
+
+const categoryPath = (id: string) => `/admin/service-categories/${encodeURIComponent(id)}`;
+
+export const adminCategoriesApi = {
+  list: (options?: Options) => apiGet<AdminCategory[]>("/admin/service-categories", options),
+  create: (body: NewCategory) => apiPost<AdminCategory>("/admin/service-categories", body),
+  update: (id: string, changes: CategoryChanges) => apiPatch<AdminCategory>(categoryPath(id), changes),
+  hide: (id: string) => apiPost<AdminCategory>(`${categoryPath(id)}/hide`),
+  show: (id: string) => apiPost<AdminCategory>(`${categoryPath(id)}/show`),
 };

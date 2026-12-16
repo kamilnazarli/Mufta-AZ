@@ -79,13 +79,32 @@ def database_url(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
 def api_client(database_url: str) -> Iterator[TestClient]:
     """An app client on the migrated test database. Tables are emptied afterwards."""
     command.upgrade(Config(str(ALEMBIC_INI)), "head")
+    with get_engine().connect() as connection:
+        categories = connection.execute(
+            text("SELECT id, code, name_en, name_az, position, is_active FROM service_categories")
+        )
+        snapshot = [dict(row._mapping) for row in categories]
     try:
         with TestClient(create_app(), raise_server_exceptions=False) as test_client:
             yield test_client
     finally:
         with get_engine().begin() as connection:
-            # service_categories is reference data from the migration: kept.
             connection.execute(text(f"TRUNCATE {', '.join(_DATA_TABLES)}"))
+            # service_categories is reference data from the migration: kept, but
+            # put back as it was, since admin tests add, rename and hide categories.
+            connection.execute(
+                text("DELETE FROM service_categories WHERE NOT (id = ANY(:ids))"),
+                {"ids": [row["id"] for row in snapshot]},
+            )
+            for row in snapshot:
+                connection.execute(
+                    text(
+                        "UPDATE service_categories SET code = :code, name_en = :name_en, "
+                        "name_az = :name_az, position = :position, is_active = :is_active "
+                        "WHERE id = :id"
+                    ),
+                    row,
+                )
 
 
 @pytest.fixture

@@ -19,6 +19,10 @@ class AuditAction(StrEnum):
     REPORT_RESOLVED = "community_report.resolved"
     REPORT_CONTENT_SHOWN = "community_report.content_shown"
     DISPUTE_RESOLVED = "dispute.resolved"
+    CATEGORY_CREATED = "service_category.created"
+    CATEGORY_UPDATED = "service_category.updated"
+    CATEGORY_HIDDEN = "service_category.hidden"
+    CATEGORY_SHOWN = "service_category.shown"
 
 
 class AuditEntity(StrEnum):
@@ -27,3 +31,4 @@ class AuditEntity(StrEnum):
     REVIEW = "review"
     COMMUNITY_REPORT = "community_report"
     DISPUTE = "dispute"
+    SERVICE_CATEGORY = "service_category"

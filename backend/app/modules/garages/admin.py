@@ -5,7 +5,7 @@ public endpoints. Each function is one transaction.
 """
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -21,7 +21,13 @@ from app.modules.accounts import service as accounts
 from app.modules.audit import service as audit
 from app.modules.audit.domain import AuditAction, AuditEntity
 from app.modules.garages.demo_data import PHOTO_DIR, DemoGarage
-from app.modules.garages.domain import MembershipRole, VerificationStatus, qepik_from_azn, slugify
+from app.modules.garages.domain import (
+    CATEGORY_POSITION_MAX,
+    MembershipRole,
+    VerificationStatus,
+    qepik_from_azn,
+    slugify,
+)
 from app.modules.garages.models import (
     Garage,
     GarageMembership,
@@ -524,3 +530,198 @@ def _add_demo_children(
                 created_at=now - timedelta(days=review.days_ago),
             )
         )
+
+
+# --- Service categories (admin) --------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AdminCategoryView:
+    id: uuid.UUID
+    code: str
+    name_en: str
+    name_az: str
+    position: int
+    is_active: bool
+    garage_count: int  # garages offering it (any verification status, demo included)
+    open_request_count: int  # filled in by the caller (repair_requests owns requests)
+
+
+@dataclass(frozen=True)
+class CategoryChanges:
+    """Only the fields that are not None are changed. The code never changes:
+    it is used in links (`/garages?category=BRAKES`), the CLI and demo data."""
+
+    name_en: str | None = None
+    name_az: str | None = None
+    position: int | None = None
+
+
+def list_categories(db: Session, *, open_requests: dict[uuid.UUID, int]) -> list[AdminCategoryView]:
+    """Every category, shown and hidden, in display order."""
+    categories = db.scalars(
+        select(ServiceCategory).order_by(ServiceCategory.position, ServiceCategory.code)
+    ).all()
+    counts: dict[uuid.UUID, int] = {
+        category_id: count
+        for category_id, count in db.execute(
+            select(GarageService.service_category_id, func.count()).group_by(
+                GarageService.service_category_id
+            )
+        )
+    }
+    return [_category_view(c, counts.get(c.id, 0), open_requests.get(c.id, 0)) for c in categories]
+
+
+def create_category(
+    db: Session,
+    *,
+    code: str,
+    name_en: str,
+    name_az: str,
+    position: int | None,
+    actor_id: uuid.UUID,
+) -> uuid.UUID:
+    """Add a shown category. Without a position it goes last."""
+    if db.scalar(select(ServiceCategory.id).where(ServiceCategory.code == code)) is not None:
+        raise _code_taken()
+    if position is None:
+        last = db.scalar(select(func.max(ServiceCategory.position)))
+        position = 0 if last is None else min(last + 10, CATEGORY_POSITION_MAX)
+    category = ServiceCategory(code=code, name_en=name_en, name_az=name_az, position=position)
+    db.add(category)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        # Two admins added the same code at once; the unique constraint decides.
+        db.rollback()
+        if "uq_service_categories_code" in str(exc.orig):
+            raise _code_taken() from exc
+        raise
+    audit.record(
+        db,
+        actor_id=actor_id,
+        action=AuditAction.CATEGORY_CREATED,
+        entity_type=AuditEntity.SERVICE_CATEGORY,
+        entity_id=category.id,
+        details={"code": code, "name": name_en},
+    )
+    db.commit()
+    return category.id
+
+
+def update_category(
+    db: Session, *, category_id: uuid.UUID, changes: CategoryChanges, actor_id: uuid.UUID
+) -> None:
+    """Rename or move a category. Audited with the old and new values of what changed."""
+    category = _locked_category(db, category_id)
+    changed: dict[str, list[str | int]] = {}
+    for field in ("name_en", "name_az", "position"):
+        new = getattr(changes, field)
+        old = getattr(category, field)
+        if new is not None and new != old:
+            setattr(category, field, new)
+            changed[field] = [old, new]
+    if changed:
+        audit.record(
+            db,
+            actor_id=actor_id,
+            action=AuditAction.CATEGORY_UPDATED,
+            entity_type=AuditEntity.SERVICE_CATEGORY,
+            entity_id=category.id,
+            details={"code": category.code, **changed},
+        )
+    db.commit()
+
+
+def set_category_active(
+    db: Session,
+    *,
+    category_id: uuid.UUID,
+    active: bool,
+    actor_id: uuid.UUID,
+    open_requests: Callable[[Session], dict[uuid.UUID, int]],
+) -> None:
+    """Show or hide a category. Safe to repeat.
+
+    A hidden category leaves the category lists, garage search filters and
+    garage profiles, and cannot be chosen for new requests or posts. Existing
+    requests, bookings and posts keep showing it. Hiding is refused while the
+    category has OPEN requests: garages could no longer send offers on them.
+    `open_requests` comes from the repair_requests module (garages may not
+    import it). Nothing is ever deleted.
+    """
+    category = _locked_category(db, category_id)
+    if category.is_active == active:
+        db.rollback()
+        return
+    if not active:
+        waiting = open_requests(db).get(category.id, 0)
+        if waiting:
+            db.rollback()
+            raise AppError(
+                409,
+                "category_has_open_requests",
+                f"{waiting} open request(s) use this category. Hide it once they are booked, "
+                "cancelled or closed.",
+            )
+    category.is_active = active
+    audit.record(
+        db,
+        actor_id=actor_id,
+        action=AuditAction.CATEGORY_SHOWN if active else AuditAction.CATEGORY_HIDDEN,
+        entity_type=AuditEntity.SERVICE_CATEGORY,
+        entity_id=category.id,
+        details={"code": category.code},
+    )
+    db.commit()
+
+
+def get_category(
+    db: Session, *, category_id: uuid.UUID, open_requests: dict[uuid.UUID, int]
+) -> AdminCategoryView:
+    category = db.get(ServiceCategory, category_id)
+    if category is None:
+        raise _category_not_found()
+    garages = (
+        db.scalar(
+            select(func.count())
+            .select_from(GarageService)
+            .where(GarageService.service_category_id == category.id)
+        )
+        or 0
+    )
+    return _category_view(category, garages, open_requests.get(category.id, 0))
+
+
+def _locked_category(db: Session, category_id: uuid.UUID) -> ServiceCategory:
+    category = db.scalars(
+        select(ServiceCategory).where(ServiceCategory.id == category_id).with_for_update()
+    ).one_or_none()
+    if category is None:
+        db.rollback()
+        raise _category_not_found()
+    return category
+
+
+def _category_view(
+    category: ServiceCategory, garages: int, open_requests: int
+) -> AdminCategoryView:
+    return AdminCategoryView(
+        id=category.id,
+        code=category.code,
+        name_en=category.name_en,
+        name_az=category.name_az,
+        position=category.position,
+        is_active=category.is_active,
+        garage_count=garages,
+        open_request_count=open_requests,
+    )
+
+
+def _code_taken() -> AppError:
+    return AppError(409, "category_code_taken", "Another category already uses this code.")
+
+
+def _category_not_found() -> AppError:
+    return AppError(404, "not_found", "Service category not found.")

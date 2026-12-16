@@ -25,11 +25,13 @@ from app.modules.accounts.service import CurrentUser
 from app.modules.garages import admin, service
 from app.modules.garages.domain import RATING_MAX, RATING_MIN, SortOrder, VerificationStatus
 from app.modules.garages.schemas import (
+    AdminCategoryResponse,
     AdminGarageResponse,
     AdminReviewResponse,
     AnswerQuestionRequest,
     AskQuestionRequest,
     CityResponse,
+    CreateCategoryRequest,
     CreateGarageRequest,
     GarageCardResponse,
     GarageProfileResponse,
@@ -40,13 +42,16 @@ from app.modules.garages.schemas import (
     ServiceCategoryResponse,
     SetServicesRequest,
     SuspendGarageRequest,
+    UpdateCategoryRequest,
 )
+from app.modules.repair_requests import service as repair_requests
 
 router = APIRouter(prefix="/garages", tags=["garages"])
 categories_router = APIRouter(prefix="/service-categories", tags=["garages"])
 me_router = APIRouter(prefix="/users/me", tags=["garages"])
 admin_router = APIRouter(prefix="/admin/reviews", tags=["admin"])
 admin_garages_router = APIRouter(prefix="/admin/garages", tags=["admin"])
+admin_categories_router = APIRouter(prefix="/admin/service-categories", tags=["admin"])
 
 DbDep = Annotated[Session, Depends(get_db)]
 GarageStaffDep = Annotated[CurrentUser, Depends(require_role(Role.GARAGE_STAFF))]
@@ -502,6 +507,113 @@ def admin_set_services(
         actor_id=user.id,
     )
     return admin.get_garage(db, garage_id=garage_id)
+
+
+# --- Service categories (admin) -------------------------------------------------------
+
+_NO_CATEGORY: dict[int | str, dict[str, Any]] = {404: {"description": "No such category"}}
+
+
+def _category(db: Session, category_id: uuid.UUID) -> admin.AdminCategoryView:
+    return admin.get_category(
+        db, category_id=category_id, open_requests=repair_requests.open_requests_by_category(db)
+    )
+
+
+@admin_categories_router.get(
+    "",
+    response_model=list[AdminCategoryResponse],
+    summary="Every service category, shown and hidden, in display order",
+    responses=_ADMIN_ERRORS,
+)
+def admin_list_categories(db: DbDep, user: AdminDep) -> list[admin.AdminCategoryView]:
+    return admin.list_categories(db, open_requests=repair_requests.open_requests_by_category(db))
+
+
+@admin_categories_router.post(
+    "",
+    response_model=AdminCategoryResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Add a service category (shown at once)",
+    responses={
+        **_ADMIN_ERRORS,
+        409: {"description": "The code is taken (`category_code_taken`)"},
+    },
+)
+def admin_create_category(
+    body: CreateCategoryRequest, db: DbDep, user: AdminDep
+) -> admin.AdminCategoryView:
+    category_id = admin.create_category(
+        db,
+        code=body.code,
+        name_en=body.name_en,
+        name_az=body.name_az,
+        position=body.position,
+        actor_id=user.id,
+    )
+    return _category(db, category_id)
+
+
+@admin_categories_router.patch(
+    "/{category_id}",
+    response_model=AdminCategoryResponse,
+    summary="Rename a category or change its position (the code never changes)",
+    responses={**_ADMIN_ERRORS, **_NO_CATEGORY},
+)
+def admin_update_category(
+    category_id: uuid.UUID, body: UpdateCategoryRequest, db: DbDep, user: AdminDep
+) -> admin.AdminCategoryView:
+    admin.update_category(
+        db,
+        category_id=category_id,
+        changes=admin.CategoryChanges(
+            name_en=body.name_en, name_az=body.name_az, position=body.position
+        ),
+        actor_id=user.id,
+    )
+    return _category(db, category_id)
+
+
+@admin_categories_router.post(
+    "/{category_id}/hide",
+    response_model=AdminCategoryResponse,
+    summary="Hide a category from customers and garages (safe to repeat; nothing is deleted)",
+    responses={
+        **_ADMIN_ERRORS,
+        **_NO_CATEGORY,
+        409: {"description": "It has open requests (`category_has_open_requests`)"},
+    },
+)
+def admin_hide_category(
+    category_id: uuid.UUID, db: DbDep, user: AdminDep
+) -> admin.AdminCategoryView:
+    admin.set_category_active(
+        db,
+        category_id=category_id,
+        active=False,
+        actor_id=user.id,
+        open_requests=repair_requests.open_requests_by_category,
+    )
+    return _category(db, category_id)
+
+
+@admin_categories_router.post(
+    "/{category_id}/show",
+    response_model=AdminCategoryResponse,
+    summary="Show a hidden category again (safe to repeat)",
+    responses={**_ADMIN_ERRORS, **_NO_CATEGORY},
+)
+def admin_show_category(
+    category_id: uuid.UUID, db: DbDep, user: AdminDep
+) -> admin.AdminCategoryView:
+    admin.set_category_active(
+        db,
+        category_id=category_id,
+        active=True,
+        actor_id=user.id,
+        open_requests=repair_requests.open_requests_by_category,
+    )
+    return _category(db, category_id)
 
 
 def _coordinate(value: float) -> Decimal:

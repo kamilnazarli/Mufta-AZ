@@ -83,9 +83,12 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
 6. **Blocked — owner decision.** *Garage self-management* (§17 item 3):
    which profile fields staff may edit themselves (name? location? public
    phone?) is open. Staff management stays CLI-only (owner, 2026-12-16).
-7. **Blocked — D-6 for the list, Ready for the screen.** *Admin service
-   categories* (§17 item 4). The CRUD screen can be built; the pilot list
-   itself needs D-6. Recommended after item 5.
+7. **Done (2026-12-16), list still needs D-6.** *Admin service
+   categories* (§17 item 4): `/api/v1/admin/service-categories` and the
+   `/admin/categories` screen add, rename, reorder, hide and show
+   categories (no delete; hiding is refused while open requests use the
+   category), all audited. Which categories the pilot offers still needs
+   D-6.
 8. **Blocked — owner decision.** *Authors delete their own posts and
    comments* (§17 item 5): soft-hide for everyone but kept for moderation,
    or erased.

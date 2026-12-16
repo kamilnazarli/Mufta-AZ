@@ -194,8 +194,9 @@ can be shared. The visitor's location is kept in memory only.
 
 Admins manage garages and accounts in the web client: `/admin/garages`
 (create a garage with its owner account, verify, suspend, set services),
-`/admin/users` (disable or enable customer and garage-staff accounts) and
-`/admin/audit-log` (every admin action). The API is under `/api/v1/admin/`
+`/admin/categories` (add, rename, reorder, hide or show service
+categories), `/admin/users` (disable or enable customer and garage-staff
+accounts) and `/admin/audit-log` (every admin action). The API is under `/api/v1/admin/`
 (`DESIGN.md` §10). Admin accounts themselves are still created only with
 the CLI.
 

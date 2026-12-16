@@ -8,12 +8,16 @@ import uuid
 from datetime import datetime, time
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
 from app.core.schemas import MoneyFromQepik
 from app.modules.accounts.schemas import Email, FullName, Password, Phone
 from app.modules.garages.domain import (
     ANSWER_MAX_LENGTH,
+    CATEGORY_CODE_MAX_LENGTH,
+    CATEGORY_CODE_PATTERN,
+    CATEGORY_NAME_MAX_LENGTH,
+    CATEGORY_POSITION_MAX,
     HIDE_REASON_MAX_LENGTH,
     NAME_MAX_LENGTH,
     QUESTION_MAX_LENGTH,
@@ -245,3 +249,48 @@ class SetServicesRequest(BaseModel):
     service_radius_km: float | None = Field(
         default=None, gt=0, le=500, description="Leave out to keep the current radius"
     )
+
+
+# --- Admin: service categories ------------------------------------------------------
+
+CategoryName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=CATEGORY_NAME_MAX_LENGTH),
+]
+CategoryPosition = Annotated[int, Field(ge=0, le=CATEGORY_POSITION_MAX)]
+
+
+class AdminCategoryResponse(_FromView):
+    id: uuid.UUID
+    code: str
+    name_en: str
+    name_az: str
+    position: int = Field(description="Display order, smallest first")
+    is_active: bool = Field(description="False = hidden from customers and garages")
+    garage_count: int = Field(description="Garages that offer it")
+    open_request_count: int = Field(description="OPEN repair requests in it")
+
+
+class CreateCategoryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: Annotated[
+        str,
+        BeforeValidator(lambda v: v.strip().upper() if isinstance(v, str) else v),
+        StringConstraints(
+            min_length=1, max_length=CATEGORY_CODE_MAX_LENGTH, pattern=CATEGORY_CODE_PATTERN
+        ),
+    ] = Field(description="Capital letters and _, e.g. GLASS (lower case is upper-cased); fixed")
+    name_en: CategoryName
+    name_az: CategoryName
+    position: CategoryPosition | None = Field(default=None, description="Leave out to add it last")
+
+
+class UpdateCategoryRequest(BaseModel):
+    """Only the fields sent are changed. The code cannot be changed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name_en: CategoryName | None = None
+    name_az: CategoryName | None = None
+    position: CategoryPosition | None = None

@@ -17,6 +17,7 @@ const ENTITY_TYPES: Record<AuditEntityType, string> = {
   review: "Reviews",
   community_report: "Community reports",
   dispute: "Disputes",
+  service_category: "Service categories",
 };
 
 const ACTIONS: Record<string, string> = {
@@ -31,6 +32,10 @@ const ACTIONS: Record<string, string> = {
   "community_report.resolved": "decided a community report",
   "community_report.content_shown": "showed reported content again",
   "dispute.resolved": "resolved a dispute",
+  "service_category.created": "added the service category",
+  "service_category.updated": "changed the service category",
+  "service_category.hidden": "hid the service category",
+  "service_category.shown": "showed the service category again",
 };
 
 const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
@@ -40,7 +45,7 @@ export function describeAuditEntry(entry: AuditEntry): { summary: string; note: 
   const who = entry.actor_name ?? (entry.actor_id ? "An admin" : "The command-line tool");
   const what = ACTIONS[entry.action] ?? entry.action;
   const d = entry.details;
-  const name = text(d.name);
+  const name = text(d.name) ?? (entry.entity_type === "service_category" ? text(d.code) : null);
   const resolution = text(d.resolution);
   const summary = [who, what, name ? `“${name}”` : null, resolution ? `(${resolution.toLowerCase().replace(/_/g, " ")})` : null]
     .filter(Boolean)
@@ -54,7 +59,9 @@ export function describeAuditEntry(entry: AuditEntry): { summary: string; note: 
           ? "/admin/reviews"
           : entry.entity_type === "community_report"
             ? "/admin/reports"
-            : null;
+            : entry.entity_type === "service_category"
+              ? "/admin/categories"
+              : null;
   return { summary, note: text(d.reason) ?? text(d.note), to };
 }
 
