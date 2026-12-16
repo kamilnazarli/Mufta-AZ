@@ -38,7 +38,7 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
    the loser hits the unique constraint as an unhandled `IntegrityError`.
    Harmless from the CLI, real once garages are created from the web.
    Fix: catch the slug conflict and retry with the next free slug.
-3. **Blocked — owner decision (suspension semantics).** *A suspended garage
+3. **Blocked — owner decision (DESIGN.md D-22, suspension semantics).** *A suspended garage
    can still be booked.* Suspension removes a garage from listings and new
    requests (eligibility), but `repair_requests.service.accept_quotation`
    does not re-check the garage, so a customer can still accept an offer
@@ -55,9 +55,9 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
    covered today by rate limits, unique constraints (one live offer per
    garage, one review per booking, one accepted quote) and idempotent
    state transitions. Either build the `idempotency_keys` table (§5) or mark
-   the section **Proposed**. Recommended: mark it Proposed now (done in this
-   branch's DESIGN.md update) and build it with uploads (D-20), where a
-   retried upload is the real risk.
+   the section **Proposed**. **Done:** DESIGN.md §10 now marks it
+   Proposed; build it with uploads (D-20), where a retried upload is the
+   real risk.
 
 ## P2 — DESIGN.md §17 ready items
 
@@ -74,7 +74,7 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
      disable an admin account or themselves; disabling ends the user's
      sessions at the next request, as login and session checks already
      refuse inactive users).
-   - Every admin action writes an audit entry: these new ones, plus the
+   - Every admin action that changes something writes an audit entry: these new ones, plus the
      existing review hide/unhide, community report resolve/unhide and
      dispute resolve. The CLI's create/verify/suspend write entries with no
      actor.
@@ -94,18 +94,26 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
 
 ## P3 — test gaps and polish
 
-10. **Ready.** Admin create-garage form: a map picker for the location
-    (today: latitude/longitude fields with the Azerbaijan check). Leaflet is
-    approved, so this needs no decision.
-11. **Ready.** A Playwright journey for the admin screens (create a garage
-    from the web, verify it, the owner logs in and sees the garage
-    workspace). The fake-API Vitest tests cover the pages; the backend
-    tests cover the API.
+10. **Done (with item 5).** Admin create-garage form: the location is
+    picked on the map (approved Leaflet) or typed, with the Azerbaijan check.
+11. **Done.** A Playwright journey for the admin screens
+    (`e2e/journeys/admin.spec.ts`): an admin creates a garage from the web,
+    sets its services and verifies it, the owner logs in, and disabling the
+    owner logs them out at once.
 12. **Ready.** Vitest prints "An error occurred in the <X> component"
     warnings for test-only crashes; consider an app-level error boundary
     so a malformed API response shows an error message instead of a blank
     page (it would also have made P0-1 visible as a test failure rather
     than an unhandled error).
+
+13. **Ready (docs drift, partly done).** DESIGN.md §14 listed eslint in
+    the frontend CI job, but no eslint configuration exists. The row now
+    matches reality; adding eslint itself needs its config (and possibly
+    plugins) approved as new dev dependencies.
+14. **Ready.** Security events beyond admin actions (failed logins,
+    password changes) are not written to the audit log. Decide whether to
+    record them before launch (they contain IP addresses: a privacy
+    question for D-17).
 
 ## Blocked on open decisions (unchanged, DESIGN.md §16–§17)
 
@@ -120,4 +128,4 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
 | Availability calendar | D-5 |
 | Deployment, backups, map tiles | D-7, D-15, D-21 |
 | Terms and privacy | D-17 |
-| What suspension does to live offers and bookings | new, item 3 |
+| What suspension does to live offers and bookings | D-22 (item 3) |
