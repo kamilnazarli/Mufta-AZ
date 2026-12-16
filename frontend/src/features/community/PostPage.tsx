@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Flag, Heart } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { Flag, Heart, Trash2 } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -32,12 +32,15 @@ function PostView({ post, onChange }: { post: PostDetail; onChange: (p: PostDeta
   const { state } = useAuth();
   const canWrite = state.status === "authenticated" && state.user.role !== "ADMIN";
   const [reporting, setReporting] = useState<Target | null>(null);
+  const [deleting, setDeleting] = useState<Target | null>(null);
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   // The post comes with the first comments; later pages are added here.
   const [later, setLater] = useState<Comment[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const firstIds = new Set(post.comments.map((c) => c.id));
-  const comments = [...post.comments, ...later.filter((c) => !firstIds.has(c.id))];
+  const comments = [...post.comments, ...later.filter((c) => !firstIds.has(c.id))].filter((c) => !removed.has(c.id));
+  const commentCount = post.comment_count - removed.size;
 
   async function loadMore() {
     setLoadingMore(true);
@@ -102,12 +105,17 @@ function PostView({ post, onChange }: { post: PostDetail; onChange: (p: PostDeta
               <Flag aria-hidden="true" /> Report
             </Button>
           ) : null}
+          {post.is_mine ? (
+            <Button variant="ghost" onClick={() => setDeleting({ kind: "post", id: post.id })}>
+              <Trash2 aria-hidden="true" /> Delete post
+            </Button>
+          ) : null}
         </div>
         <FormError message={error} />
         <p className="mt-4 text-xs text-slate-500">Advice here is not a diagnosis. Have a garage check your car before you drive it.</p>
       </Card>
 
-      <Card title={`Comments (${post.comment_count})`}>
+      <Card title={`Comments (${commentCount})`}>
         {comments.length === 0 ? <p className="text-slate-600">No comments yet.</p> : null}
         <ul className="grid gap-4">
           {comments.map((c) => (
@@ -125,15 +133,20 @@ function PostView({ post, onChange }: { post: PostDetail; onChange: (p: PostDeta
                       ) : null}
                     </span>
                   ) : null}
+                  {c.is_mine ? (
+                    <Button variant="ghost" size="sm" onClick={() => setDeleting({ kind: "comment", id: c.id })}>
+                      <Trash2 aria-hidden="true" /> Delete
+                    </Button>
+                  ) : null}
                 </div>
                 <p className="mt-1 whitespace-pre-line">{c.body}</p>
               </article>
             </li>
           ))}
         </ul>
-        {comments.length < post.comment_count ? (
+        {comments.length < commentCount ? (
           <Button variant="outline" className="mt-4" onClick={() => void loadMore()} disabled={loadingMore}>
-            {loadingMore ? "Loading…" : `Show more comments (${post.comment_count - comments.length})`}
+            {loadingMore ? "Loading…" : `Show more comments (${commentCount - comments.length})`}
           </Button>
         ) : null}
         {canWrite ? (
@@ -149,6 +162,16 @@ function PostView({ post, onChange }: { post: PostDetail; onChange: (p: PostDeta
       </Card>
 
       {reporting ? <ReportDialog target={reporting} onClose={() => setReporting(null)} /> : null}
+      {deleting ? (
+        <DeleteDialog
+          target={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={(target) => {
+            setDeleting(null);
+            if (target.kind === "comment") setRemoved((current) => new Set(current).add(target.id));
+          }}
+        />
+      ) : null}
     </Page>
   );
 }
@@ -219,6 +242,54 @@ function ReportDialog({ target, onClose }: { target: Target; onClose: () => void
           </Button>
           <Button variant="destructive" disabled={pending || reason.trim().length < 3} onClick={() => void send()}>
             {pending ? "Sending…" : "Send report"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DeleteDialog({ target, onClose, onDeleted }: { target: Target; onClose: () => void; onDeleted: (t: Target) => void }) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    setPending(true);
+    setError(null);
+    try {
+      if (target.kind === "post") {
+        await communityApi.deletePost(target.id);
+        toast({ title: "Post deleted" });
+        void navigate("/community");
+      } else {
+        await communityApi.deleteComment(target.id);
+        toast({ title: "Comment deleted" });
+      }
+      onDeleted(target);
+    } catch (err) {
+      setError(describeRepairError(err));
+      setPending(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
+      <DialogContent>
+        <DialogTitle>Delete this {target.kind}?</DialogTitle>
+        <DialogDescription>
+          {target.kind === "post"
+            ? "The post and its comments disappear for everyone. You cannot undo this."
+            : "The comment disappears for everyone. You cannot undo this."}
+        </DialogDescription>
+        <FormError message={error} />
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="destructive" disabled={pending} onClick={() => void remove()}>
+            {pending ? "Deleting…" : "Delete"}
           </Button>
         </div>
       </DialogContent>

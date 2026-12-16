@@ -51,6 +51,9 @@ class Actor:
     def put(self, path: str, json: Any = None) -> Any:
         return self.client.put(f"{API}{path}", json=json, headers=self.csrf())
 
+    def delete(self, path: str) -> Any:
+        return self.client.delete(f"{API}{path}", headers=self.csrf())
+
 
 @dataclass
 class Market:

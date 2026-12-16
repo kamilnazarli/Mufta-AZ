@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CommunityReport, Post, PostDetail } from "@/features/community/api";
 
-import { callsTo, fakeApi, json, queriesTo, renderApp, USER } from "./fakeApi";
+import { apiError, callsTo, fakeApi, json, queriesTo, renderApp, USER } from "./fakeApi";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -146,6 +146,59 @@ describe("community post", () => {
   });
 });
 
+describe("deleting your own content", () => {
+  it("deletes your post after confirming and goes back to the community", async () => {
+    const fetchMock = fakeApi({
+      ...me(),
+      "GET /community/posts/p-1": () => json({ ...DETAIL, is_mine: true }),
+      "DELETE /community/posts/p-1": () => new Response(null, { status: 204 }),
+      "GET /service-categories": () => json([BRAKES]),
+      "GET /community/posts": () => json(page([])),
+    });
+    renderApp("/community/p-1");
+    expect(screen.queryByRole("button", { name: "Report" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete post" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(callsTo(fetchMock, "DELETE", "/community/posts/p-1")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Delete post" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Post deleted")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Community" })).toBeInTheDocument();
+    expect(callsTo(fetchMock, "DELETE", "/community/posts/p-1")).toHaveLength(1);
+  });
+
+  it("deletes your own comment and offers delete only on yours", async () => {
+    const mine = { ...DETAIL.comments[0]!, id: "cm-2", author_name: "Kamal A.", author_role: "CUSTOMER" as const, body: "Same here.", is_mine: true };
+    const fetchMock = fakeApi({
+      ...me(),
+      "GET /community/posts/p-1": () => json({ ...DETAIL, comment_count: 2, comments: [...DETAIL.comments, mine] }),
+      "DELETE /community/comments/cm-2": () => new Response(null, { status: 204 }),
+    });
+    renderApp("/community/p-1");
+    const theirs = await screen.findByRole("article", { name: "Comment by Usta R." });
+    expect(within(theirs).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    const own = screen.getByRole("article", { name: "Comment by Kamal A." });
+    fireEvent.click(within(own).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByText("Same here.")).not.toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Comments (1)" })).toBeInTheDocument();
+    expect(callsTo(fetchMock, "DELETE", "/community/comments/cm-2")).toHaveLength(1);
+  });
+
+  it("explains a refused delete", async () => {
+    fakeApi({
+      ...me(),
+      "GET /community/posts/p-1": () => json({ ...DETAIL, is_mine: true }),
+      "DELETE /community/posts/p-1": () => apiError(403, "not_author"),
+    });
+    renderApp("/community/p-1");
+    fireEvent.click(await screen.findByRole("button", { name: "Delete post" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Only the author can delete this.")).toBeInTheDocument();
+  });
+});
+
 describe("comment pages", () => {
   it("loads comments beyond the first page", async () => {
     const more = { ...DETAIL.comments[0]!, id: "cm-2", body: "Check the pads too." };
@@ -172,7 +225,7 @@ describe("admin community reports", () => {
       created_at: "2026-12-15T09:00:00Z",
       resolution: null,
       resolved_at: null,
-      content: { kind: "COMMENT", post_id: "p-1", comment_id: "cm-1", title: "Squeal after rain", text: "Buy from my cousin!", author_name: "Usta R.", hidden: false },
+      content: { kind: "COMMENT", post_id: "p-1", comment_id: "cm-1", title: "Squeal after rain", text: "Buy from my cousin!", author_name: "Usta R.", hidden: false, deleted_by_author: false },
     };
     let decided = false;
     const fetchMock = fakeApi({
@@ -205,7 +258,7 @@ describe("admin community reports", () => {
       created_at: "2026-12-15T09:00:00Z",
       resolution: "HIDE",
       resolved_at: "2026-12-15T10:00:00Z",
-      content: { kind: "POST", post_id: "p-2", comment_id: null, title: "Oil question", text: "Which oil?", author_name: "Nigar H.", hidden: true },
+      content: { kind: "POST", post_id: "p-2", comment_id: null, title: "Oil question", text: "Which oil?", author_name: "Nigar H.", hidden: true, deleted_by_author: false },
     };
     let shown = false;
     const fetchMock = fakeApi({
@@ -224,5 +277,22 @@ describe("admin community reports", () => {
     expect(await screen.findByText(/Hidden, then shown again/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show again" })).not.toBeInTheDocument();
     expect(callsTo(fetchMock, "POST", "/admin/community-reports/rp-2/unhide")).toHaveLength(1);
+  });
+
+  it("labels content the author deleted", async () => {
+    const report: CommunityReport = {
+      id: "rp-3",
+      reason: "Rude",
+      reporter_name: "Kamal A.",
+      status: "OPEN",
+      created_at: "2026-12-15T09:00:00Z",
+      resolution: null,
+      resolved_at: null,
+      content: { kind: "POST", post_id: "p-3", comment_id: null, title: "Gone", text: "Old text", author_name: "Nigar H.", hidden: false, deleted_by_author: true },
+    };
+    fakeApi({ ...me("ADMIN"), "GET /admin/community-reports": () => json(page([report])) });
+    renderApp("/admin/reports");
+    const item = await screen.findByRole("article", { name: "Report about a post by Nigar H." });
+    expect(within(item).getByText(/Deleted by the author/)).toBeInTheDocument();
   });
 });

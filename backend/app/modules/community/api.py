@@ -179,6 +179,28 @@ def unlike(post_id: uuid.UUID, db: DbDep, user: WriterDep) -> service.PostView:
     return service.set_like(db, user_id=user.id, post_id=post_id, liked=False)
 
 
+@router.delete(
+    "/posts/{post_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete your own post (hidden from everyone, kept for moderation; safe to repeat)",
+    responses={**_ERRORS, 403: {"description": "`not_author`: someone else wrote it"}},
+)
+def delete_post(post_id: uuid.UUID, db: DbDep, user: WriterDep) -> Response:
+    service.delete_post(db, user_id=user.id, post_id=post_id, now=datetime.now(UTC))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete(
+    "/comments/{comment_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete your own comment (hidden from everyone, kept for moderation; safe to repeat)",
+    responses={**_ERRORS, 403: {"description": "`not_author`: someone else wrote it"}},
+)
+def delete_comment(comment_id: uuid.UUID, db: DbDep, user: WriterDep) -> Response:
+    service.delete_comment(db, user_id=user.id, comment_id=comment_id, now=datetime.now(UTC))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 def _report(
     request: Request, response: Response, db: Session, user: CurrentUser, **target: Any
 ) -> dict[str, bool]:

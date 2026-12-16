@@ -136,6 +136,7 @@ class ReportedContentResponse(_FromView):
     text: str
     author_name: str
     hidden: bool
+    deleted_by_author: bool = Field(description="The author deleted it; it stays hidden")
 
 
 class ReportResponse(_FromView):

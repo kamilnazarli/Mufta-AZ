@@ -28,6 +28,7 @@ const MESSAGES: Record<string, string> = {
   review_exists: "You already reviewed this repair.",
   conversation_blocked: "This conversation is blocked.",
   not_blocked_by_you: "Only the side that blocked this conversation can unblock it.",
+  not_author: "Only the author can delete this.",
   cannot_message_self: "You cannot message yourself or your own garage.",
   forbidden: "Your account cannot do this.",
   rate_limited: "You have sent many requests recently. Please try again later.",
