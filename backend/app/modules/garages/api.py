@@ -8,6 +8,7 @@ Garage staff: answering questions about their own garage.
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -21,13 +22,15 @@ from app.db.session import get_db
 from app.modules.accounts.dependencies import CurrentUserDep, require_role
 from app.modules.accounts.domain import Role
 from app.modules.accounts.service import CurrentUser
-from app.modules.garages import service
-from app.modules.garages.domain import RATING_MAX, RATING_MIN, SortOrder
+from app.modules.garages import admin, service
+from app.modules.garages.domain import RATING_MAX, RATING_MIN, SortOrder, VerificationStatus
 from app.modules.garages.schemas import (
+    AdminGarageResponse,
     AdminReviewResponse,
     AnswerQuestionRequest,
     AskQuestionRequest,
     CityResponse,
+    CreateGarageRequest,
     GarageCardResponse,
     GarageProfileResponse,
     HideReviewRequest,
@@ -35,12 +38,15 @@ from app.modules.garages.schemas import (
     QuestionResponse,
     ReviewResponse,
     ServiceCategoryResponse,
+    SetServicesRequest,
+    SuspendGarageRequest,
 )
 
 router = APIRouter(prefix="/garages", tags=["garages"])
 categories_router = APIRouter(prefix="/service-categories", tags=["garages"])
 me_router = APIRouter(prefix="/users/me", tags=["garages"])
 admin_router = APIRouter(prefix="/admin/reviews", tags=["admin"])
+admin_garages_router = APIRouter(prefix="/admin/garages", tags=["admin"])
 
 DbDep = Annotated[Session, Depends(get_db)]
 GarageStaffDep = Annotated[CurrentUser, Depends(require_role(Role.GARAGE_STAFF))]
@@ -347,3 +353,156 @@ def admin_unhide_review(review_id: uuid.UUID, db: DbDep, user: AdminDep) -> serv
     return service.set_review_hidden(
         db, admin_id=user.id, review_id=review_id, reason=None, now=datetime.now(UTC)
     )
+
+
+# --- Garage administration (admin) --------------------------------------------------
+
+_ADMIN_ERRORS: dict[int | str, dict[str, Any]] = {
+    401: {"description": "Not logged in"},
+    403: {"description": "Not an admin, or CSRF check failed"},
+}
+_NO_GARAGE: dict[int | str, dict[str, Any]] = {404: {"description": "No such garage"}}
+
+
+@admin_garages_router.get(
+    "",
+    response_model=Page[AdminGarageResponse],
+    summary="Every garage (pending, verified, suspended), newest first",
+    responses=_ADMIN_ERRORS,
+)
+def admin_list_garages(
+    db: DbDep,
+    user: AdminDep,
+    page: PageParamsDep,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    verification: Annotated[VerificationStatus | None, Query(alias="status")] = None,
+    include_demo: bool = False,
+) -> dict[str, Any]:
+    items, total = admin.list_garages(
+        db,
+        q=q,
+        status=verification,
+        include_demo=include_demo,
+        limit=page.limit,
+        offset=page.offset,
+    )
+    return _page(items, total, page)
+
+
+@admin_garages_router.post(
+    "",
+    response_model=AdminGarageResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a PENDING garage and its owner's garage-staff account",
+    responses={
+        **_ADMIN_ERRORS,
+        409: {"description": "The owner's email is taken (`email_taken`)"},
+        422: {
+            "description": "Invalid input, weak password (`password_too_short`, …) or a "
+            "location outside Azerbaijan (`location_outside_azerbaijan`)"
+        },
+    },
+)
+def admin_create_garage(
+    body: CreateGarageRequest, db: DbDep, user: AdminDep
+) -> admin.AdminGarageView:
+    created = admin.create_garage(
+        db,
+        garage=admin.NewGarage(
+            name=body.name,
+            description=body.description,
+            phone=body.phone,
+            email=body.email,
+            address_line=body.address_line,
+            city=body.city,
+            district=body.district,
+            latitude=_coordinate(body.latitude),
+            longitude=_coordinate(body.longitude),
+        ),
+        owner=admin.NewOwner(
+            email=body.owner.email, full_name=body.owner.full_name, password=body.owner.password
+        ),
+        actor_id=user.id,
+    )
+    return admin.get_garage(db, garage_id=created.garage_id)
+
+
+@admin_garages_router.get(
+    "/{garage_id}",
+    response_model=AdminGarageResponse,
+    summary="One garage with its services and members",
+    responses={**_ADMIN_ERRORS, **_NO_GARAGE},
+)
+def admin_get_garage(garage_id: uuid.UUID, db: DbDep, user: AdminDep) -> admin.AdminGarageView:
+    return admin.get_garage(db, garage_id=garage_id)
+
+
+@admin_garages_router.post(
+    "/{garage_id}/verify",
+    response_model=AdminGarageResponse,
+    summary="Verify a garage: it is listed and receives requests (safe to repeat)",
+    responses={
+        **_ADMIN_ERRORS,
+        **_NO_GARAGE,
+        409: {"description": "Demo garages cannot be verified (`demo_garage`)"},
+    },
+)
+def admin_verify_garage(garage_id: uuid.UUID, db: DbDep, user: AdminDep) -> admin.AdminGarageView:
+    admin.set_verification_by_id(
+        db,
+        garage_id=garage_id,
+        status=VerificationStatus.VERIFIED,
+        actor_id=user.id,
+        reason=None,
+    )
+    return admin.get_garage(db, garage_id=garage_id)
+
+
+@admin_garages_router.post(
+    "/{garage_id}/suspend",
+    response_model=AdminGarageResponse,
+    summary="Suspend a garage: it leaves listings and new requests (safe to repeat)",
+    responses={**_ADMIN_ERRORS, **_NO_GARAGE},
+)
+def admin_suspend_garage(
+    garage_id: uuid.UUID, body: SuspendGarageRequest, db: DbDep, user: AdminDep
+) -> admin.AdminGarageView:
+    admin.set_verification_by_id(
+        db,
+        garage_id=garage_id,
+        status=VerificationStatus.SUSPENDED,
+        actor_id=user.id,
+        reason=body.reason,
+    )
+    return admin.get_garage(db, garage_id=garage_id)
+
+
+@admin_garages_router.put(
+    "/{garage_id}/services",
+    response_model=AdminGarageResponse,
+    summary="Replace the service categories a garage offers, and optionally its radius",
+    responses={
+        **_ADMIN_ERRORS,
+        **_NO_GARAGE,
+        422: {"description": "`unknown_category` or `invalid_radius`"},
+    },
+)
+def admin_set_services(
+    garage_id: uuid.UUID, body: SetServicesRequest, db: DbDep, user: AdminDep
+) -> admin.AdminGarageView:
+    admin.set_services_by_id(
+        db,
+        garage_id=garage_id,
+        category_codes=body.category_codes,
+        service_radius_km=(
+            None
+            if body.service_radius_km is None
+            else Decimal(str(round(body.service_radius_km, 1)))
+        ),
+        actor_id=user.id,
+    )
+    return admin.get_garage(db, garage_id=garage_id)
+
+
+def _coordinate(value: float) -> Decimal:
+    return Decimal(str(round(value, 6)))

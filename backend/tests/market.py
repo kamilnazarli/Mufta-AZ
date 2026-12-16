@@ -48,6 +48,9 @@ class Actor:
     def patch(self, path: str, json: Any = None) -> Any:
         return self.client.patch(f"{API}{path}", json=json, headers=self.csrf())
 
+    def put(self, path: str, json: Any = None) -> Any:
+        return self.client.put(f"{API}{path}", json=json, headers=self.csrf())
+
 
 @dataclass
 class Market:

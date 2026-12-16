@@ -16,6 +16,7 @@ from app.core.errors import AppError
 from app.core.geo import in_azerbaijan
 from app.db.session import get_sessionmaker
 from app.modules.accounts.models import User
+from app.modules.audit.models import AuditEntry
 from app.modules.garages import admin, cli
 from app.modules.garages.demo_data import DEMO_GARAGES, PHOTO_DIR
 from app.modules.garages.domain import SLUG_PATTERN, VerificationStatus
@@ -193,6 +194,23 @@ def test_create_garage_makes_pending_garage_owner_and_membership(demo_on: TestCl
     login = {"email": "owner@example.az", "password": PASSWORD}
     assert demo_on.post(f"{API}/auth/login", json=login).status_code == 200
     assert [g["slug"] for g in demo_on.get(f"{API}/users/me/garages").json()] == ["real-garage"]
+
+
+def test_command_line_actions_are_audited_without_an_actor(demo_on: TestClient) -> None:
+    with _db() as db:
+        created = admin.create_garage(db, garage=_new_garage(), owner=_owner())
+        admin.set_verification(db, slug=created.slug, status=VerificationStatus.VERIFIED)
+        admin.set_verification(db, slug=created.slug, status=VerificationStatus.VERIFIED)
+        admin.set_services(db, slug=created.slug, category_codes=["BRAKES"])
+        entries = db.scalars(select(AuditEntry).order_by(AuditEntry.created_at)).all()
+
+        assert {e.action for e in entries} == {
+            "garage.created",
+            "garage.verified",
+            "garage.services_set",
+        }
+        assert len(entries) == 3  # the repeated verify changed nothing
+        assert all(e.actor_id is None and e.entity_id == created.garage_id for e in entries)
 
 
 def test_verify_lists_the_garage_and_suspend_hides_it(demo_on: TestClient) -> None:

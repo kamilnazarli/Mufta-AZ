@@ -109,10 +109,11 @@ npm run e2e              # Playwright
 
 - `e2e/*.spec.ts` fake the API inside the browser and need no backend.
 - `e2e/journeys/` run the real backend against a dedicated database: register,
-  request, offer, accept, repair with extra work, confirm, review; plus community
-  and messages. They run only when `E2E_DATABASE_URL` is set. Setup migrates that
-  database and creates a verified test garage through the garage CLI; names are
-  unique per run, so the database needs no cleanup.
+  request, offer, accept, repair with extra work, confirm, review; community and
+  messages; an admin onboarding a garage from the web. They run only when
+  `E2E_DATABASE_URL` is set. Setup migrates that database and creates a verified
+  test garage and an admin through the CLIs; names are unique per run, so the
+  database needs no cleanup.
 
 ```powershell
 # Once: create the database (new Docker volumes already have it)
@@ -159,7 +160,7 @@ Email + password login with server-side sessions (details: `DESIGN.md` §11).
   Allowed frontend origins come from `ALLOWED_ORIGINS` (JSON list; default
   `["http://localhost:5173"]`).
 - Admins are created only with the CLI above; garage staff accounts only with
-  the garages CLI below.
+  the garages CLI below or the admin's **New garage** page.
 - Frontend pages: `/login`, `/register`, `/account` (redirects to `/login` when
   logged out). The frontend learns who is logged in from `GET /auth/me`; it never
   stores tokens itself.
@@ -188,6 +189,15 @@ Locations must be in Azerbaijan; others get `location_outside_azerbaijan`.
 Frontend pages: `/garages` (search, filters, list or map, "use my location")
 and `/garages/{slug}` (profile). Filters live in the URL, so a filtered page
 can be shared. The visitor's location is kept in memory only.
+
+### Garage and user administration (web)
+
+Admins manage garages and accounts in the web client: `/admin/garages`
+(create a garage with its owner account, verify, suspend, set services),
+`/admin/users` (disable or enable customer and garage-staff accounts) and
+`/admin/audit-log` (every admin action). The API is under `/api/v1/admin/`
+(`DESIGN.md` §10). Admin accounts themselves are still created only with
+the CLI.
 
 ### Garage administration (CLI, from `backend/`)
 

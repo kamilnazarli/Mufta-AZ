@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppNotification } from "@/features/notifications/api";
 import { describeNotification } from "@/features/notifications/describe";
 
-import { callsTo, fakeApi, json, renderApp, USER } from "./fakeApi";
+import { apiError, callsTo, fakeApi, json, renderApp, USER } from "./fakeApi";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -46,7 +46,8 @@ describe("notifications page", () => {
       "GET /notifications/unread-count": () => json({ unread: 1 }),
       "GET /notifications": () => json(page([note({})])),
       "POST /notifications/n-1/read": () => new Response(null, { status: 204 }),
-      "GET /bookings/b-1": () => json({}),
+      // The booking page itself is covered in repairs.test.tsx; a 404 keeps this test about navigation.
+      "GET /bookings/b-1": () => apiError(404, "not_found"),
     });
     renderApp("/notifications");
 
@@ -54,6 +55,7 @@ describe("notifications page", () => {
 
     await waitFor(() => expect(callsTo(fetchMock, "POST", "/notifications/n-1/read")).toHaveLength(1));
     await waitFor(() => expect(callsTo(fetchMock, "GET", "/bookings/b-1")).toHaveLength(1));
+    expect(await screen.findByText("This page does not exist or is not yours.")).toBeInTheDocument();
   });
 
   it("marks everything read", async () => {

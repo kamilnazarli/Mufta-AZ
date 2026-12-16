@@ -1,5 +1,5 @@
 import { fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiError, callsTo, fakeApi, json, renderApp, USER } from "./fakeApi";
 
@@ -172,5 +172,19 @@ describe("Mobile menu", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Community" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("page error boundary", () => {
+  it("shows a message and keeps the navigation when a page crashes", async () => {
+    // An empty booking makes the booking page throw while rendering.
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    fakeApi({ "GET /auth/me": () => json(USER), "GET /bookings/b-1": () => json({}) });
+    renderApp("/bookings/b-1");
+
+    expect(await screen.findByRole("heading", { name: "This page could not be shown" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+    expect(consoleError).toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 });

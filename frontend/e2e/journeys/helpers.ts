@@ -12,6 +12,13 @@ export function testGarage() {
   return { name, email, password };
 }
 
+/** The admin account made by global-setup.ts. */
+export function testAdmin() {
+  const { E2E_ADMIN_EMAIL: email, E2E_ADMIN_PASSWORD: password } = process.env;
+  if (!email || !password) throw new Error("global-setup.ts did not create the admin");
+  return { email, password };
+}
+
 export function uniqueEmail(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}${randomBytes(3).toString("hex")}@e2e.mufta.az`;
 }

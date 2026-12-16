@@ -1,0 +1,29 @@
+"""What the audit log records. Stored as plain strings; the database checks only
+their format, so a new action needs no migration."""
+
+from enum import StrEnum
+
+# Free text on an entry (a reason or note) is cut to this length.
+NOTE_MAX_LENGTH = 500
+
+
+class AuditAction(StrEnum):
+    GARAGE_CREATED = "garage.created"
+    GARAGE_VERIFIED = "garage.verified"
+    GARAGE_SUSPENDED = "garage.suspended"
+    GARAGE_SERVICES_SET = "garage.services_set"
+    USER_DISABLED = "user.disabled"
+    USER_ENABLED = "user.enabled"
+    REVIEW_HIDDEN = "review.hidden"
+    REVIEW_SHOWN = "review.shown"
+    REPORT_RESOLVED = "community_report.resolved"
+    REPORT_CONTENT_SHOWN = "community_report.content_shown"
+    DISPUTE_RESOLVED = "dispute.resolved"
+
+
+class AuditEntity(StrEnum):
+    GARAGE = "garage"
+    USER = "user"
+    REVIEW = "review"
+    COMMUNITY_REPORT = "community_report"
+    DISPUTE = "dispute"
