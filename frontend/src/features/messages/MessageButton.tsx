@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { MessageCircle } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -14,9 +15,11 @@ import type { ConversationTarget } from "./api";
 /** Opens (or starts) the conversation with a garage or a community author. Visitors are sent to log in. */
 export function MessageButton({
   target,
-  label = "Message",
+  label,
   ...buttonProps
 }: { target: ConversationTarget; label?: string } & Omit<ComponentProps<typeof Button>, "onClick">) {
+  const { t } = useTranslation();
+  const text = label ?? t("Message");
   const { state } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
@@ -27,7 +30,7 @@ export function MessageButton({
       <Button asChild variant="outline" {...buttonProps}>
         <Link to="/login">
           <MessageCircle aria-hidden="true" data-icon="inline-start" />
-          {label}
+          {text}
         </Link>
       </Button>
     );
@@ -39,7 +42,7 @@ export function MessageButton({
       const conversation = await messagesApi.start(target);
       void navigate(`/messages/${conversation.id}`);
     } catch (err) {
-      toast({ title: "Could not open the conversation", description: describeRepairError(err), tone: "error" });
+      toast({ title: t("Could not open the conversation"), description: describeRepairError(err), tone: "error" });
       setPending(false);
     }
   }
@@ -47,7 +50,7 @@ export function MessageButton({
   return (
     <Button variant="outline" disabled={pending} onClick={() => void open()} {...buttonProps}>
       <MessageCircle aria-hidden="true" data-icon="inline-start" />
-      {label}
+      {text}
     </Button>
   );
 }

@@ -46,4 +46,8 @@ export async function logIn(page: Page, email: string, password: string): Promis
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page).not.toHaveURL(/\/login$/);
+  // Accounts made by an admin or the CLI start in Azerbaijani; the journeys
+  // read the English text, so switch the way a user would (saved to the account).
+  await page.getByRole("button", { name: "English" }).first().click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
 }

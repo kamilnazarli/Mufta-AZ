@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 
+import { setLanguage } from "@/i18n";
 import { ApiError } from "@/shared/api/client";
 
 import { accountsApi } from "./api";
@@ -31,12 +32,20 @@ type AuthContextValue = {
   /** Ends the session. `beforeClear` runs in the same update that clears the
    * user (e.g. navigate away), so protected pages never see a logged-out state. */
   logout: (beforeClear?: () => void) => Promise<void>;
+  /** Replaces the user after an account change (e.g. the language). */
+  updateUser: (user: User) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: "loading" });
+  const language = state.status === "authenticated" ? state.user.preferred_language : null;
+
+  // A logged-in user's saved language wins over this device's choice.
+  useEffect(() => {
+    if (language) setLanguage(language);
+  }, [language]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -82,7 +91,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const value = useMemo(() => ({ state, login, register, logout }), [state, login, register, logout]);
+  const updateUser = useCallback((user: User) => {
+    setState((current) => (current.status === "authenticated" ? { status: "authenticated", user } : current));
+  }, []);
+
+  const value = useMemo(
+    () => ({ state, login, register, logout, updateUser }),
+    [state, login, register, logout, updateUser],
+  );
   return <AuthContext value={value}>{children}</AuthContext>;
 }
 

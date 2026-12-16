@@ -128,6 +128,15 @@ Never point `E2E_DATABASE_URL` at the dev or production database.
 Add shadcn/ui components with `npx shadcn@latest add <component>`; they are
 generated into `frontend/src/components/ui/`.
 
+## Languages
+
+The web client is in Azerbaijani (default) and English, switched with
+**AZ | EN** in the header. Wrap every user-facing string in `t("…")`
+(`useTranslation()` in components, `i18n.t` elsewhere) or mark constants
+with `N_("…")`; the English text is the key. Add the Azerbaijani to
+`frontend/src/i18n/az.json` (and English plural forms to `en.json`):
+`npm test` fails on a missing translation. See `DESIGN.md` §12.
+
 ## API conventions so far
 
 - All endpoints live under `/api/v1`. OpenAPI docs: `/api/docs`.

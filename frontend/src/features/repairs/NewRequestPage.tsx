@@ -2,12 +2,13 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { LocateFixed, Star } from "lucide-react";
 import { useNavigate } from "react-router";
+import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { FormError, FormField } from "@/features/accounts/FormField";
 import { garagesApi } from "@/features/garages/api";
 import type { ServiceCategory } from "@/features/garages/api";
-import { formatDistance, formatRating } from "@/features/garages/format";
+import { formatDistance, formatRating, localName } from "@/features/garages/format";
 import { inAzerbaijan } from "@/shared/map/azerbaijan";
 import type { LatLon } from "@/shared/map/azerbaijan";
 import { useUserLocation } from "@/shared/map/LocationProvider";
@@ -24,6 +25,7 @@ const GarageMap = lazy(() => import("@/features/garages/GarageMap"));
 
 /** /requests/new: describe the problem, set the location, choose up to 5 garages. */
 export function NewRequestPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const toast = useToast();
   const location = useUserLocation();
@@ -56,7 +58,7 @@ export function NewRequestPage() {
 
   function pick(next: LatLon) {
     if (!inAzerbaijan(next)) {
-      setPointError("Choose a place in Azerbaijan.");
+      setPointError(t("Choose a place in Azerbaijan."));
       return;
     }
     setPointError(null);
@@ -99,7 +101,7 @@ export function NewRequestPage() {
         address_details: address.trim() || null,
         garage_ids: chosen,
       });
-      toast({ title: "Request sent", description: "The garages you chose can now send offers." });
+      toast({ title: t("Request sent"), description: t("The garages you chose can now send offers.") });
       void navigate(`/requests/${created.id}`, { replace: true });
     } catch (err) {
       setError(describeRepairError(err));
@@ -113,12 +115,12 @@ export function NewRequestPage() {
 
   return (
     <Page
-      title="New repair request"
-      intro="Garages you choose see the problem, your car and the area. Your phone number and email stay private."
-      back={{ to: "/requests", label: "My Requests" }}
+      title={t("New repair request")}
+      intro={t("Garages you choose see the problem, your car and the area. Your phone number and email stay private.")}
+      back={{ to: "/requests", label: t("My Requests") }}
     >
       <form onSubmit={(e) => void submit(e)} className="grid gap-6" noValidate>
-        <Card title={<span className="flex flex-wrap items-baseline justify-between gap-2">1. Your car <ManageCarsLink /></span>}>
+        <Card title={<span className="flex flex-wrap items-baseline justify-between gap-2">{t("1. Your car")} <ManageCarsLink /></span>}>
           <Loaded resource={vehicles}>
             {(page) => (
               <VehiclePicker
@@ -134,36 +136,36 @@ export function NewRequestPage() {
           </Loaded>
         </Card>
 
-        <Card title="2. What is wrong">
+        <Card title={t("2. What is wrong")}>
           <div className="grid gap-4">
             <Loaded resource={categories}>
               {(list: ServiceCategory[]) => (
                 <SelectField
-                  label="Service"
+                  label={t("Service")}
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
                   required
                 >
-                  <option value="">Choose a service…</option>
+                  <option value="">{t("Choose a service…")}</option>
                   {list.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name_en}
+                      {localName(c)}
                     </option>
                   ))}
                 </SelectField>
               )}
             </Loaded>
             <FormField
-              label="Short title"
-              placeholder="e.g. Brakes squeal when stopping"
+              label={t("Short title")}
+              placeholder={t("e.g. Brakes squeal when stopping")}
               value={title}
               maxLength={120}
               onChange={(e) => setTitle(e.target.value)}
               required
             />
             <TextAreaField
-              label="Describe the problem"
-              hint="When it happens, sounds, warning lights, what was already checked (at least 10 characters)."
+              label={t("Describe the problem")}
+              hint={t("When it happens, sounds, warning lights, what was already checked (at least 10 characters).")}
               rows={5}
               maxLength={4000}
               value={symptoms}
@@ -173,23 +175,23 @@ export function NewRequestPage() {
           </div>
         </Card>
 
-        <Card title="3. Where is the car">
+        <Card title={t("3. Where is the car")}>
           <div className="grid gap-4">
             <div className="flex flex-wrap items-center gap-3">
               <Button type="button" variant="outline" onClick={location.locate}>
-                <LocateFixed aria-hidden="true" /> Use my location
+                <LocateFixed aria-hidden="true" /> {t("Use my location")}
               </Button>
-              <span className="text-sm text-slate-600">or click the map.</span>
+              <span className="text-sm text-slate-600">{t("or click the map.")}</span>
               {point ? (
                 <span className="text-sm text-slate-700">
-                  Location set ({point.lat.toFixed(4)}, {point.lon.toFixed(4)})
+                  {t("Location set ({{lat}}, {{lon}})", { lat: point.lat.toFixed(4), lon: point.lon.toFixed(4) })}
                 </span>
               ) : null}
             </div>
             {pointError ? <p className="text-sm text-red-700">{pointError}</p> : null}
             <Suspense fallback={<div className="h-72 rounded-xl bg-slate-100" />}>
               <GarageMap
-                label="Pick where the car is"
+                label={t("Pick where the car is")}
                 className="h-72 overflow-hidden rounded-xl"
                 origin={point}
                 onPick={pick}
@@ -203,16 +205,16 @@ export function NewRequestPage() {
             </Suspense>
             <div className="grid gap-4 sm:grid-cols-2">
               <FormField
-                label="District"
-                hint="Garages see this before you book, e.g. Nəsimi."
+                label={t("District")}
+                hint={t("Garages see this before you book, e.g. Nəsimi.")}
                 value={district}
                 maxLength={80}
                 onChange={(e) => setDistrict(e.target.value)}
                 required
               />
               <FormField
-                label="Exact address (optional)"
-                hint="Only the garage you book sees it."
+                label={t("Exact address (optional)")}
+                hint={t("Only the garage you book sees it.")}
                 value={address}
                 maxLength={500}
                 onChange={(e) => setAddress(e.target.value)}
@@ -221,22 +223,22 @@ export function NewRequestPage() {
           </div>
         </Card>
 
-        <Card title={`4. Choose garages (up to ${MAX_RECIPIENTS})`}>
+        <Card title={t("4. Choose garages (up to {{count}})", { count: MAX_RECIPIENTS })}>
           {!categoryId || !point ? (
-            <p className="text-slate-600">Choose a service and a location first.</p>
+            <p className="text-slate-600">{t("Choose a service and a location first.")}</p>
           ) : eligible === null ? (
             <Button type="button" onClick={() => void findGarages()} disabled={searching}>
-              {searching ? "Searching…" : "Find garages near this location"}
+              {searching ? t("Searching…") : t("Find garages near this location")}
             </Button>
           ) : eligible.length === 0 ? (
             <Empty>
-              No verified garage offers this service at this location yet. Try another service or location.
+              {t("No verified garage offers this service at this location yet. Try another service or location.")}
             </Empty>
           ) : (
             <fieldset className="grid gap-2">
               <legend className="mb-2 text-sm text-slate-600">
-                Verified garages that offer this service and serve this area, nearest first.{" "}
-                {chosen.length}/{MAX_RECIPIENTS} chosen.
+                {t("Verified garages that offer this service and serve this area, nearest first.")}{" "}
+                {t("{{chosen}}/{{max}} chosen.", { chosen: chosen.length, max: MAX_RECIPIENTS })}
               </legend>
               {eligible.map(({ garage, distance_km }) => {
                 const checked = chosen.includes(garage.id);
@@ -263,7 +265,7 @@ export function NewRequestPage() {
                       <Star className="size-4 text-amber-500" aria-hidden="true" />
                       {garage.rating.average !== null
                         ? `${formatRating(garage.rating.average)} (${garage.rating.count})`
-                        : "No reviews"}
+                        : t("No reviews")}
                     </span>
                   </label>
                 );
@@ -275,7 +277,7 @@ export function NewRequestPage() {
         <FormError message={error} />
         <div>
           <Button type="submit" size="lg" className="h-11 px-6 text-base" disabled={!ready || pending}>
-            {pending ? "Sending…" : `Send request${chosen.length ? ` to ${chosen.length} garage${chosen.length === 1 ? "" : "s"}` : ""}`}
+            {pending ? t("Sending…") : chosen.length ? t("Send request to {{count}} garages", { count: chosen.length }) : t("Send request")}
           </Button>
         </div>
       </form>
@@ -294,6 +296,7 @@ function VehiclePicker({
   onChange: (id: string) => void;
   onAdded: (vehicle: Vehicle) => void;
 }) {
+  const { t } = useTranslation();
   const [adding, setAdding] = useState(vehicles.length === 0);
   const [make, setMake] = useState("");
   const [model, setModel] = useState("");
@@ -328,8 +331,8 @@ function VehiclePicker({
   return (
     <div className="grid gap-4">
       {vehicles.length > 0 ? (
-        <SelectField label="Car" value={value} onChange={(e) => onChange(e.target.value)} required>
-          <option value="">Choose your car…</option>
+        <SelectField label={t("Car")} value={value} onChange={(e) => onChange(e.target.value)} required>
+          <option value="">{t("Choose your car…")}</option>
           {vehicles.map((v) => (
             <option key={v.id} value={v.id}>
               {v.make} {v.model} ({v.year}){v.plate_number ? ` · ${v.plate_number}` : ""}
@@ -339,19 +342,19 @@ function VehiclePicker({
       ) : null}
       {adding ? (
         <div className="grid gap-3 rounded-xl border border-slate-200 p-4">
-          <p className="font-medium">Add a car</p>
+          <p className="font-medium">{t("Add a car")}</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label="Make" value={make} onChange={(e) => setMake(e.target.value)} maxLength={60} />
-            <FormField label="Model" value={model} onChange={(e) => setModel(e.target.value)} maxLength={60} />
+            <FormField label={t("Make")} value={make} onChange={(e) => setMake(e.target.value)} maxLength={60} />
+            <FormField label={t("Model")} value={model} onChange={(e) => setModel(e.target.value)} maxLength={60} />
             <FormField
-              label="Year"
+              label={t("Year")}
               inputMode="numeric"
               value={year}
               onChange={(e) => setYear(e.target.value.replace(/\D/g, "").slice(0, 4))}
             />
             <FormField
-              label="Plate number (optional)"
-              hint="Only the garage you book sees it."
+              label={t("Plate number (optional)")}
+              hint={t("Only the garage you book sees it.")}
               value={plate}
               onChange={(e) => setPlate(e.target.value)}
               maxLength={15}
@@ -364,11 +367,11 @@ function VehiclePicker({
               onClick={() => void add()}
               disabled={pending || !make.trim() || !model.trim() || year.length !== 4}
             >
-              {pending ? "Saving…" : "Save car"}
+              {pending ? t("Saving…") : t("Save car")}
             </Button>
             {vehicles.length > 0 ? (
               <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
-                Cancel
+                {t("Cancel")}
               </Button>
             ) : null}
           </div>
@@ -376,7 +379,7 @@ function VehiclePicker({
       ) : (
         <div>
           <Button type="button" variant="outline" onClick={() => setAdding(true)}>
-            Add another car
+            {t("Add another car")}
           </Button>
         </div>
       )}

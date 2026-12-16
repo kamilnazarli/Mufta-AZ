@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Navigate } from "react-router";
+import { useTranslation } from "react-i18next";
 
+import { N_ } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import type { User } from "@/features/accounts/api";
 import { FormError, FormField } from "@/features/accounts/FormField";
@@ -16,10 +18,11 @@ import type { AdminUser, Role, UserFilter } from "./api";
 import { describeAdminError } from "./errors";
 import { Badge, ReasonDialog } from "./parts";
 
-const ROLES: Record<Role, string> = { CUSTOMER: "Customer", GARAGE_STAFF: "Garage staff", ADMIN: "Admin" };
+const ROLES: Record<Role, string> = { CUSTOMER: N_("Customer"), GARAGE_STAFF: N_("Garage staff"), ADMIN: N_("Admin") };
 
 /** /admin/users: find accounts and disable or enable them. Admins only (the API enforces it). */
 export function AdminUsersPage({ user }: { user: User }) {
+  const { t } = useTranslation();
   const [filter, setFilter] = useState<UserFilter>({ q: "", role: "", active: "" });
   const [search, setSearch] = useState("");
   if (user.role !== "ADMIN") return <Navigate to="/" replace />;
@@ -31,33 +34,33 @@ export function AdminUsersPage({ user }: { user: User }) {
 
   return (
     <Page
-      title="Users"
-      intro="Disabling an account logs it out everywhere and stops it logging in until you enable it again. Admin accounts are managed with the command-line tool."
+      title={t("Users")}
+      intro={t("Disabling an account logs it out everywhere and stops it logging in until you enable it again. Admin accounts are managed with the command-line tool.")}
     >
       <AdminNav />
       <form role="search" onSubmit={submit} className="flex flex-wrap items-end gap-3">
         <div className="min-w-56 flex-1">
-          <FormField label="Search by email or name" type="search" value={search} maxLength={100} onChange={(e) => setSearch(e.target.value)} />
+          <FormField label={t("Search by email or name")} type="search" value={search} maxLength={100} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <SelectField label="Role" value={filter.role} onChange={(e) => setFilter((f) => ({ ...f, role: e.target.value as Role | "" }))}>
-          <option value="">All</option>
+        <SelectField label={t("Role")} value={filter.role} onChange={(e) => setFilter((f) => ({ ...f, role: e.target.value as Role | "" }))}>
+          <option value="">{t("All")}</option>
           {(Object.keys(ROLES) as Role[]).map((r) => (
             <option key={r} value={r}>
-              {ROLES[r]}
+              {t(ROLES[r])}
             </option>
           ))}
         </SelectField>
         <SelectField
-          label="Account"
+          label={t("Account")}
           value={filter.active}
           onChange={(e) => setFilter((f) => ({ ...f, active: e.target.value as UserFilter["active"] }))}
         >
-          <option value="">All</option>
-          <option value="true">Active</option>
-          <option value="false">Disabled</option>
+          <option value="">{t("All")}</option>
+          <option value="true">{t("Active")}</option>
+          <option value="false">{t("Disabled")}</option>
         </SelectField>
         <Button type="submit" variant="outline">
-          Search
+          {t("Search")}
         </Button>
       </form>
       <UserList filter={filter} />
@@ -66,12 +69,13 @@ export function AdminUsersPage({ user }: { user: User }) {
 }
 
 function UserList({ filter }: { filter: UserFilter }) {
+  const { t } = useTranslation();
   const list = usePagedList<AdminUser>(`admin-users:${JSON.stringify(filter)}`, (offset, signal) =>
     adminUsersApi.list(filter, offset, { signal }),
   );
-  if (list.status === "loading") return <p role="status">Loading…</p>;
+  if (list.status === "loading") return <p role="status">{t("Loading…")}</p>;
   if (list.status === "error") return <p role="alert" className="text-red-800">{describeAdminError(list.error)}</p>;
-  if (list.items.length === 0) return <Empty>No users match.</Empty>;
+  if (list.items.length === 0) return <Empty>{t("No users match.")}</Empty>;
   return (
     <>
       <ul className="grid gap-3">
@@ -81,7 +85,7 @@ function UserList({ filter }: { filter: UserFilter }) {
       </ul>
       {list.items.length < list.total ? (
         <Button variant="outline" onClick={() => void list.loadMore()} disabled={list.loadingMore}>
-          Show more
+          {t("Show more")}
         </Button>
       ) : null}
     </>
@@ -89,6 +93,7 @@ function UserList({ filter }: { filter: UserFilter }) {
 }
 
 function UserItem({ user, onChanged }: { user: AdminUser; onChanged: (u: AdminUser) => void }) {
+  const { t } = useTranslation();
   const toast = useToast();
   const [disabling, setDisabling] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -99,7 +104,7 @@ function UserItem({ user, onChanged }: { user: AdminUser; onChanged: (u: AdminUs
     setError(null);
     try {
       onChanged(await adminUsersApi.enable(user.id));
-      toast({ title: "Account enabled" });
+      toast({ title: t("Account enabled") });
     } catch (err) {
       setError(describeAdminError(err));
     } finally {
@@ -123,15 +128,15 @@ function UserItem({ user, onChanged }: { user: AdminUser; onChanged: (u: AdminUs
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge label={ROLES[user.role]} tone="bg-slate-100 text-slate-800" />
-            {user.is_active ? null : <Badge label="Disabled" tone="bg-red-100 text-red-800" />}
+            <Badge label={t(ROLES[user.role])} tone="bg-slate-100 text-slate-800" />
+            {user.is_active ? null : <Badge label={t("Disabled")} tone="bg-red-100 text-red-800" />}
             {user.role === "ADMIN" ? null : user.is_active ? (
               <Button variant="outline" onClick={() => setDisabling(true)}>
-                Disable
+                {t("Disable")}
               </Button>
             ) : (
               <Button variant="outline" disabled={busy} onClick={() => void enable()}>
-                {busy ? "Enabling…" : "Enable"}
+                {busy ? t("Enabling…") : t("Enable")}
               </Button>
             )}
           </div>
@@ -142,12 +147,12 @@ function UserItem({ user, onChanged }: { user: AdminUser; onChanged: (u: AdminUs
         open={disabling}
         onOpenChange={setDisabling}
         title={`Disable ${user.full_name}?`}
-        description="They are logged out at once and cannot log in until you enable the account again. Their requests, bookings and posts stay."
-        confirmLabel="Disable account"
+        description={t("They are logged out at once and cannot log in until you enable the account again. Their requests, bookings and posts stay.")}
+        confirmLabel={t("Disable account")}
         busyLabel="Disabling…"
         onConfirm={async (reason) => {
           onChanged(await adminUsersApi.disable(user.id, reason));
-          toast({ title: "Account disabled" });
+          toast({ title: t("Account disabled") });
         }}
       />
     </li>

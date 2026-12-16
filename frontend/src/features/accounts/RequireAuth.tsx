@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
+import { useTranslation } from "react-i18next";
 
 import type { User } from "./api";
 import { useAuth } from "./AuthProvider";
@@ -10,6 +11,7 @@ import { useAuth } from "./AuthProvider";
  * refuses protected requests on its own.
  */
 export function RequireAuth({ children }: { children: (user: User) => ReactNode }) {
+  const { t } = useTranslation();
   const { state } = useAuth();
   const location = useLocation();
 
@@ -17,7 +19,7 @@ export function RequireAuth({ children }: { children: (user: User) => ReactNode 
     case "loading":
       return (
         <p role="status" className="p-8 text-center text-slate-500">
-          Loading…
+          {t("Loading…")}
         </p>
       );
     case "anonymous":

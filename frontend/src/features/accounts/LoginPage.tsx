@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
+import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 
@@ -20,6 +21,7 @@ function useReturnPath(): string {
 }
 
 export function LoginPage() {
+  const { t } = useTranslation();
   const { state, login } = useAuth();
   const navigate = useNavigate();
   const returnPath = useReturnPath();
@@ -45,12 +47,12 @@ export function LoginPage() {
 
   return (
     <AccountLayout
-      title="Log in"
+      title={t("Log in")}
       intro={
         <>
-          New to Mufta.az?{" "}
+          {t("New to Mufta.az?")}{" "}
           <Link to="/register" className="font-medium text-sky-700 underline-offset-4 hover:underline">
-            Create an account
+            {t("Create an account")}
           </Link>
         </>
       }
@@ -58,7 +60,7 @@ export function LoginPage() {
       <form onSubmit={handleSubmit} noValidate className="grid gap-4">
         <FormError message={error} />
         <FormField
-          label="Email"
+          label={t("Email")}
           type="email"
           autoComplete="email"
           required
@@ -66,7 +68,7 @@ export function LoginPage() {
           onChange={(e) => setEmail(e.target.value)}
         />
         <FormField
-          label="Password"
+          label={t("Password")}
           type="password"
           autoComplete="current-password"
           required
@@ -74,7 +76,7 @@ export function LoginPage() {
           onChange={(e) => setPassword(e.target.value)}
         />
         <Button type="submit" size="lg" className="mt-2 h-10" disabled={pending || !email || !password}>
-          {pending ? "Logging in…" : "Log in"}
+          {pending ? t("Logging in…") : t("Log in")}
         </Button>
       </form>
     </AccountLayout>
