@@ -166,7 +166,8 @@ foreign keys between modules' tables are allowed.
 | `reviews` | Reviews of completed bookings |
 | `media` | Upload validation, storage, authorized access |
 | `notifications` | In-app notifications and the bell's unread count (**built**; external channels are **OPEN**, D-4) |
-| `admin` | Admin operations and the audit log |
+| `admin` | Not a module of its own: each module owns its admin use cases and `/admin/...` routes (`accounts.admin` users, `garages.admin` garages, `bookings` disputes, `community` reports) |
+| `audit` | The append-only `audit_log` and `GET /admin/audit-log`; other modules call `audit.record` inside their own transaction (**built**, §5) |
 | `knowledge` | KB articles, retrieval, RAG assistant |
 | `payments` | **Reserved boundary only. Not implemented in the MVP.** |
 
@@ -264,7 +265,9 @@ user's memberships.
 | Approve / reject additional work | ✅ own booking | — | — |
 | Write review | ✅ own completed booking | read own garage | hide/unhide |
 | Edit garage profile | — | `OWNER` of garage | ✅ |
-| Verify / suspend garage | — | — | ✅ |
+| Verify / suspend garage, create a garage and its owner, set its services (**built**) | — | — | ✅ |
+| Disable / enable a customer or garage-staff account (**built**) | — | — | ✅ (not admin accounts) |
+| Read the audit log (**built**) | — | — | ✅ |
 | Manage service categories, KB articles | — | — | ✅ |
 | Use FAQ assistant | ✅ | ✅ | ✅ |
 | Browse garages and profiles (**built**) | ✅ (also anonymous visitors) | ✅ | ✅ |
@@ -604,10 +607,19 @@ are **OPEN** (D-4).
 #### `kb_articles`, `kb_chunks`
 See §13.
 
-#### `audit_log` (append-only)
-`actor_id`, `action`, `entity_type`, `entity_id`, `details` (jsonb, with
-no secrets or unneeded personal data), `created_at`. Written for admin
-actions, garage verification changes, and security-relevant events.
+#### `audit_log` (append-only, built)
+`actor_id` (FK users, nullable: `NULL` for the command-line tools),
+`action` (`garage.created`, `garage.verified`, `garage.suspended`,
+`garage.services_set`, `user.disabled`, `user.enabled`, `review.hidden`,
+`review.shown`, `community_report.resolved`,
+`community_report.content_shown`, `dispute.resolved`; the database checks
+the `entity.verb` format only, so a new action needs no migration),
+`entity_type`, `entity_id`, `details` (jsonb: ids, old and new status, the
+admin's reason or note; never passwords, tokens or personal data the
+action did not need), `created_at`. Written in the same transaction as the
+action, only when something changed (a repeated click writes nothing). A
+trigger refuses `UPDATE` and `DELETE`. Security events beyond admin
+actions (e.g. failed logins) are not recorded yet.
 
 #### `idempotency_keys`
 `(user_id, key)` unique, plus `endpoint`, `request_hash`,
@@ -940,11 +952,15 @@ is never returned.
 | 413 | File too large |
 | 429 | Rate limited (`rate_limited`, with a `Retry-After` header) |
 
-### Idempotency
+### Idempotency (**Proposed**, not built)
 
-`POST` endpoints that create resources (repair requests, quotations,
-proposals, reviews, uploads) accept an optional `Idempotency-Key`
-header. If the same key is sent again with the same body, the stored
+Not implemented yet (2026-12-16): duplicate submissions are prevented by
+unique constraints (one live offer per garage and request, one review per
+booking, one accepted offer per request), idempotent state transitions
+and rate limits. Planned with uploads (D-20), where a retried upload is
+the main risk: `POST` endpoints that create resources (repair requests,
+quotations, proposals, reviews, uploads) accept an optional
+`Idempotency-Key` header. If the same key is sent again with the same body, the stored
 response is returned. If the key is reused with a different body, the
 server returns `422`. State-transition endpoints (accept, approve,
 complete) are idempotent by design, as described in §7.3.
@@ -975,7 +991,10 @@ complete) are idempotent by design, as described in §7.3.
 | Messages (**built**) | `GET /conversations`; `POST /conversations` (`{garage_id}` of a verified garage, or `{via_post_id}` / `{via_comment_id}`; 201 new, 200 existing; `cannot_message_self`); `GET /conversations/{id}` (marks read; the latest 50 messages and `has_earlier`); `GET /conversations/{id}/messages?before={message_id}` (the 50 before that message; does not mark read); `POST /conversations/{id}/messages` (`conversation_blocked`); `POST /conversations/{id}/block` and `/unblock` (`not_blocked_by_you`). Not your conversation: 404. |
 | Moderation (admin, **built**) | `GET /admin/reviews?hidden=`, `POST /admin/reviews/{id}/hide` (`{reason}`), `POST /admin/reviews/{id}/unhide`; hidden reviews leave the garage's rating and lists. `GET /admin/community-reports?status=`, `POST /admin/community-reports/{id}/resolve` (`HIDE` or `DISMISS`, with a note; a different second decision is 409 `report_resolved`); `POST /admin/community-reports/{id}/unhide` shows the post or comment again (safe to repeat; the report keeps its decision). |
 | Assistant | `POST /assistant/ask` |
-| Admin | `/admin/users`, `/admin/garages` (+ `/verify`, `/suspend`), `/admin/service-categories`, `/admin/kb-articles`, `/admin/audit-log`, `/admin/bookings/{id}/history` |
+| Admin garages (**built**) | `GET /admin/garages?q&status&include_demo` (every garage, newest first; `q` matches name or slug); `POST /admin/garages` (garage + owner account: `{name, description?, phone?, email?, address_line, city, district?, latitude, longitude, owner: {email, full_name, password}}`; 201; `email_taken`, `password_too_short`, `location_outside_azerbaijan`); `GET /admin/garages/{id}` (with `category_codes` and `members`); `POST /admin/garages/{id}/verify` (`demo_garage`); `POST /admin/garages/{id}/suspend` (`{reason}`); `PUT /admin/garages/{id}/services` (`{category_codes, service_radius_km?}`; `unknown_category`, `invalid_radius`). Verify and suspend are safe to repeat. |
+| Admin users (**built**) | `GET /admin/users?q&role&active` (`q` matches email or name; includes `is_active` and `last_seen_at`); `GET /admin/users/{id}`; `POST /admin/users/{id}/disable` (`{reason}`; ends all the user's sessions) and `/enable`; both safe to repeat; admin accounts: 409 `cannot_change_admin` |
+| Audit log (**built**) | `GET /admin/audit-log?entity_type&entity_id&actor_id` (admins; newest first; each entry has `actor_name`) |
+| Admin (not built) | `/admin/service-categories`, `/admin/kb-articles`, `/admin/bookings/{id}/history` |
 | Health (**built**) | `GET /health` (liveness), `GET /health/ready` (database reachable); unauthenticated, no sensitive data |
 
 Garage endpoints carry `garage_id` in the path because a user may belong
@@ -1150,12 +1169,12 @@ default CI run.
 | Images | Separate Docker images for the backend (uvicorn) and the frontend (static build behind nginx, or a CDN). |
 | Configuration | Environment variables validated at startup with `pydantic-settings`. The app fails fast if any are missing. |
 | Migrations | Alembic, run as a separate deploy step before new app instances start. Migrations use expand/contract so they stay backward-compatible. |
-| CI (GitHub Actions) | Backend: ruff (lint and format), mypy, pytest against a Postgres service container. Frontend: eslint, `tsc --noEmit`, vitest, build. E2E: Playwright on every pull request and push to main; fake-API UI tests plus real-backend journeys against a Postgres service (`mufta_e2e`). |
+| CI (GitHub Actions) | Backend: ruff (lint and format), mypy, pytest against a Postgres service container. Frontend: `tsc --noEmit`, vitest, build (no eslint configuration exists yet). E2E: Playwright on every pull request and push to main; fake-API UI tests plus real-backend journeys against a Postgres service (`mufta_e2e`). |
 | Health | `/health` checks the process. `/health/ready` checks the database (and storage, once it exists). |
 | Observability | Structured JSON logs with a request ID. Error tracking tool: **OPEN**. |
 | Backups | Daily PostgreSQL backups plus point-in-time recovery if the host supports it. Restore is tested before launch. Retention and RPO/RTO targets are **OPEN** (D-7). |
 | Seed data | A CLI command creates the first admin and the service categories. No production data is ever used in tests. |
-| Garage setup | `garages.cli create-garage`, `verify-garage`, then `set-services --slug … --categories BRAKES ENGINE [--radius-km 15]`: a garage receives requests only when verified and offering the category. |
+| Garage setup | On the web at `/admin/garages/new` and the garage's admin page, or with `garages.cli create-garage`, `verify-garage`, then `set-services --slug … --categories BRAKES ENGINE [--radius-km 15]`: a garage receives requests only when verified and offering the category. Both paths write the audit log. |
 | Scheduled job | `python -m app.modules.bookings.cli complete-overdue` completes bookings the customer left unconfirmed for `AUTO_CONFIRM_DAYS` (also settled lazily on use). |
 
 ---
@@ -1230,6 +1249,7 @@ these may be implemented until the owner decides them.
 | D-19 | Contact disclosure: exact address and phone shown to the garage only after booking | Privacy, garage UX | Yes (proposed). **Decided 2026-12-10** that a user's own phone and email are never public; contact goes through in-app messages. |
 | D-20 | Photo storage and image dependencies (Pillow, MinIO + boto3 not approved) | §9, all uploads (community, requests, progress) | **Open**: needed before Phase 2 |
 | D-21 | Map tile provider for production | Map pages | Public OpenStreetMap tiles in development. Their usage policy does not allow heavy production traffic; choose a provider before launch. |
+| D-22 | What suspending a garage does to offers already sent, bookings in progress, and its staff's logins and messages | `accept_quotation` eligibility check, booking actions, messaging | **Open** (raised 2026-12-16). Today suspension only removes the garage from listings and new requests: a customer can still accept an offer it sent before, and its staff keep working their bookings. |
 
 ---
 
@@ -1254,10 +1274,11 @@ in-app notifications, community and messages.
    `mufta_e2e` database through register, request, offer, accept, repair
    with approved extra work, confirm and review, plus community and
    messages. CI runs them on every pull request and push to main.
-2. **Admin screens for garages and users**: verify and suspend garages,
-   create garages and owner accounts from the web instead of only the
-   CLI (`/admin/garages`, `/admin/users`), with an append-only
-   `audit_log` for admin actions (§5).
+2. ~~**Admin screens for garages and users**~~ **Done 2026-12-16**:
+   `/admin/garages` (create with the owner account, verify, suspend,
+   services), `/admin/users` (disable, enable) and `/admin/audit-log`;
+   every admin action is audited (§5, §10). What suspension does to live
+   offers and bookings waits for **D-22**.
 3. **Garage self-management**: staff edit their profile, services,
    starting prices and working hours; the owner manages staff
    (`/garage/{garage_id}/profile`, memberships).
@@ -1283,6 +1304,7 @@ in-app notifications, community and messages.
 | Quote and request expiry | **D-9** |
 | Garage availability and appointment calendar | **D-5** |
 | Production deployment, backups, map tiles | **D-7**, **D-15**, **D-21** |
+| Suspension blocking offers already sent and active bookings | **D-22** |
 | Terms, privacy notice, garage partner agreement | **D-17** |
 
 ---
@@ -1301,3 +1323,4 @@ in-app notifications, community and messages.
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
 | 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
 | 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |
+| 0.11 | 2026-12-16 | §17 item 2 done: admin garages and users screens and API, `audit` module with the append-only `audit_log` (§2, §4, §5, §10, §14). New open decision D-22 (suspension). §10 Idempotency marked **Proposed** (it was documented but never built); §14 CI row no longer lists eslint, which is not configured. |
