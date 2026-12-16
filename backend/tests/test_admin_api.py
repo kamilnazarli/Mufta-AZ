@@ -287,7 +287,11 @@ def test_admin_sets_a_garages_services(market: Market) -> None:
 
     entries = _audit(market, entity_id=garage)
     assert [e["action"] for e in entries] == ["garage.services_set"]
-    assert entries[0]["details"] == {"categories": ["BRAKES", "TYRES"], "service_radius_km": "25.0"}
+    assert entries[0]["details"] == {
+        "name": "Garage Tyres",
+        "categories": ["BRAKES", "TYRES"],
+        "service_radius_km": "25.0",
+    }
 
 
 # --- Users -----------------------------------------------------------------------------

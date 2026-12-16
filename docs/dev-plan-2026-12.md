@@ -80,9 +80,13 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
      actor.
    - Web: `/admin/garages`, `/admin/garages/new`, `/admin/users`,
      `/admin/audit-log` pages in the admin navigation.
-6. **Blocked — owner decision.** *Garage self-management* (§17 item 3):
-   which profile fields staff may edit themselves (name? location? public
-   phone?) is open. Staff management stays CLI-only (owner, 2026-12-16).
+6. **Done (2026-12-16).** *Garage self-management* (§17 item 3). Owner
+   decision: the garage's OWNER edits description, contacts, working
+   hours, services with starting prices, radius, and pauses new requests;
+   name and location stay admin-only; STAFF read only. Built as
+   `/api/v1/garage/{id}/profile`, `/working-hours`, `/services` and the
+   workspace **Garage profile** page, all audited. Staff management stays
+   CLI-only.
 7. **Done (2026-12-16), list still needs D-6.** *Admin service
    categories* (§17 item 4): `/api/v1/admin/service-categories` and the
    `/admin/categories` screen add, rename, reorder, hide and show
