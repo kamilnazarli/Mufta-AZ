@@ -244,7 +244,7 @@ def test_working_hours_are_validated(market: Market) -> None:
 
 
 def test_owner_sets_services_prices_and_radius(market: Market) -> None:
-    body = {
+    body: dict[str, Any] = {
         "services": [
             {"category_code": "BRAKES", "starting_price": "25.50"},
             {"category_code": "TYRES", "starting_price": None},
