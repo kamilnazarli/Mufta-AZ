@@ -100,11 +100,10 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
     (`e2e/journeys/admin.spec.ts`): an admin creates a garage from the web,
     sets its services and verifies it, the owner logs in, and disabling the
     owner logs them out at once.
-12. **Ready.** Vitest prints "An error occurred in the <X> component"
-    warnings for test-only crashes; consider an app-level error boundary
-    so a malformed API response shows an error message instead of a blank
-    page (it would also have made P0-1 visible as a test failure rather
-    than an unhandled error).
+12. **Done.** An app-level error boundary
+    (`frontend/src/app/PageErrorBoundary.tsx`, reset on every navigation):
+    a page that crashes on an unexpected API response now shows "This page
+    could not be shown" with the navigation intact, instead of a blank page.
 
 13. **Ready (docs drift, partly done).** DESIGN.md §14 listed eslint in
     the frontend CI job, but no eslint configuration exists. The row now
