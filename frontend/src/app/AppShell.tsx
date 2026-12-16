@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
 import { ApiStatus } from "@/app/ApiStatus";
 import { Logo } from "@/app/Logo";
+import { PageErrorBoundary } from "@/app/PageErrorBoundary";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -65,6 +66,7 @@ export const ABOUT_LINKS = [
 /** Header, navigation and footer around every page. */
 export function AppShell() {
   useScrollOnNavigate();
+  const { pathname } = useLocation();
 
   return (
     // Copy is English until i18n is approved; without lang="en" the document's
@@ -78,7 +80,9 @@ export function AppShell() {
       </a>
       <SiteHeader />
       <main id="main" className="flex flex-1 flex-col">
-        <Outlet />
+        <PageErrorBoundary key={pathname}>
+          <Outlet />
+        </PageErrorBoundary>
       </main>
       <SiteFooter />
     </div>
