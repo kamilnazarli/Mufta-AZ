@@ -38,7 +38,7 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
    the loser hits the unique constraint as an unhandled `IntegrityError`.
    Harmless from the CLI, real once garages are created from the web.
    Fix: catch the slug conflict and retry with the next free slug.
-3. **Blocked — owner decision (DESIGN.md D-22, suspension semantics).** *A suspended garage
+3. **Done 2026-12-16 (D-22 decided).** *A suspended garage
    can still be booked.* Suspension removes a garage from listings and new
    requests (eligibility), but `repair_requests.service.accept_quotation`
    does not re-check the garage, so a customer can still accept an offer
@@ -113,8 +113,8 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
 
 13. **Ready (docs drift, partly done).** DESIGN.md §14 listed eslint in
     the frontend CI job, but no eslint configuration exists. The row now
-    matches reality; adding eslint itself needs its config (and possibly
-    plugins) approved as new dev dependencies.
+    matches reality. **Approved 2026-12-17:** ESLint and its standard
+    Vite + React + TypeScript plugins; ready to build (DESIGN.md §17).
 14. **Ready.** Security events beyond admin actions (failed logins,
     password changes) are not written to the audit log. Decide whether to
     record them before launch (they contain IP addresses: a privacy
@@ -124,7 +124,6 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
 
 | Work | Waits for |
 |---|---|
-| Photo uploads (requests, progress evidence, community) | D-20 |
 | Password reset, email verification, email/SMS/push | D-4 |
 | FAQ / RAG assistant | D-8 |
 | Payments, refunds | D-3 |
@@ -133,4 +132,3 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
 | Availability calendar | D-5 |
 | Deployment, backups, map tiles | D-7, D-15, D-21 |
 | Terms and privacy | D-17 |
-| What suspension does to live offers and bookings | D-22 (item 3) |

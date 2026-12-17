@@ -120,9 +120,15 @@ PostgreSQL is the sole operational relational database for this project.
     -   The exact address is shown only to the booked garage; other
         garages see the district and an approximate location.
     -   Approved new frontend dependencies: `leaflet`, `react-leaflet`,
-        `@types/leaflet`. **Not approved:** Pillow, MinIO + boto3,
-        Sonner. How uploaded photos are stored is open (`DESIGN.md`
-        D-20): ask before building any upload.
+        `@types/leaflet`. **Not approved:** Sonner.
+-   Photo storage (owner decision, 2026-12-17, D-20): approved
+    `Pillow`, `boto3` and MinIO (local development and CI). Uploads go
+    to private S3-compatible storage behind a storage interface, as
+    designed in `DESIGN.md` §9. Allowed types and size limits stay
+    proposed; HEIC stays open (D-14).
+-   Frontend linting (owner decision, 2026-12-17): ESLint approved as a
+    dev dependency with the standard Vite + React + TypeScript plugins
+    (`DESIGN.md` §1.1).
 -   Languages (owner decision, 2026-12-16): the web client is in
     Azerbaijani (default) and English. Approved dependencies: `i18next`
     and `react-i18next`. Every user-facing string goes through `t()` (or
@@ -471,7 +477,6 @@ These are not yet reconciled. Until explicitly decided:
 -   Dispute-resolution workflow and responsibility.
 -   Garage verification and onboarding procedure (decided so far: the
     admin creates and verifies garages; required documents are open).
--   How uploaded photos are stored and validated (`DESIGN.md` D-20).
 -   The map tile provider for production (`DESIGN.md` D-21).
 -   Exact notification channels and provider choices (email, SMS, push).
 -   Availability definition and how garages maintain it.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.16: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community and messages built (§5, §6, §7.6, §8, §10); the rest is pending project-owner review |
+| **Status** | Draft v0.17: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community and messages built (§5, §6, §7.6, §8, §10); the rest is pending project-owner review |
 | **Date** | 2026-12-13 |
 | **Scope** | MVP / Baku pilot |
 | **Related** | [`CLAUDE.md`](CLAUDE.md) (standing rules and confirmed decisions) |
@@ -78,7 +78,9 @@ phases: (1) navigation, garage discovery and profiles, demo data;
 | Cancelling | A customer can cancel a request **only before accepting an offer** (partly settles D-1). |
 | Garage accounts | **An admin creates** garages and their owner accounts (CLI for now). Garages start `PENDING`; an admin verifies them (D-16, see §16). |
 | Community moderation | Customers and garage staff can post. Reports go to an **admin review queue**; reported content stays visible until an admin hides it. |
-| Dependencies | **Approved:** `leaflet`, `react-leaflet`, `@types/leaflet`. **Not approved:** Pillow, MinIO + boto3, Sonner. Toasts use Radix Toast from the existing `radix-ui` package. Photo storage is therefore **OPEN** (D-20). |
+| Dependencies | **Approved:** `leaflet`, `react-leaflet`, `@types/leaflet`. **Not approved:** Sonner. Toasts use Radix Toast from the existing `radix-ui` package. Pillow, boto3 and MinIO were approved on 2026-12-17 (D-20, see below). |
+| Photo storage (2026-12-17, D-20) | **Approved:** S3-compatible object storage through `boto3`, **MinIO** in `docker-compose` for local development and CI, and **Pillow** for content validation, EXIF/GPS stripping and resizing. Build uploads as designed in §9. HEIC stays open (D-14). |
+| Frontend linting (2026-12-17) | **Approved:** ESLint as a frontend dev dependency, with the standard Vite + React + TypeScript set (`eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`, `globals`), an `npm run lint` script and a CI step. |
 | Country | Every map and location feature is limited to **Azerbaijan** (§8.1). |
 | Phase order (2026-12-13) | **Phase 3 before Phase 2.** |
 | Recipients (2026-12-13) | A request goes to **at most 5** garages the customer picks (setting `MAX_REQUEST_RECIPIENTS`). Premium users are to get 10 once subscriptions and payments are decided (D-18, D-3). |
@@ -905,12 +907,12 @@ added only once reliable data exists.
 
 New dependency: **Pillow**, for content validation and EXIF stripping.
 
-> **OPEN (D-20).** On 2026-12-10 the owner did not approve Pillow,
-> MinIO or boto3. The design above stays a proposal. Before Phase 2, the
-> owner chooses between approving those packages or a dependency-free
-> path (a private local-disk storage adapter behind a storage interface,
-> file-signature checks, and pure-Python JPEG metadata stripping). No
-> user uploads exist until then. Garage photos today are static demo
+> **Decided (D-20, owner, 2026-12-17).** Pillow, boto3 and MinIO are
+> approved, and uploads are built as described above: S3-compatible
+> private storage behind a storage interface, MinIO locally. The
+> allowed types and size limits stay **Proposed** until the owner
+> reviews the built feature; HEIC stays open (D-14). Not built yet:
+> no user uploads exist, and garage photos today are static demo
 > images.
 
 ---
@@ -1273,7 +1275,7 @@ these may be implemented until the owner decides them.
 | D-17 | Legal / privacy terms; garage partner agreement | Consent records, data retention | Open |
 | D-18 | Subscriptions in MVP or later? | Billing model | Excluded from MVP. The owner wants premium users to send a request to 10 garages instead of 5 (2026-12-13), once subscriptions exist. |
 | D-19 | Contact disclosure: exact address and phone shown to the garage only after booking | Privacy, garage UX | Yes (proposed). **Decided 2026-12-10** that a user's own phone and email are never public; contact goes through in-app messages. |
-| D-20 | Photo storage and image dependencies (Pillow, MinIO + boto3 not approved) | §9, all uploads (community, requests, progress) | **Open**: needed before Phase 2 |
+| D-20 | Photo storage and image dependencies | §9, all uploads (community, requests, progress) | **Decided** (owner, 2026-12-17; §1.1): S3-compatible storage through boto3, MinIO locally, Pillow for validation and EXIF stripping. Not built yet. |
 | D-21 | Map tile provider for production | Map pages | Public OpenStreetMap tiles in development. Their usage policy does not allow heavy production traffic; choose a provider before launch. |
 | D-22 | What suspending a garage does to offers already sent, bookings in progress, and its staff's logins and messages | `accept_quotation` eligibility check, booking actions, messaging | **Decided** (owner, 2026-12-16; §1.1): removed from search and new requests; offers sent earlier cannot be accepted (`409 garage_suspended`); bookings in progress continue and its staff keep their logins; existing conversations continue, new ones cannot start. |
 
@@ -1320,11 +1322,22 @@ in-app notifications, community and messages.
    2026-12-16** (`i18next`, `react-i18next` approved). Azerbaijani text
    needs a native-speaker review.
 
+### Decided, ready to build (2026-12-17)
+
+7. **Photo uploads** (D-20 decided): request photos, progress evidence
+   and additional-work photos (§9), then community photos. Add the
+   `attachments` table and migration, a storage interface with an S3
+   adapter, MinIO in `docker-compose` and CI, and tests for
+   unauthorized, oversized and non-image uploads. Regenerate `uv.lock`
+   in the same change (CI runs `uv sync --frozen`).
+8. **ESLint** for the frontend: config, `npm run lint`, a CI step,
+   and fixes for what it reports. Regenerate `package-lock.json` in the
+   same change (CI runs `npm ci`).
+
 ### Needs a decision first
 
 | Work | Waits for |
 |---|---|
-| Photo uploads: request photos, progress evidence, community photos | **D-20** storage and image dependencies |
 | Password reset, email verification, email/SMS/push notifications | **D-4** channels and provider |
 | FAQ / RAG assistant (§13) | **D-8** LLM provider and pgvector |
 | Payments, refunds, booking payment status | **D-3** |
@@ -1350,6 +1363,7 @@ in-app notifications, community and messages.
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
 | 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
 | 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |
+| 0.17 | 2026-12-17 | Owner decisions: D-20 decided (Pillow, boto3, MinIO approved; uploads as in §9) and ESLint approved for the frontend (§1.1). §17 lists both as ready to build. |
 | 0.16 | 2026-12-16 | D-22 decided and built (§1.1): offers from a suspended garage cannot be accepted (`409 garage_suspended`); bookings in progress and existing conversations continue. |
 | 0.15 | 2026-12-16 | §17 item 6 done: Azerbaijani (default) and English web client (§12): `i18next`/`react-i18next`, AZ \| EN switch saved to the account, locale-aware dates, category names in the chosen language. |
 | 0.14 | 2026-12-16 | Owner decisions: authors delete their own community content (§1.1), D-22 partly decided. §17 item 5 done: `deleted_at` on posts and comments (§5), `DELETE` endpoints (§10), delete buttons in the web client, "deleted by the author" in the admin report queue. |
