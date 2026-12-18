@@ -8,22 +8,27 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.email import OutgoingEmail
 from app.core.errors import AppError
-from app.modules.accounts import repository
+from app.modules.accounts import emails, repository
 from app.modules.accounts.domain import (
+    TOKEN_LIFETIMES,
     Language,
     Role,
+    TokenPurpose,
     check_password_policy,
     new_session_times,
     normalize_email,
     public_display_name,
     session_is_valid,
     session_needs_touch,
+    token_is_usable,
 )
-from app.modules.accounts.models import User, UserSession
+from app.modules.accounts.models import AccountToken, User, UserSession
 from app.modules.accounts.security import (
     burn_password_check,
     hash_password,
@@ -47,6 +52,7 @@ class CurrentUser:
     preferred_language: Language
     created_at: datetime
     session_id: uuid.UUID
+    email_verified: bool = False
 
 
 @dataclass(frozen=True)
@@ -224,9 +230,8 @@ def change_password(
 def set_password(db: Session, *, email: str, new_password: str) -> None:
     """Set a user's password and log out all their sessions.
 
-    Only the command-line tool calls this: an operator's recovery for a
-    forgotten password. Self-service reset by email waits for the email
-    provider decision (DESIGN.md D-4).
+    Only the command-line tool calls this: an operator's recovery when the
+    user cannot use the emailed reset link.
     """
     record = repository.get_user_by_email(db, normalize_email(email))
     if record is None:
@@ -235,6 +240,140 @@ def set_password(db: Session, *, email: str, new_password: str) -> None:
     record.password_hash = hash_password(new_password)
     repository.delete_all_sessions(db, user_id=record.id)
     db.commit()
+
+
+# --- Password reset and email verification (owner approval 2026-12-18) -------------
+
+
+def request_password_reset(
+    db: Session, *, email: str, frontend_base_url: str, now: datetime
+) -> OutgoingEmail | None:
+    """Issue a reset token and return the email to send, or None.
+
+    None for an unknown or disabled account: the caller answers the same in
+    every case, so the response does not reveal whether the account exists.
+    """
+    user = repository.get_user_by_email(db, normalize_email(email))
+    if user is None or not user.is_active:
+        return None
+    token = _issue_token(db, user, TokenPurpose.PASSWORD_RESET, now)
+    db.commit()
+    return _compose(user, TokenPurpose.PASSWORD_RESET, token, frontend_base_url)
+
+
+def reset_password(db: Session, *, token: str, new_password: str, now: datetime) -> None:
+    """Set a new password with an emailed token and log out every session.
+
+    Opening the link proves the user reads that inbox, so the email also
+    counts as verified. The user is not logged in: they log in with the new
+    password.
+    """
+    _check_password(new_password)
+    record, user = _use_token(db, token, TokenPurpose.PASSWORD_RESET, now)
+    user.password_hash = hash_password(new_password)
+    if user.email_verified_at is None and record.email == user.email:
+        user.email_verified_at = now
+    repository.delete_all_sessions(db, user_id=user.id)
+    db.commit()
+
+
+def request_email_verification(
+    db: Session, *, user_id: uuid.UUID, frontend_base_url: str, now: datetime
+) -> OutgoingEmail:
+    """Issue a verification token for the user's current email."""
+    user = repository.get_user_by_id(db, user_id)
+    if user is None:
+        raise AppError(401, "not_authenticated", "Please log in.")
+    if user.email_verified_at is not None:
+        raise AppError(409, "email_already_verified", "Your email is already verified.")
+    token = _issue_token(db, user, TokenPurpose.EMAIL_VERIFICATION, now)
+    db.commit()
+    return _compose(user, TokenPurpose.EMAIL_VERIFICATION, token, frontend_base_url)
+
+
+def verify_email(db: Session, *, token: str, now: datetime) -> None:
+    """Mark the email verified with an emailed token. Needs no login, since the
+    link may be opened on another device.
+
+    Safe to repeat: opening the same link again after it verified the address
+    succeeds and changes nothing (until a newer link replaces it).
+    """
+    found = repository.get_token_with_user_for_update(db, hash_token(token))
+    if found is not None:
+        earlier, owner = found
+        if (
+            earlier.purpose == TokenPurpose.EMAIL_VERIFICATION.value
+            and earlier.used_at is not None
+            and owner.email_verified_at is not None
+            and earlier.email == owner.email
+        ):
+            db.rollback()
+            return
+    record, user = _use_token(db, token, TokenPurpose.EMAIL_VERIFICATION, now)
+    if record.email != user.email:
+        # The address changed after the link was sent.
+        db.rollback()
+        raise _token_invalid()
+    if user.email_verified_at is None:
+        user.email_verified_at = now
+    db.commit()
+
+
+def _issue_token(db: Session, user: User, purpose: TokenPurpose, now: datetime) -> str:
+    """A new token; the user's older tokens of this purpose stop working."""
+    repository.delete_tokens(db, user_id=user.id, purpose=purpose.value)
+    token = new_token()
+    db.add(
+        AccountToken(
+            user_id=user.id,
+            purpose=purpose.value,
+            token_hash=hash_token(token),
+            email=user.email,
+            created_at=now,
+            expires_at=now + TOKEN_LIFETIMES[purpose],
+        )
+    )
+    db.flush()
+    return token
+
+
+def _use_token(
+    db: Session, token: str, purpose: TokenPurpose, now: datetime
+) -> tuple[AccountToken, User]:
+    """Find, check and spend a token (not committed). One error for every
+    failure, so the response does not say why the token failed."""
+    found = repository.get_token_with_user_for_update(db, hash_token(token))
+    if found is None:
+        raise _token_invalid()
+    record, user = found
+    if (
+        record.purpose != purpose.value
+        or not token_is_usable(record.expires_at, record.used_at, now)
+        or not user.is_active
+    ):
+        db.rollback()
+        raise _token_invalid()
+    record.used_at = now
+    return record, user
+
+
+def _compose(
+    user: User, purpose: TokenPurpose, token: str, frontend_base_url: str
+) -> OutgoingEmail:
+    return emails.compose(
+        purpose=purpose,
+        language=Language(user.preferred_language),
+        to=user.email,
+        name=user.full_name,
+        token=token,
+        frontend_base_url=frontend_base_url,
+    )
+
+
+def _token_invalid() -> AppError:
+    return AppError(
+        422, "token_invalid", "This link is invalid or has expired. Please request a new one."
+    )
 
 
 def create_admin(db: Session, *, email: str, password: str, full_name: str) -> uuid.UUID:
@@ -248,6 +387,7 @@ def create_admin(db: Session, *, email: str, password: str, full_name: str) -> u
         phone=None,
         preferred_language=Language.AZ,
         role=Role.ADMIN,
+        email_verified=True,
     )
     db.commit()
     return user.id
@@ -270,6 +410,7 @@ def create_garage_staff(
         phone=phone,
         preferred_language=Language.AZ,
         role=Role.GARAGE_STAFF,
+        email_verified=True,
     )
     return user.id
 
@@ -297,8 +438,13 @@ def _create_user(
     phone: str | None,
     preferred_language: Language,
     role: Role,
+    email_verified: bool = False,
 ) -> User:
-    """Validate and insert a user (not committed)."""
+    """Validate and insert a user (not committed).
+
+    Accounts an admin creates (admins, garage staff) start verified: an admin
+    typed the address (owner decision, 2026-12-18). Customers start unverified.
+    """
     _check_password(password)
     email = normalize_email(email)
     if repository.get_user_by_email(db, email) is not None:
@@ -311,6 +457,7 @@ def _create_user(
         phone=phone,
         role=role.value,
         preferred_language=preferred_language.value,
+        email_verified_at=func.now() if email_verified else None,
     )
     db.add(user)
     try:
@@ -350,6 +497,7 @@ def _current_user(user: User, session: UserSession) -> CurrentUser:
         preferred_language=Language(user.preferred_language),
         created_at=user.created_at,
         session_id=session.id,
+        email_verified=user.email_verified_at is not None,
     )
 
 

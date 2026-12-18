@@ -11,6 +11,11 @@ const MESSAGES: Record<string, { field: ErrorField; text: string }> = {
   password_too_short: { field: "password", text: N_("Use at least 10 characters.") },
   password_too_long: { field: "password", text: N_("Use at most 128 characters.") },
   password_too_common: { field: "password", text: N_("This password is too common. Choose another.") },
+  token_invalid: {
+    field: "form",
+    text: N_("This link is invalid or has expired. Please request a new one."),
+  },
+  email_already_verified: { field: "form", text: N_("Your email is already confirmed.") },
   rate_limited: { field: "form", text: N_("Too many attempts. Please wait a few minutes and try again.") },
   validation_error: { field: "form", text: N_("Please check the details you entered.") },
   csrf_failed: { field: "form", text: N_("Your session could not be verified. Reload the page and try again.") },

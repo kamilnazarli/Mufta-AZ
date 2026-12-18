@@ -43,10 +43,28 @@ class Settings(BaseSettings):
     max_upload_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
     max_photos_per_request: int = Field(default=10, ge=1, le=50)
 
+    # --- Email (password reset and email verification) ---
+    # "console" prints emails to the log (local and CI only); "smtp" sends them.
+    # Gmail SMTP is for testing only; the production provider is open (D-4).
+    email_backend: Literal["console", "smtp"] = "console"
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_timeout_seconds: int = Field(default=10, ge=1, le=60)
+    email_from: str = ""
+    # Where the web client runs; links in emails point here.
+    frontend_base_url: str = "http://localhost:5173"
+
     @property
     def demo_data_visible(self) -> bool:
         if self.show_demo_data is not None:
             return self.show_demo_data
+        return self.environment in ("local", "ci")
+
+    @property
+    def console_email_allowed(self) -> bool:
+        """Console emails contain live links, so they are refused outside local and CI."""
         return self.environment in ("local", "ci")
 
     @property

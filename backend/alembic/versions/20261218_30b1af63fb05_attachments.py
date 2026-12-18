@@ -1,7 +1,7 @@
 """Photo attachments (DESIGN.md §5 `attachments`, §9; D-20)
 
 Revision ID: 30b1af63fb05
-Revises: 4b8e2c6d1f0a
+Revises: 6fef66952259
 Create Date: 2026-12-18 21:08:31.191382
 
 Additive only: a new table and its indexes. The files themselves live in
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "30b1af63fb05"
-down_revision: str | None = "4b8e2c6d1f0a"
+down_revision: str | None = "6fef66952259"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
