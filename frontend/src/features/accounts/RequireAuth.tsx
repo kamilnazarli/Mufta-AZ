@@ -3,7 +3,7 @@ import { Navigate, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 
 import type { User } from "./api";
-import { useAuth } from "./AuthProvider";
+import { useAuth } from "./authContext";
 
 /**
  * Shows `children(user)` to logged-in visitors and sends others to /login,

@@ -25,16 +25,16 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import type { User } from "@/features/accounts/api";
-import { useAuth } from "@/features/accounts/AuthProvider";
+import { useAuth } from "@/features/accounts/authContext";
 import { describeError } from "@/features/accounts/errorMessages";
 import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { N_ } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { LanguageSwitcher } from "./LanguageSwitcher";
 
-export const MAIN_NAV = [
+const MAIN_NAV = [
   { to: "/", label: N_("Home"), end: true },
   { to: "/garages", label: N_("Garages"), end: false },
   { to: "/community", label: N_("Community"), end: false },
@@ -48,7 +48,7 @@ type NavItem = { to: string; label: string; end: boolean };
  * their own workspace instead of "My Requests" (a convenience: the API
  * checks every role on its own).
  */
-export function useMainNav(): readonly NavItem[] {
+function useMainNav(): readonly NavItem[] {
   const { state } = useAuth();
   const role = state.status === "authenticated" ? state.user.role : null;
   return MAIN_NAV.map((item): NavItem => {
@@ -60,7 +60,7 @@ export function useMainNav(): readonly NavItem[] {
 }
 
 /** Informational sections of the home page, linked from the footer. */
-export const ABOUT_LINKS = [
+const ABOUT_LINKS = [
   { to: "/#why", label: N_("Why Mufta.az") },
   { to: "/#how-it-works", label: N_("How it works") },
   { to: "/#compare", label: N_("Compare quotes") },

@@ -9,7 +9,7 @@ import type { User } from "@/features/accounts/api";
 import { FormError, FormField } from "@/features/accounts/FormField";
 import { Card, Empty, Loaded, Page } from "@/features/repairs/ui";
 import { useResource } from "@/shared/api/useResource";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { AdminNav } from "./AdminNav";
 import { adminCategoriesApi } from "./api";

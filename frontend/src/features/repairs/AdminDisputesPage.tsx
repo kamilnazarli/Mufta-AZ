@@ -8,13 +8,14 @@ import type { User } from "@/features/accounts/api";
 import { FormError } from "@/features/accounts/FormField";
 import { usePagedList } from "@/features/garages/usePagedList";
 import { AdminNav } from "@/features/admin/AdminNav";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { adminApi } from "./api";
 import type { AdminDispute, DisputeResolution } from "./api";
 import { BookingSummary, ProposalCard, Timeline } from "./BookingDetails";
 import { describeRepairError } from "./errors";
-import { Card, Empty, formatDateTime, Page, TextAreaField } from "./ui";
+import { formatDateTime } from "./format";
+import { Card, Empty, Page, TextAreaField } from "./ui";
 
 /** /admin/disputes: the queue of repairs a customer did not accept. Admins only (the API enforces it). */
 export function AdminDisputesPage({ user }: { user: User }) {

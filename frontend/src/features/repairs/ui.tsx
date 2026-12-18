@@ -5,12 +5,12 @@ import type { ComponentProps, ReactNode } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 
-import { i18n, N_ } from "@/i18n";
+import { N_ } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { Money } from "@/features/garages/api";
-import { bakuFormat, formatMoney } from "@/features/garages/format";
+import { formatMoney } from "@/features/garages/format";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/shared/api/client";
 import type { Resource } from "@/shared/api/useResource";
@@ -212,15 +212,4 @@ export function Detail({ term, children }: { term: string; children: ReactNode }
       <dd className="text-slate-900">{children}</dd>
     </div>
   );
-}
-
-/** "Mon 14 Dec, 10:00" in Baku time. */
-export function formatDateTime(iso: string): string {
-  return bakuFormat({ weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
-}
-
-export function formatHours(hours: number): string {
-  const days = hours / 24;
-  if (hours < 24 || !Number.isInteger(days)) return i18n.t("{{count}} h", { count: hours });
-  return i18n.t("{{count}} days", { count: days });
 }

@@ -9,12 +9,14 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { FormError, FormField } from "@/features/accounts/FormField";
 import { formatDate, formatDistance, formatRating, localName } from "@/features/garages/format";
 import { useResource } from "@/shared/api/useResource";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { bookingsApi, requestsApi } from "./api";
 import type { Quotation, QuoteSort, RepairRequest, RepairRequestChanges } from "./api";
 import { describeRepairError } from "./errors";
-import { Amount, Card, Detail, Empty, formatDateTime, formatHours, Loaded, Page, SelectField, StatusBadge, TextAreaField } from "./ui";
+import { KIND_LABEL, trimQty } from "./quoteLines";
+import { formatDateTime, formatHours } from "./format";
+import { Amount, Card, Detail, Empty, Loaded, Page, SelectField, StatusBadge, TextAreaField } from "./ui";
 
 /** /requests/:id: the customer's request, its offers side by side, accept one. */
 export function RequestDetailPage() {
@@ -132,7 +134,7 @@ function RequestView({ request, onChange }: { request: RepairRequest; onChange: 
   );
 }
 
-export function requestChanges(
+function requestChanges(
   request: RepairRequest,
   draft: { title: string; symptoms: string; address: string },
 ): RepairRequestChanges {
@@ -415,17 +417,6 @@ export function QuoteCard({
       ) : null}
     </article>
   );
-}
-
-export const KIND_LABEL: Record<"LABOR" | "PART" | "DIAGNOSTIC", string> = {
-  LABOR: N_("Labor"),
-  PART: N_("Part"),
-  DIAGNOSTIC: N_("Diagnostic"),
-};
-
-/** "1.00" -> "1", "1.50" -> "1.5". */
-export function trimQty(quantity: string): string {
-  return quantity.replace(/\.?0+$/, "");
 }
 
 function AcceptDialog({ requestId, quote, onClose }: { requestId: string; quote: Quotation; onClose: () => void }) {

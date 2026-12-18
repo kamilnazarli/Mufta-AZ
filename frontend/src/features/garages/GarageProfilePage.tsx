@@ -17,17 +17,17 @@ import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/features/accounts/AuthProvider";
+import { useAuth } from "@/features/accounts/authContext";
 import { describeError } from "@/features/accounts/errorMessages";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/shared/api/client";
 import { directionsUrl } from "@/shared/map/azerbaijan";
-import { useUserLocation } from "@/shared/map/LocationProvider";
+import { useUserLocation } from "@/shared/map/locationContext";
 
 import { garagesApi } from "./api";
 import type { GarageProfile, Photo, WorkingHours } from "./api";
 import { MessageButton } from "@/features/messages/MessageButton";
-import { WEEKDAYS, bakuWeekday, formatDistance, formatMoney, formatTime, localName } from "./format";
+import { WEEKDAYS, bakuWeekday, formatDistance, formatMoney, formatPhone, formatTime, localName } from "./format";
 import { DemoBadge, OpenStatus, RatingSummary, SaveButton, VerifiedBadge } from "./parts";
 import { QuestionsSection, RatingBreakdown, ReviewsSection } from "./ProfileFeedback";
 import { useSavedGarages } from "./useSavedGarages";
@@ -75,6 +75,7 @@ function useGarageProfile(slug: string): ProfileState {
 
   useEffect(() => {
     const controller = new AbortController();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Clears an earlier error, so a retry of the same key shows loading again.
     setFailed(null);
     garagesApi
       .profile(slug, origin, { signal: controller.signal })
@@ -83,7 +84,7 @@ function useGarageProfile(slug: string): ProfileState {
         if (!controller.signal.aborted) setFailed({ key, error });
       });
     return () => controller.abort();
-    // `key` covers slug and origin.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` covers slug and origin.
   }, [key, attempt]);
 
   if (failed?.key === key) {
@@ -514,11 +515,6 @@ function fullAddress(garage: GarageProfile): string {
   return [garage.address_line, garage.district, garage.city].filter(Boolean).join(", ");
 }
 
-/** "+994501234567" -> "+994 50 123 45 67"; other formats are shown as given. */
-export function formatPhone(phone: string): string {
-  const match = /^\+994(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(phone);
-  return match ? `+994 ${match.slice(1).join(" ")}` : phone;
-}
 
 /** Only plain web links: never `javascript:` or other schemes. */
 function safeWebsite(url: string | null): string | null {

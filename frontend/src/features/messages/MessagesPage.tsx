@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { FormError } from "@/features/accounts/FormField";
 import { usePagedList } from "@/features/garages/usePagedList";
 import { describeRepairError } from "@/features/repairs/errors";
-import { Card, Empty, formatDateTime, Loaded, Page, TextAreaField } from "@/features/repairs/ui";
+import { formatDateTime } from "@/features/repairs/format";
+import { Card, Empty, Loaded, Page, TextAreaField } from "@/features/repairs/ui";
 import { cn } from "@/lib/utils";
 import { useResource } from "@/shared/api/useResource";
 

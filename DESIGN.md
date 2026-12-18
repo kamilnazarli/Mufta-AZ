@@ -80,7 +80,7 @@ phases: (1) navigation, garage discovery and profiles, demo data;
 | Community moderation | Customers and garage staff can post. Reports go to an **admin review queue**; reported content stays visible until an admin hides it. |
 | Dependencies | **Approved:** `leaflet`, `react-leaflet`, `@types/leaflet`. **Not approved:** Sonner. Toasts use Radix Toast from the existing `radix-ui` package. Pillow, boto3 and MinIO were approved on 2026-12-17 (D-20, see below). |
 | Photo storage (2026-12-17, D-20) | **Approved:** S3-compatible object storage through `boto3`, **MinIO** in `docker-compose` for local development and CI, and **Pillow** for content validation, EXIF/GPS stripping and resizing. Build uploads as designed in §9. HEIC stays open (D-14). |
-| Frontend linting (2026-12-17) | **Approved:** ESLint as a frontend dev dependency, with the standard Vite + React + TypeScript set (`eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`, `globals`), an `npm run lint` script and a CI step. |
+| Frontend linting (2026-12-17) | **Approved:** ESLint as a frontend dev dependency, with the standard Vite + React + TypeScript set (`eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`, `globals`), an `npm run lint` script and a CI step. **Approved 2026-12-18:** because `typescript-eslint` does not support TypeScript 7 yet, `typescript` is installed as Microsoft's compatibility package `@typescript/typescript6` (for ESLint only) and TypeScript 7 as `@typescript/native`, which still provides `tsc` for typecheck and build. Drop the alias once `typescript-eslint` supports TypeScript 7. |
 | Country | Every map and location feature is limited to **Azerbaijan** (§8.1). |
 | Phase order (2026-12-13) | **Phase 3 before Phase 2.** |
 | Recipients (2026-12-13) | A request goes to **at most 5** garages the customer picks (setting `MAX_REQUEST_RECIPIENTS`). Premium users are to get 10 once subscriptions and payments are decided (D-18, D-3). |
@@ -1197,7 +1197,7 @@ default CI run.
 | Images | Separate Docker images for the backend (uvicorn) and the frontend (static build behind nginx, or a CDN). |
 | Configuration | Environment variables validated at startup with `pydantic-settings`. The app fails fast if any are missing. |
 | Migrations | Alembic, run as a separate deploy step before new app instances start. Migrations use expand/contract so they stay backward-compatible. |
-| CI (GitHub Actions) | Backend: ruff (lint and format), mypy, pytest against a Postgres service container. Frontend: `tsc --noEmit`, vitest, build (no eslint configuration exists yet). E2E: Playwright on every pull request and push to main; fake-API UI tests plus real-backend journeys against a Postgres service (`mufta_e2e`). |
+| CI (GitHub Actions) | Backend: ruff (lint and format), mypy, pytest against a Postgres service container. Frontend: `tsc --noEmit`, ESLint (`npm run lint`, no warnings allowed), vitest, build. E2E: Playwright on every pull request and push to main; fake-API UI tests plus real-backend journeys against a Postgres service (`mufta_e2e`). |
 | Health | `/health` checks the process. `/health/ready` checks the database (and storage, once it exists). |
 | Observability | Structured JSON logs with a request ID. Error tracking tool: **OPEN**. |
 | Backups | Daily PostgreSQL backups plus point-in-time recovery if the host supports it. Restore is tested before launch. Retention and RPO/RTO targets are **OPEN** (D-7). |
@@ -1330,9 +1330,11 @@ in-app notifications, community and messages.
    adapter, MinIO in `docker-compose` and CI, and tests for
    unauthorized, oversized and non-image uploads. Regenerate `uv.lock`
    in the same change (CI runs `uv sync --frozen`).
-8. **ESLint** for the frontend: config, `npm run lint`, a CI step,
-   and fixes for what it reports. Regenerate `package-lock.json` in the
-   same change (CI runs `npm ci`).
+8. ~~**ESLint** for the frontend~~ **done 2026-12-18**:
+   `frontend/eslint.config.js`, `npm run lint` and a CI step. Helpers
+   exported from component files moved to plain modules (fast refresh);
+   existing intentional effect patterns carry an
+   `eslint-disable-next-line` comment with the reason.
 
 ### Needs a decision first
 
@@ -1363,6 +1365,7 @@ in-app notifications, community and messages.
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
 | 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
 | 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |
+| 0.18 | 2026-12-18 | §17 item 8 done: ESLint in the frontend and CI (§14). TypeScript 6 compatibility package installed next to TypeScript 7 for `typescript-eslint` (owner decision, §1.1). |
 | 0.17 | 2026-12-17 | Owner decisions: D-20 decided (Pillow, boto3, MinIO approved; uploads as in §9) and ESLint approved for the frontend (§1.1). §17 lists both as ready to build. |
 | 0.16 | 2026-12-16 | D-22 decided and built (§1.1): offers from a suspended garage cannot be accepted (`409 garage_suspended`); bookings in progress and existing conversations continue. |
 | 0.15 | 2026-12-16 | §17 item 6 done: Azerbaijani (default) and English web client (§12): `i18next`/`react-i18next`, AZ \| EN switch saved to the account, locale-aware dates, category names in the chosen language. |

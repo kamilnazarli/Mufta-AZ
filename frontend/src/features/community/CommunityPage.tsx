@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { i18n } from "@/i18n";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { useAuth } from "@/features/accounts/AuthProvider";
+import { useAuth } from "@/features/accounts/authContext";
 import { FormError, FormField } from "@/features/accounts/FormField";
 import { garagesApi } from "@/features/garages/api";
 import { formatDate, localName } from "@/features/garages/format";
@@ -18,7 +18,8 @@ import { useResource } from "@/shared/api/useResource";
 
 import { communityApi } from "./api";
 import type { Post, PostInput } from "./api";
-import { AuthorLine, carLabel } from "./parts";
+import { carLabel } from "./carLabel";
+import { AuthorLine } from "./parts";
 
 /** /community: car questions and advice from drivers and garages. Reading is public. */
 export function CommunityPage() {
@@ -139,7 +140,7 @@ function problems(d: Draft): Partial<Record<keyof Draft, string>> {
   return out;
 }
 
-export function toPostInput(d: Draft): PostInput {
+function toPostInput(d: Draft): PostInput {
   return {
     category_id: d.category_id,
     title: d.title.trim(),

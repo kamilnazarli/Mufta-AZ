@@ -10,11 +10,12 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import type { User } from "@/features/accounts/api";
 import { FormError, FormField } from "@/features/accounts/FormField";
 import { useResource } from "@/shared/api/useResource";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { vehiclesApi } from "./api";
-import type { FuelType, Transmission, Vehicle, VehicleChanges, VehicleInput } from "./api";
+import type { FuelType, Transmission, Vehicle, VehicleInput } from "./api";
 import { describeRepairError } from "./errors";
+import { changedFields } from "./vehicleChanges";
 import { Detail, Empty, Loaded, Page, SelectField } from "./ui";
 
 const FUEL: Record<FuelType, string> = {
@@ -106,7 +107,7 @@ function CustomerCars() {
   );
 }
 
-export function carName(car: Pick<Vehicle, "make" | "model" | "year">): string {
+function carName(car: Pick<Vehicle, "make" | "model" | "year">): string {
   return `${car.make} ${car.model} (${car.year})`;
 }
 
@@ -174,15 +175,6 @@ function toInput(d: Draft): VehicleInput {
     plate_number: d.plate_number.trim() || null,
     vin: d.vin.trim().toUpperCase() || null,
   };
-}
-
-/** Only what changed, so an edit never overwrites fields the user did not touch. */
-export function changedFields(before: VehicleInput, after: VehicleInput): VehicleChanges {
-  const changes: VehicleChanges = {};
-  for (const key of Object.keys(after) as (keyof VehicleInput)[]) {
-    if (after[key] !== before[key]) Object.assign(changes, { [key]: after[key] });
-  }
-  return changes;
 }
 
 function problems(d: Draft): Partial<Record<keyof Draft, string>> {

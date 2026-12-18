@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { N_ } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { FormError } from "@/features/accounts/FormField";
@@ -12,12 +11,7 @@ import { cn } from "@/lib/utils";
 
 import type { VerificationStatus } from "./api";
 import { describeAdminError } from "./errors";
-
-const VERIFICATION: Record<VerificationStatus, { label: string; tone: string }> = {
-  PENDING: { label: N_("Pending"), tone: "bg-amber-100 text-amber-900" },
-  VERIFIED: { label: N_("Verified"), tone: "bg-emerald-100 text-emerald-800" },
-  SUSPENDED: { label: N_("Suspended"), tone: "bg-red-100 text-red-800" },
-};
+import { VERIFICATION } from "./verification";
 
 /** Status as text (never colour alone). */
 export function Badge({ label, tone }: { label: string; tone: string }) {
@@ -29,12 +23,6 @@ export function VerificationBadge({ status }: { status: VerificationStatus }) {
   const { label, tone } = VERIFICATION[status];
   return <Badge label={t(label)} tone={tone} />;
 }
-
-export const VERIFICATION_LABELS: Record<VerificationStatus, string> = {
-  PENDING: VERIFICATION.PENDING.label,
-  VERIFIED: VERIFICATION.VERIFIED.label,
-  SUSPENDED: VERIFICATION.SUSPENDED.label,
-};
 
 /** A dialog that asks for a reason (kept in the audit log) before a serious action. */
 export function ReasonDialog({

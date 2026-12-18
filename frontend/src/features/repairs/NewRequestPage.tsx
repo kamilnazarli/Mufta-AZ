@@ -11,9 +11,9 @@ import type { ServiceCategory } from "@/features/garages/api";
 import { formatDistance, formatRating, localName } from "@/features/garages/format";
 import { inAzerbaijan } from "@/shared/map/azerbaijan";
 import type { LatLon } from "@/shared/map/azerbaijan";
-import { useUserLocation } from "@/shared/map/LocationProvider";
+import { useUserLocation } from "@/shared/map/locationContext";
 import { useResource } from "@/shared/api/useResource";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { MAX_RECIPIENTS, requestsApi, vehiclesApi } from "./api";
 import type { EligibleGarage, Vehicle } from "./api";
@@ -48,12 +48,15 @@ export function NewRequestPage() {
 
   // The garage list depends on the category and location: search again after a change.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- The garage list belongs to the previous category and location.
     setEligible(null);
     setChosen([]);
   }, [categoryId, point]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Starts from the user's location once it is known.
     if (location.origin && !point) setPoint(location.origin);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- Fills the point only when a location arrives; `point` is read, not watched.
   }, [location.origin]);
 
   function pick(next: LatLon) {

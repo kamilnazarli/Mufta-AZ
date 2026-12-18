@@ -34,6 +34,7 @@ export function usePagedList<T extends { id: string }>(
 
   useEffect(() => {
     const controller = new AbortController();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Clears an earlier error, so a retry of the same key shows loading again.
     setError(null);
     load(0, controller.signal)
       .then((page) => setState({ key, items: page.items, total: page.total }))
@@ -41,7 +42,7 @@ export function usePagedList<T extends { id: string }>(
         if (!controller.signal.aborted) setError({ key, error: err });
       });
     return () => controller.abort();
-    // `load` is a new function each render; `key` names the list it reads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `load` is a new function each render; `key` names the list it reads.
   }, [key, attempt]);
 
   const current = state && state.key === key ? state : null;

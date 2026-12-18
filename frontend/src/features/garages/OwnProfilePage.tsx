@@ -11,7 +11,7 @@ import { Card, Loaded, Page, TextAreaField } from "@/features/repairs/ui";
 import { ApiError } from "@/shared/api/client";
 import { i18n } from "@/i18n";
 import { useResource } from "@/shared/api/useResource";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { garagesApi } from "./api";
 import type { ServiceCategory, WorkingHours } from "./api";

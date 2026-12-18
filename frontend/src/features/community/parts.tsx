@@ -3,10 +3,6 @@ import { useTranslation } from "react-i18next";
 
 import type { AuthorRole } from "./api";
 
-export function carLabel(post: { car_make: string | null; car_model: string | null; car_year: number | null }): string {
-  return [post.car_make, post.car_model, post.car_year].filter(Boolean).join(" ");
-}
-
 /** "Aysel M. · Garage · 12 Dec 2026". Garage staff are labelled so readers know who answers. */
 export function AuthorLine({ name, role, date }: { name: string; role: AuthorRole; date: string }) {
   const { t } = useTranslation();

@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Vehicle } from "@/features/repairs/api";
-import { changedFields } from "@/features/repairs/MyCarsPage";
+import { changedFields } from "@/features/repairs/vehicleChanges";
 
 import { apiError, callsTo, fakeApi, json, renderApp, USER } from "./fakeApi";
 

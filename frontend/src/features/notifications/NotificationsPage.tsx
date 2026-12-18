@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import type { User } from "@/features/accounts/api";
 import { usePagedList } from "@/features/garages/usePagedList";
 import { describeRepairError } from "@/features/repairs/errors";
-import { Empty, formatDateTime, Page } from "@/features/repairs/ui";
+import { formatDateTime } from "@/features/repairs/format";
+import { Empty, Page } from "@/features/repairs/ui";
 import { cn } from "@/lib/utils";
 
 import { notificationsApi } from "./api";

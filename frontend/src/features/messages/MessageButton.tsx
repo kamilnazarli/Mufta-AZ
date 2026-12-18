@@ -5,9 +5,9 @@ import { Link, useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import type { ComponentProps } from "react";
-import { useAuth } from "@/features/accounts/AuthProvider";
+import { useAuth } from "@/features/accounts/authContext";
 import { describeRepairError } from "@/features/repairs/errors";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { messagesApi } from "./api";
 import type { ConversationTarget } from "./api";

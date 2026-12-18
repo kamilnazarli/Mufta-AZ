@@ -8,14 +8,15 @@ import { FormError } from "@/features/accounts/FormField";
 import { formatDate, formatMoney } from "@/features/garages/format";
 import { usePagedList } from "@/features/garages/usePagedList";
 import { useResource } from "@/shared/api/useResource";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { bookingsApi } from "./api";
 import type { Booking, Proposal } from "./api";
 import { AcceptedOffer, BookingSummary, DisputeCard, ProposalCard, Timeline } from "./BookingDetails";
 import { describeRepairError } from "./errors";
 import { CustomerReview } from "./ReviewCard";
-import { Card, Empty, formatDateTime, Loaded, Page, StatusBadge, TextAreaField } from "./ui";
+import { formatDateTime } from "./format";
+import { Card, Empty, Loaded, Page, StatusBadge, TextAreaField } from "./ui";
 
 /** /bookings: the customer's bookings. */
 export function MyBookingsPage() {

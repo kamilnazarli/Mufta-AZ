@@ -114,7 +114,8 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
 13. **Ready (docs drift, partly done).** DESIGN.md §14 listed eslint in
     the frontend CI job, but no eslint configuration exists. The row now
     matches reality. **Approved 2026-12-17:** ESLint and its standard
-    Vite + React + TypeScript plugins; ready to build (DESIGN.md §17).
+    Vite + React + TypeScript plugins. **Done 2026-12-18** (DESIGN.md §17
+    item 8).
 14. **Ready.** Security events beyond admin actions (failed logins,
     password changes) are not written to the audit log. Decide whether to
     record them before launch (they contain IP addresses: a privacy

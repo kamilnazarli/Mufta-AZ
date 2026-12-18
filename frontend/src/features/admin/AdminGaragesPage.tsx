@@ -14,14 +14,15 @@ import { Card, Detail, Empty, Loaded, Page, SelectField, TextAreaField } from "@
 import { useResource } from "@/shared/api/useResource";
 import { inAzerbaijan } from "@/shared/map/azerbaijan";
 import type { LatLon } from "@/shared/map/azerbaijan";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { AdminNav } from "./AdminNav";
 import { adminGaragesApi } from "./api";
 import type { AdminGarage, GarageFilter, NewGarage, VerificationStatus } from "./api";
 import { AuditHistory } from "./AdminAuditLogPage";
 import { describeAdminError } from "./errors";
-import { Badge, ReasonDialog, VERIFICATION_LABELS, VerificationBadge } from "./parts";
+import { Badge, ReasonDialog, VerificationBadge } from "./parts";
+import { VERIFICATION_LABELS } from "./verification";
 
 const GarageMap = lazy(() => import("@/features/garages/GarageMap"));
 

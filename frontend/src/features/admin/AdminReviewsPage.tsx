@@ -11,7 +11,7 @@ import { usePagedList } from "@/features/garages/usePagedList";
 import { describeRepairError } from "@/features/repairs/errors";
 import { Stars } from "@/features/repairs/ReviewCard";
 import { Empty, Page, TextAreaField } from "@/features/repairs/ui";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { AdminNav } from "./AdminNav";
 import { adminReviewsApi } from "./api";

@@ -131,7 +131,7 @@ function FitToMarkers({ garages, origin }: { garages: readonly MapGarage[]; orig
     } else {
       map.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 15 });
     }
-    // Depends on `key` (the positions), not the arrays: those are new on every fetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Depends on `key` (the positions), not the arrays: those are new on every fetch.
   }, [map, key]);
 
   return null;

@@ -10,7 +10,7 @@ import { FormError, FormField } from "@/features/accounts/FormField";
 import { formatDate } from "@/features/garages/format";
 import { usePagedList } from "@/features/garages/usePagedList";
 import { Empty, Page, SelectField } from "@/features/repairs/ui";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { AdminNav } from "./AdminNav";
 import { adminUsersApi } from "./api";

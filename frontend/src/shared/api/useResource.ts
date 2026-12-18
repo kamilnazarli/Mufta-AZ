@@ -22,7 +22,7 @@ export function useResource<T>(key: string, load: (signal: AbortSignal) => Promi
         if (!controller.signal.aborted) setState({ key, error });
       });
     return () => controller.abort();
-    // `load` is a new function each render; `key` names what it loads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `load` is a new function each render; `key` names what it loads.
   }, [key, attempt]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
