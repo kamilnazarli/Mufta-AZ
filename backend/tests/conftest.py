@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from alembic import command
 from app.core.config import get_settings
+from app.core.email import OutgoingEmail, get_email_sender
 from app.db.session import get_engine, get_sessionmaker
 from app.main import create_app
 
@@ -45,6 +46,7 @@ _DATA_TABLES = (
     "garages",
     "vehicles",
     "sessions",
+    "account_tokens",
     "users",
 )
 
@@ -55,6 +57,16 @@ def _clear_db_caches() -> None:
     get_settings.cache_clear()
     get_engine.cache_clear()
     get_sessionmaker.cache_clear()
+
+
+class FakeEmailSender:
+    """Keeps sent emails in memory. Tests and CI never send real email."""
+
+    def __init__(self) -> None:
+        self.sent: list[OutgoingEmail] = []
+
+    def send(self, email: OutgoingEmail) -> None:
+        self.sent.append(email)
 
 
 @pytest.fixture
@@ -84,8 +96,12 @@ def api_client(database_url: str) -> Iterator[TestClient]:
             text("SELECT id, code, name_en, name_az, position, is_active FROM service_categories")
         )
         snapshot = [dict(row._mapping) for row in categories]
+    app = create_app()
+    outbox = FakeEmailSender()
+    app.dependency_overrides[get_email_sender] = lambda: outbox
+    app.state.test_outbox = outbox
     try:
-        with TestClient(create_app(), raise_server_exceptions=False) as test_client:
+        with TestClient(app, raise_server_exceptions=False) as test_client:
             yield test_client
     finally:
         with get_engine().begin() as connection:
@@ -105,6 +121,13 @@ def api_client(database_url: str) -> Iterator[TestClient]:
                     ),
                     row,
                 )
+
+
+@pytest.fixture
+def outbox(api_client: TestClient) -> FakeEmailSender:
+    """Emails the app sent during an API test."""
+    sender: FakeEmailSender = api_client.app.state.test_outbox  # type: ignore[attr-defined]
+    return sender
 
 
 @pytest.fixture

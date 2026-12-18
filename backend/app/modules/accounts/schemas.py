@@ -9,8 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from app.modules.accounts.domain import PASSWORD_MAX_LENGTH, Language, Role
 
 # Deliberately simple shape check (one "@", a dot in the domain, no spaces).
-# Real proof of ownership needs email verification, which waits on the
-# notification-channel decision (DESIGN.md D-4).
+# Proof of ownership comes from email verification (POST /auth/email-verification/...).
 Email = Annotated[
     str,
     StringConstraints(
@@ -54,12 +53,13 @@ class UserResponse(BaseModel):
     role: Role
     preferred_language: Language
     created_at: datetime
+    email_verified: bool
 
 
 class UpdateProfileRequest(_Input):
     """Partial update: only the fields sent are changed. `phone: null` clears it.
 
-    Email cannot be changed yet: that needs email verification (DESIGN.md D-4).
+    Email cannot be changed yet (not designed).
     """
 
     full_name: FullName | None = None
@@ -77,6 +77,23 @@ class UpdateProfileRequest(_Input):
 class ChangePasswordRequest(_Input):
     current_password: Password
     new_password: Password
+
+
+# Emailed tokens are 43 URL-safe characters; the bound only stops oversized input.
+EmailToken = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class PasswordResetRequest(_Input):
+    email: Email
+
+
+class PasswordResetConfirmRequest(_Input):
+    token: EmailToken
+    new_password: Password
+
+
+class EmailVerificationConfirmRequest(_Input):
+    token: EmailToken
 
 
 # --- Admin --------------------------------------------------------------------------

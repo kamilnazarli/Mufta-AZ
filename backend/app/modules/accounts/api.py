@@ -4,9 +4,11 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Cookie, Depends, Query, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
+from app.core.email import EmailSender, OutgoingEmail, deliver, get_email_sender
 from app.core.errors import AppError
 from app.core.pagination import Page, PageParamsDep
 from app.core.rate_limit import RateLimiter
@@ -24,7 +26,10 @@ from app.modules.accounts.schemas import (
     AdminUserResponse,
     ChangePasswordRequest,
     DisableUserRequest,
+    EmailVerificationConfirmRequest,
     LoginRequest,
+    PasswordResetConfirmRequest,
+    PasswordResetRequest,
     RegisterRequest,
     UpdateProfileRequest,
     UserResponse,
@@ -47,6 +52,13 @@ def get_limiters(request: Request) -> AccountLimiters:
 
 
 LimitersDep = Annotated[AccountLimiters, Depends(get_limiters)]
+EmailSenderDep = Annotated[EmailSender, Depends(get_email_sender)]
+
+
+def _send_later(tasks: BackgroundTasks, sender: EmailSender, email: OutgoingEmail) -> None:
+    # Sent after the response: a slow mail server does not slow the page, and
+    # the response time does not reveal whether an account exists.
+    tasks.add_task(deliver, sender, email)
 
 
 def _client_ip(request: Request) -> str:
@@ -71,7 +83,7 @@ _ERRORS = {
     401: {"description": "Not logged in, or the session has expired"},
     403: {"description": "Account disabled, or CSRF check failed (`csrf_failed`)"},
     409: {"description": "Email already registered (`email_taken`)"},
-    422: {"description": "Invalid input or password rules not met"},
+    422: {"description": "Invalid input, password rules not met, or `token_invalid`"},
     429: {"description": "Too many attempts (`rate_limited`, see Retry-After)"},
 }
 
@@ -85,6 +97,7 @@ def _to_response(user: CurrentUser) -> UserResponse:
         role=user.role,
         preferred_language=user.preferred_language,
         created_at=user.created_at,
+        email_verified=user.email_verified,
     )
 
 
@@ -92,7 +105,7 @@ def _to_response(user: CurrentUser) -> UserResponse:
     "/register",
     status_code=status.HTTP_201_CREATED,
     response_model=UserResponse,
-    summary="Register a customer account and log in",
+    summary="Register a customer account, log in, and send a verification email",
     responses={k: _ERRORS[k] for k in (403, 409, 422, 429)},
 )
 def register(
@@ -101,6 +114,8 @@ def register(
     request: Request,
     response: Response,
     limiters: LimitersDep,
+    tasks: BackgroundTasks,
+    sender: EmailSenderDep,
 ) -> UserResponse:
     ip = _client_ip(request)
     _enforce((limiters.register_ip, ip))
@@ -116,6 +131,11 @@ def register(
         now=now,
     )
     set_session_cookies(response, result.session, now)
+    email = service.request_email_verification(
+        db, user_id=result.user.id, frontend_base_url=get_settings().frontend_base_url, now=now
+    )
+    limiters.verification_user.record(str(result.user.id))
+    _send_later(tasks, sender, email)
     return _to_response(result.user)
 
 
@@ -199,6 +219,94 @@ def change_password(
         if exc.code == "current_password_incorrect":
             limiters.login_account.record(user.email)
         raise
+
+
+@router.post(
+    "/password-reset/request",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Email a password reset link (same answer whether or not the account exists)",
+    responses={k: _ERRORS[k] for k in (403, 422, 429)},
+)
+def request_password_reset(
+    body: PasswordResetRequest,
+    db: DbDep,
+    request: Request,
+    limiters: LimitersDep,
+    tasks: BackgroundTasks,
+    sender: EmailSenderDep,
+) -> None:
+    ip, account = _client_ip(request), normalize_email(body.email)
+    _enforce((limiters.reset_ip, ip))
+    limiters.reset_ip.record(ip)
+    # Over the per-address limit nothing is sent, but the answer is the same.
+    if limiters.reset_account.retry_after(account) is not None:
+        return
+    limiters.reset_account.record(account)
+    email = service.request_password_reset(
+        db, email=account, frontend_base_url=get_settings().frontend_base_url, now=datetime.now(UTC)
+    )
+    if email is not None:
+        _send_later(tasks, sender, email)
+
+
+@router.post(
+    "/password-reset/confirm",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Set a new password with an emailed link; logs out every session",
+    responses={k: _ERRORS[k] for k in (403, 422, 429)},
+)
+def confirm_password_reset(
+    body: PasswordResetConfirmRequest, db: DbDep, request: Request, limiters: LimitersDep
+) -> None:
+    ip = _client_ip(request)
+    _enforce((limiters.token_ip, ip))
+    limiters.token_ip.record(ip)
+    service.reset_password(
+        db, token=body.token, new_password=body.new_password, now=datetime.now(UTC)
+    )
+
+
+@router.post(
+    "/email-verification/send",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Email a new verification link to the logged-in user",
+    responses={
+        **{k: _ERRORS[k] for k in (401, 403, 429)},
+        409: {"description": "Already verified (`email_already_verified`)"},
+    },
+)
+def send_email_verification(
+    db: DbDep,
+    user: CurrentUserDep,
+    limiters: LimitersDep,
+    tasks: BackgroundTasks,
+    sender: EmailSenderDep,
+) -> None:
+    key = str(user.id)
+    _enforce((limiters.verification_user, key))
+    email = service.request_email_verification(
+        db,
+        user_id=user.id,
+        frontend_base_url=get_settings().frontend_base_url,
+        now=datetime.now(UTC),
+    )
+    limiters.verification_user.record(key)
+    _send_later(tasks, sender, email)
+
+
+@router.post(
+    "/email-verification/confirm",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Confirm an email address with an emailed link (no login needed; safe to repeat)",
+    responses={k: _ERRORS[k] for k in (403, 422, 429)},
+)
+def confirm_email_verification(
+    body: EmailVerificationConfirmRequest, db: DbDep, request: Request, limiters: LimitersDep
+) -> None:
+    ip = _client_ip(request)
+    _enforce((limiters.token_ip, ip))
+    limiters.token_ip.record(ip)
+    service.verify_email(db, token=body.token, now=datetime.now(UTC))
 
 
 @users_router.patch(

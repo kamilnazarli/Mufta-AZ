@@ -159,6 +159,10 @@ Email + password login with server-side sessions (details: `DESIGN.md` §11).
 | `POST /api/v1/auth/logout` | Log out |
 | `GET /api/v1/auth/me` | The logged-in user |
 | `POST /api/v1/auth/change-password` | Change password; logs out other sessions |
+| `POST /api/v1/auth/password-reset/request` | Email a reset link (same answer for unknown emails) |
+| `POST /api/v1/auth/password-reset/confirm` | Set a new password with the link's token; logs out every session |
+| `POST /api/v1/auth/email-verification/send` | Email a new confirmation link to the logged-in user |
+| `POST /api/v1/auth/email-verification/confirm` | Confirm the email with the link's token (no login needed) |
 | `PATCH /api/v1/users/me` | Update own name, phone, language |
 
 - Sessions live in the `mufta_session` cookie (`HttpOnly`) and last at most
@@ -172,8 +176,36 @@ Email + password login with server-side sessions (details: `DESIGN.md` §11).
 - Admins are created only with the CLI above; garage staff accounts only with
   the garages CLI below or the admin's **New garage** page.
 - Frontend pages: `/login`, `/register`, `/account` (redirects to `/login` when
-  logged out). The frontend learns who is logged in from `GET /auth/me`; it never
+  logged out), `/forgot-password`, `/reset-password` and `/verify-email` (the
+  last two are opened from emailed links). The frontend learns who is logged in from `GET /auth/me`; it never
   stores tokens itself.
+
+### Email in local development
+
+Password reset and email confirmation send email through `app/core/email.py`.
+
+- By default (`EMAIL_BACKEND=console`) emails are not sent: the backend prints
+  them, link included, to its log. This is allowed only when `ENVIRONMENT` is
+  `local` or `ci`. Tests use an in-memory fake and never send email.
+- To receive real emails while testing, use the project's Gmail account over
+  SMTP (testing only; the production provider is still open, `DESIGN.md` D-4).
+  Turn on 2-Step Verification for the Google account, create an app password
+  at <https://myaccount.google.com/apppasswords>, and put this in your local
+  `backend/.env` (never commit it):
+
+  ```
+  EMAIL_BACKEND=smtp
+  SMTP_HOST=smtp.gmail.com
+  SMTP_PORT=587
+  SMTP_USERNAME=muftaaz@gmail.com
+  SMTP_PASSWORD=<the 16-character app password>
+  EMAIL_FROM=Mufta.az <muftaaz@gmail.com>
+  ```
+
+  Gmail allows about 500 emails a day, and mail from a gmail.com address may
+  land in spam.
+- Links in emails point at `FRONTEND_BASE_URL` (default `http://localhost:5173`).
+  Set it to the tunnel address when sharing the dev version.
 
 ## Garages
 

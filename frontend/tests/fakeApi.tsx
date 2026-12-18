@@ -16,6 +16,7 @@ export const USER: User = {
   role: "CUSTOMER",
   preferred_language: "en",
   created_at: "2026-12-10T08:00:00Z",
+  email_verified: true,
 };
 
 export function json(body: unknown, status = 200): Response {

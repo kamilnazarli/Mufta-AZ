@@ -14,6 +14,7 @@ export type User = {
   role: Role;
   preferred_language: Language;
   created_at: string;
+  email_verified: boolean;
 };
 
 export type RegisterInput = {
@@ -34,6 +35,11 @@ export const accountsApi = {
   login: (input: LoginInput) => apiPost<User>("/auth/login", input),
   logout: () => apiPost<void>("/auth/logout"),
   updateMe: (changes: { preferred_language?: Language }) => apiPatch<User>("/users/me", changes),
+  requestPasswordReset: (email: string) => apiPost<void>("/auth/password-reset/request", { email }),
+  confirmPasswordReset: (token: string, new_password: string) =>
+    apiPost<void>("/auth/password-reset/confirm", { token, new_password }),
+  sendVerificationEmail: () => apiPost<void>("/auth/email-verification/send"),
+  confirmEmail: (token: string) => apiPost<void>("/auth/email-verification/confirm", { token }),
 };
 
 /** Password length rule, mirrored from the backend for instant feedback. */
