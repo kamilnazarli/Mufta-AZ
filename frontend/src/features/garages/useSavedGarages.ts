@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useAuth } from "@/features/accounts/AuthProvider";
+import { useAuth } from "@/features/accounts/authContext";
 import { describeError } from "@/features/accounts/errorMessages";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { garagesApi } from "./api";
 

@@ -2,8 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GarageProfile, Question, Review } from "@/features/garages/api";
-import { bakuWeekday, formatDate } from "@/features/garages/format";
-import { formatPhone } from "@/features/garages/GarageProfilePage";
+import { bakuWeekday, formatDate, formatPhone } from "@/features/garages/format";
 
 import { apiError, callsTo, fakeApi, json, renderApp, USER } from "./fakeApi";
 import type { Handler } from "./fakeApi";

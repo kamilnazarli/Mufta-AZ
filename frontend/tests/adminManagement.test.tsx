@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminGarage, AdminUser, AuditEntry } from "@/features/admin/api";
-import { describeAuditEntry } from "@/features/admin/AdminAuditLogPage";
+import { describeAuditEntry } from "@/features/admin/auditEntry";
 
 import { apiError, callsTo, fakeApi, json, queriesTo, renderApp, USER } from "./fakeApi";
 

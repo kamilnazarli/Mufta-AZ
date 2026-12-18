@@ -19,9 +19,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { describeError } from "@/features/accounts/errorMessages";
 import { cn } from "@/lib/utils";
-import { useUserLocation } from "@/shared/map/LocationProvider";
+import { useUserLocation } from "@/shared/map/locationContext";
 import type { LatLon } from "@/shared/map/azerbaijan";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { garageQueryString, garagesApi } from "./api";
 import type { City, GarageCard as Garage, GarageQuery, ServiceCategory, SortOrder } from "./api";
@@ -59,6 +59,7 @@ export function GaragesPage() {
   // After "Use my location" succeeds, sort by distance: that is why it was pressed.
   useEffect(() => {
     if (wantNearest && location.status === "set") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Acts on the result of the location request the user started.
       setWantNearest(false);
       update({ sort: "distance" }, { replace: true });
     } else if (wantNearest && location.status !== "locating") {
@@ -202,6 +203,7 @@ function useGarageResults(filters: GarageFilters, sort: SortOrder, origin: LatLo
 
   useEffect(() => {
     const controller = new AbortController();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Clears an earlier error, so a retry of the same key shows loading again.
     setError(null);
     garagesApi
       .list(query, { signal: controller.signal })
@@ -210,7 +212,7 @@ function useGarageResults(filters: GarageFilters, sort: SortOrder, origin: LatLo
         if (!controller.signal.aborted) setError({ key, error: err });
       });
     return () => controller.abort();
-    // Keyed on `key`, which fully describes the query (the object is new each render).
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Keyed on `key`, which fully describes the query (the object is new each render).
   }, [key, attempt]);
 
   const current = state && state.key === key ? state : null;
@@ -254,7 +256,7 @@ function useCatalogue<T>(load: (signal: AbortSignal) => Promise<T>): T | null {
         // Filters stay usable without their option lists.
       });
     return () => controller.abort();
-    // Loaded once per page visit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Loaded once per page visit.
   }, []);
   return value;
 }
@@ -267,6 +269,7 @@ function SearchBox({ value, onSearch }: { value: string; onSearch: (q: string) =
 
   // Follow the URL when it changes from outside (back button, "Clear filters").
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Follows the URL when it changes from outside.
     setText((current) => (current.trim() === value ? current : value));
   }, [value]);
 

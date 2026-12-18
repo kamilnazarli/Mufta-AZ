@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import { accountsApi } from "@/features/accounts/api";
-import { useAuth } from "@/features/accounts/AuthProvider";
+import { useAuth } from "@/features/accounts/authContext";
 import { currentLanguage, LANGUAGES, setLanguage } from "@/i18n";
 import type { Language } from "@/i18n";
 import { cn } from "@/lib/utils";

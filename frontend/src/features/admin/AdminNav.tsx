@@ -5,7 +5,7 @@ import { N_ } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 /** The admin pages. Each page checks the role too, and the API enforces it. */
-export const ADMIN_PAGES = [
+const ADMIN_PAGES = [
   { to: "/admin/garages", label: N_("Garages") },
   { to: "/admin/categories", label: N_("Categories") },
   { to: "/admin/users", label: N_("Users") },

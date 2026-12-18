@@ -75,3 +75,9 @@ export function formatLongDate(iso: string): string {
 export function localName(item: { name_en: string; name_az: string }): string {
   return currentLanguage() === "az" ? item.name_az : item.name_en;
 }
+
+/** "+994501234567" -> "+994 50 123 45 67"; other formats are shown as given. */
+export function formatPhone(phone: string): string {
+  const match = /^\+994(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(phone);
+  return match ? `+994 ${match.slice(1).join(" ")}` : phone;
+}

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState } from "react";
+import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
 import { CircleAlert, CircleCheck, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -6,17 +6,10 @@ import { Toast } from "radix-ui";
 
 import { cn } from "@/lib/utils";
 
-export type ToastTone = "success" | "error";
-
-export type ToastInput = {
-  title: string;
-  description?: string;
-  tone?: ToastTone;
-};
+import { ToastContext } from "./toastContext";
+import type { ToastInput } from "./toastContext";
 
 type ToastItem = ToastInput & { id: number };
-
-const ToastContext = createContext<((input: ToastInput) => void) | null>(null);
 
 let nextId = 1;
 
@@ -89,10 +82,4 @@ function ToastCard({ toast, onClose }: { toast: ToastItem; onClose: () => void }
       </Toast.Close>
     </Toast.Root>
   );
-}
-
-export function useToast(): (input: ToastInput) => void {
-  const toast = useContext(ToastContext);
-  if (!toast) throw new Error("useToast must be used inside <ToastProvider>");
-  return toast;
 }

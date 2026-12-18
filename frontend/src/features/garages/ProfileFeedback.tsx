@@ -7,11 +7,11 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useAuth } from "@/features/accounts/AuthProvider";
+import { useAuth } from "@/features/accounts/authContext";
 import { describeError } from "@/features/accounts/errorMessages";
 import { FormError } from "@/features/accounts/FormField";
 import { cn } from "@/lib/utils";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { garagesApi } from "./api";
 import type { GarageProfile, Question, Review } from "./api";

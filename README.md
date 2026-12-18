@@ -99,6 +99,7 @@ Frontend (from `frontend/`):
 
 ```sh
 npm run typecheck
+npm run lint             # ESLint
 npm test                 # Vitest
 npx playwright install chromium   # first time only
 npm run e2e              # Playwright

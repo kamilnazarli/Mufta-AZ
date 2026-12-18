@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 
 import { AccountLayout } from "./AccountLayout";
-import { useAuth } from "./AuthProvider";
+import { useAuth } from "./authContext";
 import { describeError } from "./errorMessages";
 import { FormError, FormField } from "./FormField";
 

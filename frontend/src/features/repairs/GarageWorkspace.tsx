@@ -15,12 +15,13 @@ import type { Membership } from "@/features/garages/api";
 import { formatDate, formatDistance, localName } from "@/features/garages/format";
 import { usePagedList } from "@/features/garages/usePagedList";
 import { useResource } from "@/shared/api/useResource";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { garageWorkApi } from "./api";
 import type { Booking, GarageRepairRequest, ItemKind, PriceType, Quotation, RequestStatus } from "./api";
 import { AcceptedOffer, BookingSummary, DisputeCard, ProposalCard, Timeline } from "./BookingDetails";
 import { describeRepairError } from "./errors";
+import { PRICE, previewTotal, QTY } from "./quoteLines";
 import { QuoteCard } from "./RequestDetailPage";
 import { ReceivedReview } from "./ReviewCard";
 import { Amount, Card, Detail, Empty, Loaded, Page, SelectField, StatusBadge, TextAreaField } from "./ui";
@@ -312,26 +313,6 @@ type Line = { key: number; kind: ItemKind; description: string; quantity: string
 
 let lineKey = 1;
 const newLine = (kind: ItemKind): Line => ({ key: lineKey++, kind, description: "", quantity: "1", unit_price: "" });
-
-const PRICE = /^\d{1,7}(\.\d{1,2})?$/;
-const QTY = /^\d{1,4}(\.\d{1,2})?$/;
-
-/** Sum of lines in qəpik using integer maths: a preview only; the server computes the real total. */
-export function previewTotal(lines: { quantity: string; unit_price: string }[]): string | null {
-  let total = 0n;
-  for (const line of lines) {
-    if (!PRICE.test(line.unit_price) || !QTY.test(line.quantity)) return null;
-    const cents = (s: string) => {
-      const [w = "0", f = ""] = s.split(".");
-      return BigInt(w) * 100n + BigInt((f + "00").slice(0, 2));
-    };
-    // quantity (×100) × price (×100) / 100, rounded half up
-    total += (cents(line.quantity) * cents(line.unit_price) + 50n) / 100n;
-  }
-  const whole = total / 100n;
-  const frac = (total % 100n).toString().padStart(2, "0");
-  return `${whole}.${frac}`;
-}
 
 function QuoteForm({ garageId, requestId, onSent }: { garageId: string; requestId: string; onSent: () => void }) {
   const { t } = useTranslation();

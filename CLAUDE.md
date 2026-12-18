@@ -128,7 +128,10 @@ PostgreSQL is the sole operational relational database for this project.
     proposed; HEIC stays open (D-14).
 -   Frontend linting (owner decision, 2026-12-17): ESLint approved as a
     dev dependency with the standard Vite + React + TypeScript plugins
-    (`DESIGN.md` §1.1).
+    (`DESIGN.md` §1.1). Until `typescript-eslint` supports TypeScript 7,
+    `typescript` is the `@typescript/typescript6` compatibility package
+    and TypeScript 7 is installed as `@typescript/native` (owner
+    decision, 2026-12-18).
 -   Languages (owner decision, 2026-12-16): the web client is in
     Azerbaijani (default) and English. Approved dependencies: `i18next`
     and `react-i18next`. Every user-facing string goes through `t()` (or

@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { useAuth } from "@/features/accounts/AuthProvider";
+import { useAuth } from "@/features/accounts/authContext";
 import { FormError } from "@/features/accounts/FormField";
 import { formatDate, localName } from "@/features/garages/format";
 import { MessageButton } from "@/features/messages/MessageButton";
@@ -14,11 +14,12 @@ import { describeRepairError } from "@/features/repairs/errors";
 import { Card, Loaded, Page, TextAreaField } from "@/features/repairs/ui";
 import { cn } from "@/lib/utils";
 import { useResource } from "@/shared/api/useResource";
-import { useToast } from "@/shared/ui/toaster";
+import { useToast } from "@/shared/ui/toastContext";
 
 import { communityApi } from "./api";
 import type { Comment, PostDetail } from "./api";
-import { AuthorLine, carLabel } from "./parts";
+import { carLabel } from "./carLabel";
+import { AuthorLine } from "./parts";
 
 /** /community/:postId: one post, its comments, likes and reports. */
 export function PostPage() {

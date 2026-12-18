@@ -8,7 +8,7 @@ import { N_ } from "@/i18n";
 
 import type { Role, User } from "./api";
 import { AccountLayout } from "./AccountLayout";
-import { useAuth } from "./AuthProvider";
+import { useAuth } from "./authContext";
 import { describeError } from "./errorMessages";
 import { FormError } from "./FormField";
 

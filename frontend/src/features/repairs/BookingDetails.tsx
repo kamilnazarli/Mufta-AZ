@@ -5,8 +5,10 @@ import { useTranslation } from "react-i18next";
 
 import { N_ } from "@/i18n";
 import type { Booking, BookingEvent, BookingStatus, Proposal } from "./api";
-import { KIND_LABEL, QuoteCard, trimQty } from "./RequestDetailPage";
-import { Amount, Card, Detail, formatDateTime, StatusBadge } from "./ui";
+import { KIND_LABEL, trimQty } from "./quoteLines";
+import { QuoteCard } from "./RequestDetailPage";
+import { formatDateTime } from "./format";
+import { Amount, Card, Detail, StatusBadge } from "./ui";
 
 export function BookingSummary({ booking, audience }: { booking: Booking; audience: "customer" | "garage" | "admin" }) {
   const { t } = useTranslation();
