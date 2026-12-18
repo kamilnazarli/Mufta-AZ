@@ -84,7 +84,7 @@ export function ProposalCard({ proposal, actions }: { proposal: Proposal; action
         {proposal.items.map((item, i) => (
           <li key={i} className="flex justify-between gap-3 border-t border-slate-100 pt-1">
             <span>
-              <span className="mr-1 text-xs text-slate-500">{KIND_LABEL[item.kind]}</span>
+              <span className="mr-1 text-xs text-slate-500">{t(KIND_LABEL[item.kind])}</span>
               {item.description} × {trimQty(item.quantity)}
             </span>
             <Amount money={item.line_total} />
