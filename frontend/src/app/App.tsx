@@ -6,8 +6,10 @@ import { AccountLayout } from "@/features/accounts/AccountLayout";
 import { AccountPage } from "@/features/accounts/AccountPage";
 import { AuthProvider } from "@/features/accounts/AuthProvider";
 import { LoginPage } from "@/features/accounts/LoginPage";
+import { ForgotPasswordPage, ResetPasswordPage } from "@/features/accounts/PasswordResetPages";
 import { RegisterPage } from "@/features/accounts/RegisterPage";
 import { RequireAuth } from "@/features/accounts/RequireAuth";
+import { VerifyEmailPage } from "@/features/accounts/VerifyEmailPage";
 import { GarageProfilePage } from "@/features/garages/GarageProfilePage";
 import { GaragesPage } from "@/features/garages/GaragesPage";
 import { OwnProfilePage } from "@/features/garages/OwnProfilePage";
@@ -123,6 +125,9 @@ export function AppRoutes() {
         />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route
           path="/account"
           element={<RequireAuth>{(user) => <AccountPage user={user} />}</RequireAuth>}

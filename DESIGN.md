@@ -159,7 +159,7 @@ foreign keys between modules' tables are allowed.
 
 | Module | Responsibility |
 |---|---|
-| `accounts` | Users, roles, registration, login and logout, sessions, CSRF, password hashing, own profile, admin CLI (**built**) |
+| `accounts` | Users, roles, registration, login and logout, sessions, CSRF, password hashing, own profile, password reset and email verification, admin CLI (**built**) |
 | `vehicles` | Customer vehicle profiles (**built**) |
 | `garages` | Garage profiles, service categories and starting prices, working hours, photos, memberships, verification status, public questions and answers, saved garages, demo data and admin CLI (**built**, §5, §10) |
 | `catalog` | Merged into `garages`: service categories live there, managed by admins at `/admin/categories` |
@@ -341,6 +341,7 @@ conventions above.
 | role | varchar(20), not null | `CUSTOMER` \| `GARAGE_STAFF` \| `ADMIN` (`CHECK`) |
 | preferred_language | varchar(2), not null | `az` \| `en` (`CHECK`), default `az` |
 | is_active | bool, not null, default true | Admins can deactivate; deactivation ends all sessions on next use |
+| email_verified_at | timestamptz, nullable | Set when the user opens a verification or password reset link. Admins and garage staff (created by an admin) start verified. `NULL`: unverified (2026-12-18) |
 
 #### `sessions` (built; see §11)
 | Column | Type | Notes |
@@ -353,6 +354,20 @@ conventions above.
 | expires_at | timestamptz, not null, `CHECK (expires_at > created_at)` | Absolute expiry: `created_at` + 7 days |
 
 Logout, expiry and revocation delete the row; there is no `revoked_at`.
+
+#### `account_tokens` (built 2026-12-18; see §11)
+| Column | Type | Notes |
+|---|---|---|
+| user_id | FK users, not null, indexed, `ON DELETE CASCADE` | |
+| purpose | varchar(20), not null | `PASSWORD_RESET` \| `EMAIL_VERIFICATION` (`CHECK`) |
+| token_hash | bytea(32), unique, not null | SHA-256 of the emailed token. The raw token is never stored. |
+| email | varchar(254), not null | The address the token was sent to; a verification token only verifies this address |
+| created_at | timestamptz, not null | |
+| expires_at | timestamptz, not null, `CHECK (expires_at > created_at)` | Reset: 1 hour. Verification: 24 hours. |
+| used_at | timestamptz, nullable | Set when the token is used; a used token never works again |
+
+Issuing a token deletes the user's other tokens of the same purpose, so
+at most one is live per user and purpose and old rows do not pile up.
 
 #### `vehicles`
 | Column | Type | Notes |
@@ -981,7 +996,7 @@ complete) are idempotent by design, as described in §7.3.
 
 | Group | Endpoints |
 |---|---|
-| Auth (**built**) | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` |
+| Auth (**built**) | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password`; `POST /auth/password-reset/request` (`{email}`, always 204), `POST /auth/password-reset/confirm` (`{token, new_password}`; 422 `token_invalid`), `POST /auth/email-verification/send` (logged in; 409 `email_already_verified`), `POST /auth/email-verification/confirm` (`{token}`; no login; safe to repeat). User responses carry `email_verified`. |
 | Users (**built**) | `PATCH /users/me` (own name, phone, language) |
 | Vehicles (**built**) | `GET/POST /vehicles`, `GET/PATCH/DELETE /vehicles/{id}`. `DELETE` archives the vehicle: it leaves the owner's list and new requests, and requests and bookings that used it keep showing it. Managed on the customer's **My cars** page (`/cars`). |
 | Repair requests (customer, **built**) | `GET /repair-requests/eligible-garages?category_id&lat&lon`; `GET/POST /repair-requests` (POST: 10 per customer per hour); `GET /repair-requests/{id}`; `PATCH /repair-requests/{id}` (title, symptoms, address_details; only while `OPEN` and before any offer, even a withdrawn one: 409 `request_has_offers`); `POST /repair-requests/{id}/cancel`. Attachments are not built. |
@@ -1033,10 +1048,10 @@ Decisions confirmed by the owner on 2026-12-10: login is email + password;
 sessions last at most 7 days and end after 24 hours of inactivity; a new
 customer is logged in straight after registering; registering an email that
 is already used returns `email_taken` (the user-enumeration trade-off is
-accepted); password reset waits for the email-provider decision (D-4).
-Until then an operator can set a new password with
-`python -m app.modules.accounts.cli set-password --email …` (prompted
-twice, never an argument); it logs the account out everywhere.
+accepted). Password reset and email verification by emailed link were
+approved and built on 2026-12-18 (below). An operator can still set a new
+password with `python -m app.modules.accounts.cli set-password --email …`
+(prompted twice, never an argument); it logs the account out everywhere.
 
 - **Passwords:** hashed with **Argon2id** (`argon2-cffi` defaults).
   10–128 characters, and a short list of common passwords is refused
@@ -1076,12 +1091,40 @@ twice, never an argument); it logs the account out everywhere.
   run with `--proxy-headers` and trusted `--forwarded-allow-ips`, or every
   client shares the proxy's address.
 - **Own account:** `PATCH /users/me` changes name, phone and language.
-  Email cannot be changed until email verification exists (D-4).
+  Changing the email is not designed yet.
   `POST /auth/change-password` needs the current password and logs out the
   user's other sessions; the current one stays logged in.
-- **Not built yet** (waiting on D-4): email verification and password
-  reset. An audit trail for account events comes with the `audit_log`
-  table in the admin module.
+- **Password reset** (built 2026-12-18): `POST /auth/password-reset/request`
+  always answers 204 and emails a link only to an active account. The link
+  (`{FRONTEND_BASE_URL}/reset-password#token=…`) works once, for 1 hour.
+  Setting the new password ends **every** session, does not log the user
+  in, and also marks the email verified. A new request replaces the older
+  link.
+- **Email verification** (built 2026-12-18): registration emails a link
+  (`/verify-email#token=…`, 24 hours); a logged-in user can ask for a new one.
+  Opening it needs no login. Unverified users see a banner on the account
+  page; **nothing is blocked** (owner decision, 2026-12-18). Accounts an
+  admin creates (admins, garage staff) start verified, and the migration
+  marked existing ones verified.
+- **Tokens:** 32 random bytes, only SHA-256 hashes stored (`account_tokens`).
+  Every failure (unknown, used, expired, wrong purpose, disabled account)
+  gives the same `token_invalid`. Tokens sit after `#` in links, so browsers
+  never send them to a server or proxy log; the web client reads the token
+  and removes it from the address bar.
+- **Email sending:** an `EmailSender` interface (`app/core/email.py`) with
+  an SMTP sender (Python's `smtplib`, STARTTLS or port 465 TLS) and a
+  console sender that prints to the log, allowed only in `local` and `ci`.
+  Selected by `EMAIL_BACKEND`. Emails are sent after the response (FastAPI
+  background task), so timing does not reveal whether an account exists; a
+  failure is logged with the email kind only. Plain text, in the user's
+  language. Gmail SMTP is for testing only; the production provider is
+  open (D-4). Tests use an in-memory fake.
+- **Rate limits for these** (in-process, **Proposed**): reset emails 3 per
+  address per hour (silently not sent above it), reset requests 10 per IP
+  per hour, verification emails 3 per user per hour, token attempts 20 per
+  IP per 15 minutes.
+- An audit trail for account events (failed logins, password changes and
+  resets) waits for the owner's decision on which personal data to keep.
 
 ### Other controls
 
@@ -1259,7 +1302,7 @@ these may be implemented until the owner decides them.
 | D-1 | Cancellation rules and windows (request, booking, no-shows) | Adds `CANCELLED` booking states and possibly fees | **Partly decided 2026-12-10:** a customer cancels a request only before accepting an offer. Booking cancellation is still open. |
 | D-2 | Dispute workflow and responsibility | Adds a `DISPUTED` state and admin tools | **Partly decided 2026-12-13:** a customer disputes a repair the garage marked done; an admin decides (completed or back to repair). Disputes at other stages, and any money consequence, are still open. |
 | D-3 | **Payments and refunds** (pay garage directly vs. platform integration) | `payments` module, booking payment status | Not implemented. Agreed price is derived for display only. |
-| D-4 | Notification channels (email / SMS / push) and providers | Email verification, password reset, `Notifier` adapters | In-app notifications only |
+| D-4 | Notification channels (email / SMS / push) and providers | `Notifier` adapters; production email provider | **Partly decided 2026-12-18:** account emails (password reset, verification) go through the `EmailSender` interface; Gmail SMTP for testing only. The production email provider, and email/SMS/push for other notifications, are still open. |
 | D-5 | Availability definition and maintenance; appointment scheduling | Garage calendar, `scheduled_for` semantics | `is_accepting_requests` toggle only |
 | D-6 | Final pilot repair categories | Seed data only | Admin-managed table |
 | D-7 | SLAs, availability target, backup RPO/RTO | Hosting and backup configuration | Daily backups proposed |
@@ -1290,7 +1333,7 @@ must not be built before it.
 
 ### Built so far
 
-Accounts, My cars, garages (search, profiles, questions, saved garages,
+Accounts (with password reset and email verification), My cars, garages (search, profiles, questions, saved garages,
 demo data), repair requests and offers, bookings with progress,
 additional work, completion and disputes, reviews and their moderation,
 in-app notifications, community and messages.
@@ -1340,7 +1383,7 @@ in-app notifications, community and messages.
 
 | Work | Waits for |
 |---|---|
-| Password reset, email verification, email/SMS/push notifications | **D-4** channels and provider |
+| Email/SMS/push notifications; production email provider (password reset and email verification are built, 2026-12-18) | **D-4** channels and provider |
 | FAQ / RAG assistant (§13) | **D-8** LLM provider and pgvector |
 | Payments, refunds, booking payment status | **D-3** |
 | Premium users sending a request to 10 garages | **D-18** subscriptions |
@@ -1365,6 +1408,7 @@ in-app notifications, community and messages.
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
 | 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
 | 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |
+| 0.19 | 2026-12-18 | Password reset and email verification built (owner approval 2026-12-18): `account_tokens` table and `users.email_verified_at` (§5), four `/auth` endpoints (§10), §11 rewritten, `EmailSender` interface with SMTP and console senders. D-4 partly decided (Gmail SMTP for testing only). |
 | 0.18 | 2026-12-18 | §17 item 8 done: ESLint in the frontend and CI (§14). TypeScript 6 compatibility package installed next to TypeScript 7 for `typescript-eslint` (owner decision, §1.1). |
 | 0.17 | 2026-12-17 | Owner decisions: D-20 decided (Pillow, boto3, MinIO approved; uploads as in §9) and ESLint approved for the frontend (§1.1). §17 lists both as ready to build. |
 | 0.16 | 2026-12-16 | D-22 decided and built (§1.1): offers from a suspended garage cannot be accepted (`409 garage_suspended`); bookings in progress and existing conversations continue. |

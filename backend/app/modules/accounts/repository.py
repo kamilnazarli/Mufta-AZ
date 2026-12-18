@@ -7,7 +7,7 @@ from datetime import datetime
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.modules.accounts.models import User, UserSession
+from app.modules.accounts.models import AccountToken, User, UserSession
 
 
 def get_user_by_email(db: Session, email: str) -> User | None:
@@ -55,3 +55,22 @@ def delete_session(db: Session, session_id: uuid.UUID) -> None:
 
 def touch_session(db: Session, session: UserSession, now: datetime) -> None:
     session.last_seen_at = now
+
+
+def delete_tokens(db: Session, *, user_id: uuid.UUID, purpose: str) -> None:
+    db.execute(
+        delete(AccountToken).where(AccountToken.user_id == user_id, AccountToken.purpose == purpose)
+    )
+
+
+def get_token_with_user_for_update(
+    db: Session, token_hash: bytes
+) -> tuple[AccountToken, User] | None:
+    """The token and its user, both locked, so two uses of one token cannot race."""
+    row = db.execute(
+        select(AccountToken, User)
+        .join(User, User.id == AccountToken.user_id)
+        .where(AccountToken.token_hash == token_hash)
+        .with_for_update()
+    ).one_or_none()
+    return None if row is None else (row[0], row[1])

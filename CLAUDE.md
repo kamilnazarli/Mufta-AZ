@@ -85,9 +85,16 @@ PostgreSQL is the sole operational relational database for this project.
     inactivity. Customers self-register and are logged in immediately;
     admins are created only through the CLI; garage staff only through
     the garages module. Registering a used email returns `email_taken`
-    (enumeration trade-off accepted). Password reset and email
-    verification wait for the email-provider decision. Details:
-    `DESIGN.md` §4 and §11.
+    (enumeration trade-off accepted). Details: `DESIGN.md` §4 and §11.
+-   Password reset and email verification (owner approval, 2026-12-18;
+    details in `DESIGN.md` §11): one-time emailed links (reset 1 hour,
+    verification 24 hours; only token hashes stored, in
+    `account_tokens`). A reset logs the user out everywhere. Unverified
+    users only see a banner; nothing is blocked. Accounts an admin
+    creates start verified. Email goes through the `EmailSender`
+    interface in `app/core/email.py` (stdlib SMTP, no new dependency);
+    Gmail SMTP is for testing only and the production provider is still
+    open (D-4). Tests and CI never send real email.
 -   Marketplace scope (owner decisions, 2026-12-10; details in
     `DESIGN.md` §1.1):
     -   Offers are itemized (labor, parts and diagnostic lines; the
@@ -154,7 +161,8 @@ PostgreSQL is the sole operational relational database for this project.
         kept for admins' moderation (owner decision, 2026-12-16).
     -   In-app notifications (a bell with an unread count) for the
         repair workflow, new messages and comments on your posts. No
-        email, SMS or push until D-4.
+        email, SMS or push notifications until D-4 (account emails for
+        password reset and verification are the only email).
 -   Garage self-management (owner decision, 2026-12-16; details in
     `DESIGN.md` §1.1): only the garage's `OWNER` edits its description,
     public phone, email and website, working hours, services with

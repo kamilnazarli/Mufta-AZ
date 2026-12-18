@@ -53,6 +53,25 @@ def session_needs_touch(last_seen_at: datetime, now: datetime) -> bool:
     return now - last_seen_at >= SESSION_TOUCH_INTERVAL
 
 
+# --- Email tokens (password reset, email verification) ----------------------
+# Owner approval 2026-12-18 (DESIGN.md §11).
+
+
+class TokenPurpose(StrEnum):
+    PASSWORD_RESET = "PASSWORD_RESET"  # noqa: S105 - a label, not a password
+    EMAIL_VERIFICATION = "EMAIL_VERIFICATION"
+
+
+TOKEN_LIFETIMES = {
+    TokenPurpose.PASSWORD_RESET: timedelta(hours=1),
+    TokenPurpose.EMAIL_VERIFICATION: timedelta(hours=24),
+}
+
+
+def token_is_usable(expires_at: datetime, used_at: datetime | None, now: datetime) -> bool:
+    return used_at is None and now < expires_at
+
+
 # --- Passwords ------------------------------------------------------------
 
 PASSWORD_MIN_LENGTH = 10
