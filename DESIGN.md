@@ -169,7 +169,7 @@ foreign keys between modules' tables are allowed.
 | `matching` | Merged into `garages`: `eligible_garages` applies the §8 rules; offers are compared by price, duration, distance or rating |
 | `bookings` | Booking lifecycle and status history, progress updates, additional-work proposals, completion confirmation and auto-confirmation, disputes and the admin dispute queue (**built**). The planned `tracking` and `additional_work` modules are merged here because every rule they enforce locks the booking row. Progress photos wait for D-20. |
 | `reviews` | Reviews of completed bookings |
-| `media` | Upload validation, storage, authorized access |
+| `media` | Photo validation and cleaning (Pillow), the `Storage` interface with its S3 adapter, `attachments` rows and `GET /attachments/{id}`. The module that owns a photo's record decides who may see it (**built** for repair request photos, §5, §9) |
 | `notifications` | In-app notifications and the bell's unread count (**built**; external channels are **OPEN**, D-4) |
 | `admin` | Not a module of its own: each module owns its admin use cases and `/admin/...` routes (`accounts.admin` users, `garages.admin` garages, `bookings` disputes, `community` reports) |
 | `audit` | The append-only `audit_log` and `GET /admin/audit-log`; other modules call `audit.record` inside their own transaction (**built**, §5) |
@@ -550,16 +550,17 @@ set exactly when `RESOLVED`.
 | comment | text, nullable | |
 | hidden_at, hidden_by_id, hidden_reason | nullable | Admin moderation (built) |
 
-#### `attachments`
+#### `attachments` (built for `REPAIR_REQUEST`)
 | Column | Type | Notes |
 |---|---|---|
-| owner_type | varchar | `REPAIR_REQUEST` \| `PROGRESS_UPDATE` \| `ADDITIONAL_WORK` |
-| owner_id | uuid | |
+| owner_type | varchar | `REPAIR_REQUEST` (built; a CHECK constraint lists the allowed values). `PROGRESS_UPDATE` and `ADDITIONAL_WORK` come with part (b) of the photo work |
+| owner_id | uuid | Indexed together with `owner_type` |
 | uploaded_by | FK users | |
-| storage_key | varchar, unique | Random key, never derived from the filename |
-| content_type | varchar | From sniffing, **not** from the client |
-| size_bytes | integer | |
-| width, height | integer, nullable | |
+| storage_key | varchar, unique | `media/{uuid4}`, never derived from the filename |
+| content_type | varchar | From decoding the image, **not** from the client (CHECK: JPEG, PNG, WebP) |
+| size_bytes | integer | Size after re-encoding |
+| width, height | integer | After re-encoding |
+| created_at | timestamptz | |
 
 Using a polymorphic `owner_type`/`owner_id` pair avoids one join table
 per owner. Authorization resolves the owner record and checks access to
@@ -903,17 +904,26 @@ added only once reliable data exists.
 | Storage key | `media/{uuid4}` with no user-controlled path segments. The bucket is private. |
 | Download | `GET /api/v1/attachments/{id}` checks authorization through the owning record, then returns a `302` redirect to a presigned URL valid for 5 minutes. |
 | Access | Request photos: the customer, eligible garages while the request is `OPEN`, the booked garage, and admins. Progress and additional-work photos: the booking's customer, the booking's garage, and admins. |
-| Local development | MinIO in `docker-compose`. |
+| Changing request photos (owner decision 2026-12-18) | The customer adds and removes photos only while the request is `OPEN` and no garage has sent an offer (even a withdrawn one), the same rule as editing its text: garages never quote on a request that changes afterwards. |
+| Local development | MinIO in `docker-compose` (bucket created at start-up by `media.cli ensure-bucket`). The browser opens photo links at `S3_PUBLIC_ENDPOINT_URL` (`http://localhost:9000` locally). |
 
-New dependency: **Pillow**, for content validation and EXIF stripping.
+Dependencies: **Pillow** (content validation, EXIF stripping), **boto3**
+(S3) and **python-multipart** (FastAPI's parser for `multipart/form-data`,
+approved 2026-12-18).
 
 > **Decided (D-20, owner, 2026-12-17).** Pillow, boto3 and MinIO are
 > approved, and uploads are built as described above: S3-compatible
 > private storage behind a storage interface, MinIO locally. The
 > allowed types and size limits stay **Proposed** until the owner
-> reviews the built feature; HEIC stays open (D-14). Not built yet:
-> no user uploads exist, and garage photos today are static demo
-> images.
+> reviews the built feature; HEIC stays open (D-14).
+>
+> **Built 2026-12-18 (part a): repair request photos.** Uploads are
+> refused from `Content-Length` before the body is read; images over
+> 50 megapixels are refused before decoding (decompression bombs).
+> Limits are settings (`MAX_UPLOAD_BYTES`, `MAX_PHOTOS_PER_REQUEST`).
+> Still to build: progress and additional-work photos (part b),
+> community photos (part c, needs a new `owner_type`). Garage profile
+> photos are still static demo images.
 
 ---
 
@@ -984,7 +994,7 @@ complete) are idempotent by design, as described in §7.3.
 | Auth (**built**) | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` |
 | Users (**built**) | `PATCH /users/me` (own name, phone, language) |
 | Vehicles (**built**) | `GET/POST /vehicles`, `GET/PATCH/DELETE /vehicles/{id}`. `DELETE` archives the vehicle: it leaves the owner's list and new requests, and requests and bookings that used it keep showing it. Managed on the customer's **My cars** page (`/cars`). |
-| Repair requests (customer, **built**) | `GET /repair-requests/eligible-garages?category_id&lat&lon`; `GET/POST /repair-requests` (POST: 10 per customer per hour); `GET /repair-requests/{id}`; `PATCH /repair-requests/{id}` (title, symptoms, address_details; only while `OPEN` and before any offer, even a withdrawn one: 409 `request_has_offers`); `POST /repair-requests/{id}/cancel`. Attachments are not built. |
+| Repair requests (customer, **built**) | `GET /repair-requests/eligible-garages?category_id&lat&lon`; `GET/POST /repair-requests` (POST: 10 per customer per hour); `GET /repair-requests/{id}`; `PATCH /repair-requests/{id}` (title, symptoms, address_details; only while `OPEN` and before any offer, even a withdrawn one: 409 `request_has_offers`); `POST /repair-requests/{id}/cancel`; `POST /repair-requests/{id}/photos` (multipart, one file in `file`; 201 photo; 411 `length_required`, 413 `photo_too_large`, 415 `unsupported_photo`, 422 `too_many_photos`, 409 `request_has_offers`, 503 `storage_unavailable`; 60 uploads per customer per hour) and `DELETE /repair-requests/{id}/photos/{photo_id}`, under the same rule as `PATCH`. Request responses list `photos` (id, type, size, width, height, `url`). |
 | Quotations (customer, **built**) | `GET /repair-requests/{id}/quotations?sort=price\|duration\|distance\|rating`; `POST /repair-requests/{id}/quotations/{qid}/accept` (body `{appointment}`; 201 new booking, 200 on a repeat) |
 | Garage feed (**built**) | `GET /garage/{garage_id}/repair-requests?status=` (requests sent to this garage), `GET /garage/{garage_id}/repair-requests/{id}` (approximate location only) |
 | Quotations (garage, **built**) | `POST /garage/{garage_id}/repair-requests/{id}/quotations`, `POST /garage/{garage_id}/quotations/{qid}/withdraw`, `GET /garage/{garage_id}/quotations` (each with `request_title`; the workspace's **My offers** tab) |
@@ -998,7 +1008,7 @@ complete) are idempotent by design, as described in §7.3.
 | Saved garages (**built**) | `GET /users/me/saved-garages`; `PUT` and `DELETE /users/me/saved-garages/{garage_id}` (idempotent); `GET /users/me/garages` (own memberships) |
 | Garage profile (**built**) | `GET /garage/{garage_id}/profile` (any member; `my_role`, `can_edit`, read-only name and location); owner only (`STAFF`: 403 `owner_only`; non-members: 404): `PATCH /garage/{garage_id}/profile` (`{description?, phone?, email?, website?, is_accepting_requests?}`; only fields sent change, `null` clears; website must be `http(s)://`), `PUT /garage/{garage_id}/working-hours` (`{working_hours: [{weekday, opens_at, closes_at}]}`; a day left out is closed; `invalid_hours`, `duplicate_weekday`), `PUT /garage/{garage_id}/services` (`{services: [{category_code, starting_price}], service_radius_km}`; price an AZN string or `null` for "on request", at most 100 000; active categories only, a hidden one stays on the garage; `unknown_category`, `duplicate_category`, `invalid_radius`). Each returns the profile, is safe to repeat and is audited only when something changed. |
 | Garage membership management | Not built: stays CLI-only (owner, 2026-12-16) |
-| Attachments | `GET /attachments/{id}` |
+| Attachments (**built** for request photos) | `GET /attachments/{id}`: any logged-in user; access is checked through the owning record (§9), then `302` to a presigned link valid for 5 minutes (`Cache-Control: no-store`). Anyone else gets 404. |
 | Notifications (**built**) | `GET /notifications?unread=`, `GET /notifications/unread-count`, `POST /notifications/{id}/read` (204), `POST /notifications/read-all` (204). Only your own. |
 | Community (**built**) | `GET /community/posts?category_id&q` and `GET /community/posts/{id}` (public; the post carries its first 50 comments and `comment_count`); `GET /community/posts/{id}/comments` (public, paged, oldest first); `POST /community/posts`, `POST /community/posts/{id}/comments` (customers and garage staff); `PUT` and `DELETE /community/posts/{id}/like`; `POST /community/posts/{id}/report` and `POST /community/comments/{id}/report` (201 new, 200 repeat); `DELETE /community/posts/{id}` and `DELETE /community/comments/{id}` (author only, 204, repeat is a no-op; anyone else gets 403 `not_author`) |
 | Messages (**built**) | `GET /conversations`; `POST /conversations` (`{garage_id}` of a verified garage, or `{via_post_id}` / `{via_comment_id}`; 201 new, 200 existing; `cannot_message_self`); `GET /conversations/{id}` (marks read; the latest 50 messages and `has_earlier`); `GET /conversations/{id}/messages?before={message_id}` (the 50 before that message; does not mark read); `POST /conversations/{id}/messages` (`conversation_blocked`); `POST /conversations/{id}/block` and `/unblock` (`not_blocked_by_you`). Not your conversation: 404. |
@@ -1197,7 +1207,7 @@ default CI run.
 | Images | Separate Docker images for the backend (uvicorn) and the frontend (static build behind nginx, or a CDN). |
 | Configuration | Environment variables validated at startup with `pydantic-settings`. The app fails fast if any are missing. |
 | Migrations | Alembic, run as a separate deploy step before new app instances start. Migrations use expand/contract so they stay backward-compatible. |
-| CI (GitHub Actions) | Backend: ruff (lint and format), mypy, pytest against a Postgres service container. Frontend: `tsc --noEmit`, ESLint (`npm run lint`, no warnings allowed), vitest, build. E2E: Playwright on every pull request and push to main; fake-API UI tests plus real-backend journeys against a Postgres service (`mufta_e2e`). |
+| CI (GitHub Actions) | Backend: ruff (lint and format), mypy, pytest against a Postgres service container and a MinIO container (S3 adapter tests). Frontend: `tsc --noEmit`, ESLint (`npm run lint`, no warnings allowed), vitest, build. E2E: Playwright on every pull request and push to main; fake-API UI tests plus real-backend journeys against a Postgres service (`mufta_e2e`) and MinIO (the repair journey uploads a photo and the garage opens it). |
 | Health | `/health` checks the process. `/health/ready` checks the database (and storage, once it exists). |
 | Observability | Structured JSON logs with a request ID. Error tracking tool: **OPEN**. |
 | Backups | Daily PostgreSQL backups plus point-in-time recovery if the host supports it. Restore is tested before launch. Retention and RPO/RTO targets are **OPEN** (D-7). |
@@ -1324,12 +1334,11 @@ in-app notifications, community and messages.
 
 ### Decided, ready to build (2026-12-17)
 
-7. **Photo uploads** (D-20 decided): request photos, progress evidence
-   and additional-work photos (§9), then community photos. Add the
-   `attachments` table and migration, a storage interface with an S3
-   adapter, MinIO in `docker-compose` and CI, and tests for
-   unauthorized, oversized and non-image uploads. Regenerate `uv.lock`
-   in the same change (CI runs `uv sync --frozen`).
+7. **Photo uploads** (D-20 decided), in three parts:
+   (a) ~~storage, the `attachments` table and repair request photos~~
+   **done 2026-12-18** (§5, §9, §10; MinIO in `docker-compose` and CI);
+   (b) progress and additional-work photos; (c) community photos (needs
+   a new `owner_type`: owner approval first).
 8. ~~**ESLint** for the frontend~~ **done 2026-12-18**:
    `frontend/eslint.config.js`, `npm run lint` and a CI step. Helpers
    exported from component files moved to plain modules (fast refresh);
@@ -1365,6 +1374,7 @@ in-app notifications, community and messages.
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
 | 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
 | 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |
+| 0.19 | 2026-12-18 | §17 item 7 part (a) done: `media` module, `attachments` table, repair request photos (§2, §5, §9, §10, §14). Owner decisions: photos change only while the request is open with no offer; `python-multipart` approved. |
 | 0.18 | 2026-12-18 | §17 item 8 done: ESLint in the frontend and CI (§14). TypeScript 6 compatibility package installed next to TypeScript 7 for `typescript-eslint` (owner decision, §1.1). |
 | 0.17 | 2026-12-17 | Owner decisions: D-20 decided (Pillow, boto3, MinIO approved; uploads as in §9) and ESLint approved for the frontend (§1.1). §17 lists both as ready to build. |
 | 0.16 | 2026-12-16 | D-22 decided and built (§1.1): offers from a suspended garage cannot be accepted (`409 garage_suspended`); bookings in progress and existing conversations continue. |

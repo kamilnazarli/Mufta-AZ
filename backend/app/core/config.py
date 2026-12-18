@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,6 +28,20 @@ class Settings(BaseSettings):
     # Days after the garage marks a repair done before it completes on its
     # own, if the customer neither confirms nor disputes (owner decision 2026-12-13).
     auto_confirm_days: int = Field(default=3, ge=1, le=30)
+
+    # Photo storage (D-20): private S3-compatible bucket, MinIO locally and in CI.
+    # Unset endpoint: AWS S3 itself. The public endpoint is the address the
+    # browser uses for the short-lived download links, when it differs from the
+    # one the API uses (e.g. http://minio:9000 inside docker-compose).
+    s3_endpoint_url: str | None = None
+    s3_public_endpoint_url: str | None = None
+    s3_bucket: str = "mufta-media"
+    s3_region: str = "us-east-1"
+    s3_access_key_id: str | None = None
+    s3_secret_access_key: SecretStr | None = None
+    # Upload limits (DESIGN.md §9, proposed until the owner reviews the feature).
+    max_upload_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
+    max_photos_per_request: int = Field(default=10, ge=1, le=50)
 
     @property
     def demo_data_visible(self) -> bool:

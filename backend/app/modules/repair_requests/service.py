@@ -28,6 +28,10 @@ from app.modules.accounts import service as accounts
 from app.modules.garages import service as garages
 from app.modules.garages.domain import VerificationStatus
 from app.modules.garages.service import CategoryView, GarageSummaryView
+from app.modules.media import service as media
+from app.modules.media.domain import OwnerType, ProcessedPhoto
+from app.modules.media.service import PhotoView
+from app.modules.media.storage import Storage, StorageError
 from app.modules.notifications import service as notifications
 from app.modules.notifications.domain import NotificationKind
 from app.modules.repair_requests import repository
@@ -108,6 +112,7 @@ class RequestView:
     created_at: datetime
     updated_at: datetime
     cancelled_at: datetime | None
+    photos: list[PhotoView]
 
 
 @dataclass(frozen=True)
@@ -127,6 +132,8 @@ class GarageRequestView:
     distance_km: float | None
     created_at: datetime
     my_quotation: QuotationView | None
+    # Only while the request is open, or for the booked garage (DESIGN.md §9).
+    photos: list[PhotoView]
 
 
 @dataclass(frozen=True)
@@ -591,6 +598,122 @@ def quotations_by_id(db: Session, quotation_ids: list[uuid.UUID]) -> dict[uuid.U
 # --- Helpers -----------------------------------------------------------------------
 
 
+# --- Photos (DESIGN.md §9, D-20) -------------------------------------------------------
+
+
+def add_request_photo(
+    db: Session,
+    storage: Storage,
+    *,
+    customer_id: uuid.UUID,
+    request_id: uuid.UUID,
+    photo: ProcessedPhoto,
+    max_photos: int,
+) -> PhotoView:
+    """Add a photo the customer uploaded (already checked and cleaned).
+
+    Same rule as editing the request (owner decision 2026-12-15, confirmed
+    for photos 2026-12-18): only while it is open and no garage has sent an
+    offer, so garages never quote on a request that changes afterwards. The
+    request row lock serializes this with `submit_quotation`.
+    """
+    request = _owned(db, customer_id, request_id, lock=True)
+    _require_changeable(db, request)
+    if media.count_photos(db, OwnerType.REPAIR_REQUEST, request.id) >= max_photos:
+        db.rollback()
+        raise AppError(422, "too_many_photos", f"A request can have at most {max_photos} photos.")
+    try:
+        view, key = media.store_photo(
+            db,
+            storage,
+            owner_type=OwnerType.REPAIR_REQUEST,
+            owner_id=request.id,
+            uploaded_by=customer_id,
+            photo=photo,
+        )
+    except StorageError:
+        db.rollback()
+        raise _storage_unavailable() from None
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        media.discard_file(storage, key)
+        raise
+    return view
+
+
+def remove_request_photo(
+    db: Session,
+    storage: Storage,
+    *,
+    customer_id: uuid.UUID,
+    request_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+) -> None:
+    """Remove one of the request's photos, under the same rule as adding."""
+    request = _owned(db, customer_id, request_id, lock=True)
+    _require_changeable(db, request)
+    key = media.remove_photo(
+        db, owner_type=OwnerType.REPAIR_REQUEST, owner_id=request.id, attachment_id=attachment_id
+    )
+    if key is None:
+        db.rollback()
+        raise AppError(404, "not_found", "Photo not found.")
+    db.commit()
+    media.discard_file(storage, key)
+
+
+def can_view_request_photos(
+    db: Session, *, user_id: uuid.UUID, is_admin: bool, request_id: uuid.UUID
+) -> bool:
+    """Who may open a request's photos (DESIGN.md §9): the customer, staff of
+    the garages it was sent to while it is open, staff of the booked garage,
+    and admins."""
+    if is_admin:
+        return True
+    request = repository.get_request(db, request_id)
+    if request is None:
+        return False
+    if request.customer_id == user_id:
+        return True
+    for garage_id in garages.member_garage_ids(db, user_id):
+        if not repository.is_recipient(db, request_id, garage_id):
+            continue
+        if RequestStatus(request.status) is RequestStatus.OPEN:
+            return True
+        quote = repository.garage_quotes_for_requests(db, garage_id, [request_id]).get(request_id)
+        if quote is not None and QuotationStatus(quote.status) is QuotationStatus.ACCEPTED:
+            return True
+    return False
+
+
+def _require_changeable(db: Session, request: RepairRequest) -> None:
+    """Open and no offer yet; rolls back (releasing the lock) otherwise."""
+    if request.status != RequestStatus.OPEN:
+        db.rollback()
+        raise AppError(
+            409, "invalid_state_transition", "Photos can only be changed on an open request."
+        )
+    if repository.has_any_quote(db, request.id):
+        db.rollback()
+        raise AppError(
+            409, "request_has_offers", "A garage already sent an offer, so the request is fixed."
+        )
+
+
+def _garage_sees_photos(request: RepairRequest, my_quote: QuotationView | None) -> bool:
+    if RequestStatus(request.status) is RequestStatus.OPEN:
+        return True
+    return my_quote is not None and my_quote.status is QuotationStatus.ACCEPTED
+
+
+def _storage_unavailable() -> AppError:
+    return AppError(
+        503, "storage_unavailable", "Photos cannot be saved right now. Please try again later."
+    )
+
+
 def _owned(
     db: Session, customer_id: uuid.UUID, request_id: uuid.UUID, *, lock: bool = False
 ) -> RepairRequest:
@@ -650,6 +773,7 @@ def _request_views(db: Session, requests: list[RepairRequest]) -> list[RequestVi
     categories = garages.categories_by_id(db, {r.service_category_id for r in requests})
     vehicle_map = _vehicle_briefs(db, list({r.vehicle_id for r in requests}))
     counts = repository.live_quote_counts(db, ids)
+    photos = media.photos_of(db, OwnerType.REPAIR_REQUEST, ids)
     return [
         RequestView(
             id=r.id,
@@ -668,6 +792,7 @@ def _request_views(db: Session, requests: list[RepairRequest]) -> list[RequestVi
             created_at=r.created_at,
             updated_at=r.updated_at,
             cancelled_at=r.cancelled_at,
+            photos=photos.get(r.id, []),
         )
         for r in requests
     ]
@@ -686,6 +811,7 @@ def _garage_request_views(
     quote_views = {
         v.repair_request_id: v for v in _quotation_views(db, list(my_quotes.values()), origin=None)
     }
+    photos = media.photos_of(db, OwnerType.REPAIR_REQUEST, ids)
     return [
         GarageRequestView(
             id=r.id,
@@ -701,6 +827,7 @@ def _garage_request_views(
             distance_km=_distance(garage, r),
             created_at=r.created_at,
             my_quotation=quote_views.get(r.id),
+            photos=photos.get(r.id, []) if _garage_sees_photos(r, quote_views.get(r.id)) else [],
         )
         for r in requests
     ]

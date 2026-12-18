@@ -19,6 +19,8 @@ import { MAX_RECIPIENTS, requestsApi, vehiclesApi } from "./api";
 import type { EligibleGarage, Vehicle } from "./api";
 import { describeRepairError } from "./errors";
 import { ManageCarsLink } from "./MyCarsPage";
+import { NewPhotoPicker } from "./photos";
+import { uploadPhotos } from "./photoRules";
 import { Card, Empty, Loaded, Page, SelectField, TextAreaField } from "./ui";
 
 const GarageMap = lazy(() => import("@/features/garages/GarageMap"));
@@ -45,6 +47,7 @@ export function NewRequestPage() {
   const [chosen, setChosen] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<File[]>([]);
 
   // The garage list depends on the category and location: search again after a change.
   useEffect(() => {
@@ -104,7 +107,16 @@ export function NewRequestPage() {
         address_details: address.trim() || null,
         garage_ids: chosen,
       });
-      toast({ title: t("Request sent"), description: t("The garages you chose can now send offers.") });
+      // The request exists now: a photo that fails is reported, and can be added again on the request page.
+      const failed = await uploadPhotos(created.id, photos, (message) =>
+        toast({ title: t("Photo not added"), description: message, tone: "error" }),
+      );
+      toast({
+        title: t("Request sent"),
+        description: failed
+          ? t("Some photos were not added. You can add them on the request page.")
+          : t("The garages you chose can now send offers."),
+      });
       void navigate(`/requests/${created.id}`, { replace: true });
     } catch (err) {
       setError(describeRepairError(err));
@@ -175,6 +187,10 @@ export function NewRequestPage() {
               onChange={(e) => setSymptoms(e.target.value)}
               required
             />
+            <fieldset className="grid gap-2">
+              <legend className="mb-1 text-sm font-medium text-slate-900">{t("Photos (optional)")}</legend>
+              <NewPhotoPicker files={photos} onChange={setPhotos} />
+            </fieldset>
           </div>
         </Card>
 

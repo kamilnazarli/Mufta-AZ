@@ -20,5 +20,7 @@
   "{{count}} reviews_one": "{{count}} review",
   "{{count}} reviews_other": "{{count}} reviews",
   "{{count}} stars_one": "{{count}} star",
-  "{{count}} stars_other": "{{count}} stars"
+  "{{count}} stars_other": "{{count}} stars",
+  "{{count}} photos added_one": "{{count}} photo added",
+  "{{count}} photos added_other": "{{count}} photos added"
 }
