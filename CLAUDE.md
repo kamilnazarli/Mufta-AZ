@@ -129,10 +129,14 @@ PostgreSQL is the sole operational relational database for this project.
     -   Approved new frontend dependencies: `leaflet`, `react-leaflet`,
         `@types/leaflet`. **Not approved:** Sonner.
 -   Photo storage (owner decision, 2026-12-17, D-20): approved
-    `Pillow`, `boto3` and MinIO (local development and CI). Uploads go
+    `Pillow`, `boto3` and an S3-compatible server for local development
+    and CI: SeaweedFS, replacing MinIO, whose image left Docker Hub
+    (owner decision, 2026-12-18). Uploads go
     to private S3-compatible storage behind a storage interface, as
     designed in `DESIGN.md` §9. Allowed types and size limits stay
-    proposed; HEIC stays open (D-14).
+    proposed; HEIC stays open (D-14). `python-multipart` approved for
+    uploads (2026-12-18). Request photos change only while the request
+    is open and no garage has sent an offer (owner decision, 2026-12-18).
 -   Frontend linting (owner decision, 2026-12-17): ESLint approved as a
     dev dependency with the standard Vite + React + TypeScript plugins
     (`DESIGN.md` §1.1). Until `typescript-eslint` supports TypeScript 7,

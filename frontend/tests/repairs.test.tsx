@@ -42,6 +42,7 @@ const REQUEST: RepairRequest = {
   created_at: "2026-12-12T08:00:00Z",
   updated_at: "2026-12-12T08:00:00Z",
   cancelled_at: null,
+  photos: [],
 };
 
 const QUOTE: Quotation = {
@@ -380,6 +381,7 @@ describe("garage workspace", () => {
       distance_km: 2,
       created_at: "2026-12-12T08:00:00Z",
       my_quotation: null,
+      photos: [],
     };
     const fetchMock = fakeApi({
       ...asUser("GARAGE_STAFF"),

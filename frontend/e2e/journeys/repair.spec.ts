@@ -2,6 +2,20 @@ import { expect, test } from "@playwright/test";
 
 import { logIn, newSession, signUp, testGarage, uniqueEmail } from "./helpers";
 
+// A 2×2 PNG; the backend re-encodes it, and the S3 server serves it back.
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==",
+  "base64",
+);
+const withPhotos = Boolean(process.env.E2E_S3_ENDPOINT_URL);
+
+/** The photo really loaded (through the API's redirect to storage), not just an <img> tag. */
+async function expectPhotoLoaded(page: import("@playwright/test").Page) {
+  const photo = page.getByRole("img", { name: "Photo 1" });
+  await expect(photo).toBeVisible();
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(2);
+}
+
 /**
  * The core marketplace journey against the real backend, with a customer and the
  * test garage in separate browser sessions:
@@ -27,6 +41,10 @@ test("a customer gets a repair from request to review", async ({ browser }) => {
   await customer.getByLabel("Service").selectOption({ label: "Brakes" });
   await customer.getByLabel("Short title").fill(title);
   await customer.getByLabel("Describe the problem").fill("Squealing from the front wheels when braking at low speed.");
+  if (withPhotos) {
+    await customer.locator('input[type="file"]').setInputFiles({ name: "brakes.png", mimeType: "image/png", buffer: PNG });
+    await expect(customer.getByRole("list", { name: "Chosen photos" }).getByRole("listitem")).toHaveCount(1);
+  }
   await customer.getByRole("button", { name: "Use my location" }).click();
   await expect(customer.getByText(/Location set/)).toBeVisible();
   await customer.getByLabel("District").fill("Nəsimi");
@@ -35,11 +53,13 @@ test("a customer gets a repair from request to review", async ({ browser }) => {
   await customer.getByRole("button", { name: "Send request to 1 garage" }).click();
   await expect(customer.getByRole("heading", { level: 1, name: title })).toBeVisible();
   await expect(customer.getByText("Waiting for offers")).toBeVisible();
+  if (withPhotos) await expectPhotoLoaded(customer);
 
   // Garage: find the request and send an itemized offer.
   await logIn(workshop, garage.email, garage.password);
   await workshop.goto("/garage");
   await workshop.getByRole("link", { name: new RegExp(title) }).click();
+  if (withPhotos) await expectPhotoLoaded(workshop);
   const offer = workshop.locator("form").filter({ hasText: "Itemized price" });
   await offer.getByLabel("Description").fill("Replace front brake pads");
   await offer.getByLabel("Qty").fill("1");

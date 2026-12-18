@@ -23,8 +23,8 @@ docker/     Local container helpers (Postgres init scripts)
 ## Run locally
 
 ```sh
-cp .env.example .env                    # set a local Postgres password
-docker compose up -d db                 # PostgreSQL (also creates mufta_test)
+cp .env.example .env                    # set local Postgres and photo storage passwords
+docker compose up -d db seaweedfs       # PostgreSQL (also creates mufta_test) and photo storage
 # Port 5432 already used (e.g. by a locally installed Postgres)? Set
 # POSTGRES_PORT=5433 in .env and use port 5433 in backend/.env too.
 
@@ -32,6 +32,7 @@ cd backend
 cp .env.example .env                    # same password as above
 uv sync
 uv run alembic upgrade head
+uv run python -m app.modules.media.cli ensure-bucket   # once: the private photo bucket
 uv run uvicorn app.main:app --reload    # http://localhost:8000/api/docs
 # Create the first admin (prompts for the password twice):
 uv run python -m app.modules.accounts.cli create-admin --email admin@example.com --full-name "Admin"
@@ -45,7 +46,8 @@ npm install
 npm run dev                             # http://localhost:5173
 ```
 
-Or run Postgres and the API together: `docker compose up --build`.
+Or run Postgres, SeaweedFS and the API together: `docker compose up --build`.
+SeaweedFS serves the S3 API at http://localhost:8333 (the `S3_*` keys from `.env`).
 
 ## Share the dev version (Cloudflare quick tunnel)
 
@@ -82,6 +84,9 @@ back to normal local development, close that terminal and start the backend in
 a new one. Login cookies are then HTTPS-only (`staging`): to log in on your own
 PC at the same time, use Chrome, Edge or Firefox at `http://localhost:4173`.
 
+Photos do not work through the tunnel: their links point at
+`localhost:8333`, which only your PC can open.
+
 Stop the tunnel (Ctrl+C) when the review is over. Anyone with the address can
 use the site while it runs.
 
@@ -92,7 +97,7 @@ Backend (from `backend/`):
 ```sh
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
-uv run pytest            # DB tests run when TEST_DATABASE_URL is set
+uv run pytest            # DB tests run when TEST_DATABASE_URL is set; S3 tests when S3_TEST_ENDPOINT_URL is set
 ```
 
 Frontend (from `frontend/`):
@@ -121,6 +126,11 @@ npm run e2e              # Playwright
 docker compose exec db createdb -U mufta mufta_e2e
 # Each run (use your Postgres password, and port 5433 if POSTGRES_PORT is set)
 $env:E2E_DATABASE_URL = "postgresql+psycopg://mufta:<password>@localhost:5432/mufta_e2e"
+# Optional: the repair journey's photo steps need SeaweedFS (they are skipped without it;
+# the journeys use their own bucket, mufta-e2e)
+$env:E2E_S3_ENDPOINT_URL = "http://localhost:8333"
+$env:E2E_S3_ACCESS_KEY_ID = "<S3_ACCESS_KEY_ID from .env>"
+$env:E2E_S3_SECRET_ACCESS_KEY = "<S3_SECRET_ACCESS_KEY from .env>"
 npm run e2e
 ```
 

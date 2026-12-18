@@ -11,6 +11,9 @@ dependencies = [
     "alembic>=1.13",
     "psycopg[binary]>=3.2",
     "argon2-cffi>=25.1.0",
+    "pillow>=13.0.0",
+    "boto3>=1.45.4",
+    "python-multipart>=0.0.37",
 ]
 
 [dependency-groups]
@@ -41,6 +44,12 @@ python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 files = ["app", "tests", "alembic"]
+
+[[tool.mypy.overrides]]
+# boto3 ships no type hints; it is used only inside app/modules/media/storage.py,
+# behind the typed Storage interface.
+module = ["boto3", "botocore.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -5,7 +5,7 @@
  */
 
 import type { Money, Page, Rating, ServiceCategory } from "@/features/garages/api";
-import { apiDelete, apiGet, apiPatch, apiPost } from "@/shared/api/client";
+import { apiDelete, apiGet, apiPatch, apiPost, apiUpload } from "@/shared/api/client";
 
 type Options = { signal?: AbortSignal };
 
@@ -118,6 +118,18 @@ export type RepairRequest = {
   created_at: string;
   updated_at: string;
   cancelled_at: string | null;
+  photos: Photo[];
+};
+
+/** A stored photo. `url` checks access and redirects to a short-lived link. */
+export type Photo = {
+  id: string;
+  content_type: string;
+  size_bytes: number;
+  width: number;
+  height: number;
+  created_at: string;
+  url: string;
 };
 
 export type RepairRequestChanges = Partial<Pick<RepairRequest, "title" | "symptoms" | "address_details">>;
@@ -148,6 +160,8 @@ export type GarageRepairRequest = {
   distance_km: number | null;
   created_at: string;
   my_quotation: Quotation | null;
+  /** Shown while the request is open, and to the booked garage. */
+  photos: Photo[];
 };
 
 export type QuotationItemInput = {
@@ -287,6 +301,9 @@ export const requestsApi = {
   update: (id: string, changes: RepairRequestChanges) =>
     apiPatch<RepairRequest>(`/repair-requests/${enc(id)}`, changes),
   cancel: (id: string) => apiPost<RepairRequest>(`/repair-requests/${enc(id)}/cancel`),
+  addPhoto: (id: string, file: File) => apiUpload<Photo>(`/repair-requests/${enc(id)}/photos`, file),
+  removePhoto: (id: string, photoId: string) =>
+    apiDelete<void>(`/repair-requests/${enc(id)}/photos/${enc(photoId)}`),
   quotations: (id: string, sort: QuoteSort, options?: Options) =>
     apiGet<Quotation[]>(`/repair-requests/${enc(id)}/quotations?sort=${sort}`, options),
   accept: (requestId: string, quotationId: string, appointment: string | null) =>

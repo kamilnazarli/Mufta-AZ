@@ -29,8 +29,24 @@ jobs:
       # CI-only throwaway database; not a real credential.
       DATABASE_URL: postgresql+psycopg://test:test@localhost:5432/mufta_test
       TEST_DATABASE_URL: postgresql+psycopg://test:test@localhost:5432/mufta_test
+      # CI-only throwaway SeaweedFS for the S3 adapter tests; not a real credential.
+      S3_TEST_ENDPOINT_URL: http://localhost:8333
+      S3_TEST_ACCESS_KEY_ID: seaweedfs-ci
+      S3_TEST_SECRET_ACCESS_KEY: seaweedfs-ci-secret
     steps:
       - uses: actions/checkout@v4
+      # Started by hand: service containers cannot pass SeaweedFS its `server` command.
+      - name: Start SeaweedFS
+        run: |
+          docker run -d --name seaweedfs -p 8333:8333 \
+            -e AWS_ACCESS_KEY_ID=seaweedfs-ci -e AWS_SECRET_ACCESS_KEY=seaweedfs-ci-secret \
+            chrislusf/seaweedfs:4.58 server -s3
+          for _ in $(seq 1 60); do
+            curl -fs http://localhost:8333/healthz && exit 0
+            sleep 1
+          done
+          docker logs seaweedfs
+          exit 1
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
       - run: uv run ruff check .
@@ -76,8 +92,23 @@ jobs:
     env:
       # CI-only throwaway database for the real-backend journeys (e2e/journeys/).
       E2E_DATABASE_URL: postgresql+psycopg://test:test@localhost:5432/mufta_e2e
+      # CI-only throwaway SeaweedFS for the journeys' photo steps; not a real credential.
+      E2E_S3_ENDPOINT_URL: http://localhost:8333
+      E2E_S3_ACCESS_KEY_ID: seaweedfs-ci
+      E2E_S3_SECRET_ACCESS_KEY: seaweedfs-ci-secret
     steps:
       - uses: actions/checkout@v4
+      - name: Start SeaweedFS
+        run: |
+          docker run -d --name seaweedfs -p 8333:8333 \
+            -e AWS_ACCESS_KEY_ID=seaweedfs-ci -e AWS_SECRET_ACCESS_KEY=seaweedfs-ci-secret \
+            chrislusf/seaweedfs:4.58 server -s3
+          for _ in $(seq 1 60); do
+            curl -fs http://localhost:8333/healthz && exit 0
+            sleep 1
+          done
+          docker logs seaweedfs
+          exit 1
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
         working-directory: backend

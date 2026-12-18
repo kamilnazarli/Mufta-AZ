@@ -14,6 +14,7 @@ import { useToast } from "@/shared/ui/toastContext";
 import { bookingsApi, requestsApi } from "./api";
 import type { Quotation, QuoteSort, RepairRequest, RepairRequestChanges } from "./api";
 import { describeRepairError } from "./errors";
+import { RequestPhotos } from "./photos";
 import { KIND_LABEL, trimQty } from "./quoteLines";
 import { formatDateTime, formatHours } from "./format";
 import { Amount, Card, Detail, Empty, Loaded, Page, SelectField, StatusBadge, TextAreaField } from "./ui";
@@ -99,6 +100,8 @@ function RequestView({ request, onChange }: { request: RepairRequest; onChange: 
           </div>
         </dl>
       </Card>
+
+      <RequestPhotos request={request} onChange={onChange} />
 
       {request.status === "CANCELLED" ? null : <Offers request={request} />}
 

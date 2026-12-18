@@ -22,6 +22,20 @@ function backend(args: string[], input?: string): string {
 
 export default function globalSetup() {
   backend(["alembic", "upgrade", "head"]);
+  if (process.env.E2E_S3_ENDPOINT_URL) {
+    execFileSync("uv", ["run", "python", "-m", "app.modules.media.cli", "ensure-bucket"], {
+      cwd: backendDir,
+      env: {
+        ...process.env,
+        DATABASE_URL: process.env.E2E_DATABASE_URL,
+        S3_ENDPOINT_URL: process.env.E2E_S3_ENDPOINT_URL,
+        S3_ACCESS_KEY_ID: process.env.E2E_S3_ACCESS_KEY_ID,
+        S3_SECRET_ACCESS_KEY: process.env.E2E_S3_SECRET_ACCESS_KEY,
+        S3_BUCKET: "mufta-e2e",
+      },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+  }
 
   const run = `${Date.now().toString(36)}${randomBytes(2).toString("hex")}`;
   const name = `E2E Brakes ${run}`;

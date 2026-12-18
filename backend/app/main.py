@@ -12,6 +12,7 @@ from app.modules.audit import api as audit_api
 from app.modules.bookings import api as bookings_api
 from app.modules.community import api as community_api
 from app.modules.garages import api as garages_api
+from app.modules.media import api as media_api
 from app.modules.messaging import api as messaging_api
 from app.modules.notifications import api as notifications_api
 from app.modules.repair_requests import api as repair_requests_api
@@ -60,6 +61,7 @@ def create_app() -> FastAPI:
     app.include_router(bookings_api.router, prefix=API_PREFIX)
     app.include_router(bookings_api.garage_router, prefix=API_PREFIX)
     app.include_router(bookings_api.admin_router, prefix=API_PREFIX)
+    app.include_router(media_api.router, prefix=API_PREFIX)
     app.include_router(notifications_api.router, prefix=API_PREFIX)
     app.include_router(community_api.router, prefix=API_PREFIX)
     app.include_router(community_api.admin_router, prefix=API_PREFIX)

@@ -21,6 +21,7 @@ import { garageWorkApi } from "./api";
 import type { Booking, GarageRepairRequest, ItemKind, PriceType, Quotation, RequestStatus } from "./api";
 import { AcceptedOffer, BookingSummary, DisputeCard, ProposalCard, Timeline } from "./BookingDetails";
 import { describeRepairError } from "./errors";
+import { PhotoGallery } from "./photos";
 import { PRICE, previewTotal, QTY } from "./quoteLines";
 import { QuoteCard } from "./RequestDetailPage";
 import { ReceivedReview } from "./ReviewCard";
@@ -288,6 +289,11 @@ export function GarageRequestPage() {
               </dl>
               <p className="mt-3 text-xs text-slate-500">{t("The exact address is shared only once the customer books you.")}</p>
             </Card>
+            {r.photos.length ? (
+              <Card title={t("Photos")}>
+                <PhotoGallery photos={r.photos} />
+              </Card>
+            ) : null}
             {mine && mine.status !== "WITHDRAWN" ? (
               <Card title={t("Your offer")}>
                 <QuoteCard quote={mine} />

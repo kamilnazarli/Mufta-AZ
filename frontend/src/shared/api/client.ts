@@ -55,8 +55,10 @@ export function readCookie(name: string): string | null {
 }
 
 async function request<T>(method: string, path: string, body?: unknown, init?: RequestInit): Promise<T> {
+  const isForm = body instanceof FormData;
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  // A FormData body sets its own multipart Content-Type (with the boundary).
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (method !== "GET") {
     const csrf = readCookie(CSRF_COOKIE);
     if (csrf) headers[CSRF_HEADER] = csrf;
@@ -67,7 +69,7 @@ async function request<T>(method: string, path: string, body?: unknown, init?: R
     method,
     credentials: "same-origin",
     headers: { ...headers, ...init?.headers },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   });
   if (!response.ok) throw await toApiError(response);
   if (response.status === 204) return undefined as T;
@@ -81,6 +83,13 @@ export function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function apiPost<T>(path: string, body?: unknown): Promise<T> {
   return request<T>("POST", path, body);
+}
+
+/** POST one file as multipart/form-data in the `file` field. */
+export function apiUpload<T>(path: string, file: File): Promise<T> {
+  const form = new FormData();
+  form.append("file", file);
+  return request<T>("POST", path, form);
 }
 
 export function apiPatch<T>(path: string, body: unknown): Promise<T> {

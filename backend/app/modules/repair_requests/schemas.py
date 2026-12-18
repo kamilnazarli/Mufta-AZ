@@ -23,6 +23,7 @@ from pydantic import (
 from app.core.money import parse_azn
 from app.core.schemas import RequiredMoneyFromQepik
 from app.modules.garages.domain import VerificationStatus
+from app.modules.media.schemas import PhotoResponse
 from app.modules.repair_requests.domain import (
     ADDRESS_MAX_LENGTH,
     APPOINTMENT_OPTIONS_MAX,
@@ -262,6 +263,7 @@ class RepairRequestResponse(_FromView):
     created_at: datetime
     updated_at: datetime
     cancelled_at: datetime | None
+    photos: list[PhotoResponse]
 
 
 class GarageRepairRequestResponse(_FromView):
@@ -278,3 +280,6 @@ class GarageRepairRequestResponse(_FromView):
     distance_km: float | None
     created_at: datetime
     my_quotation: QuotationResponse | None
+    photos: list[PhotoResponse] = Field(
+        description="Shown while the request is open, and to the booked garage"
+    )
