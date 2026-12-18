@@ -1,4 +1,4 @@
-# Local development: PostgreSQL + MinIO (photo storage) + backend API.
+# Local development: PostgreSQL + SeaweedFS (photo storage) + backend API.
 # The frontend runs with `npm run dev` (Vite proxies /api to the backend).
 # Copy .env.example to .env first. Never commit .env.
 
@@ -21,34 +21,33 @@ services:
       timeout: 5s
       retries: 10
 
-  # Private photo storage (S3-compatible, D-20). API on 9000, web console on 9001.
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
+  # Private photo storage (S3-compatible, D-20). S3 API on 8333.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.58
+    command: server -s3
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set in .env}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set in .env}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set in .env}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set in .env}
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "8333:8333"
     volumes:
-      - minio-data:/data
+      - seaweedfs-data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "curl", "-fs", "http://localhost:8333/healthz"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
 
   backend:
     build: ./backend
     environment:
       ENVIRONMENT: local
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-      S3_ENDPOINT_URL: http://minio:9000
+      S3_ENDPOINT_URL: http://seaweedfs:8333
       # Photo links are opened by the browser on your PC, not inside Docker.
-      S3_PUBLIC_ENDPOINT_URL: http://localhost:9000
-      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
-      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      S3_PUBLIC_ENDPOINT_URL: http://localhost:8333
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
     command: >-
       sh -c "alembic upgrade head && python -m app.modules.media.cli ensure-bucket
       && uvicorn app.main:app --host 0.0.0.0 --port 8000"
@@ -57,9 +56,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      minio:
+      seaweedfs:
         condition: service_healthy
 
 volumes:
   db-data:
-  minio-data:
+  seaweedfs-data:

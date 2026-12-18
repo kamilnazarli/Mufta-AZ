@@ -7,14 +7,14 @@ import { defineConfig, devices } from "@playwright/test";
  *   (E2E_DATABASE_URL, never dev or production data). Without that variable the
  *   journeys project is left out and only the fake-backend tests run. Photo steps
  *   also need S3-compatible storage (E2E_S3_ENDPOINT_URL, E2E_S3_ACCESS_KEY_ID,
- *   E2E_S3_SECRET_ACCESS_KEY; MinIO in CI).
+ *   E2E_S3_SECRET_ACCESS_KEY; SeaweedFS in CI).
  *
  * Own ports (5174 web, 8001 API) so a running dev server is never reused by mistake.
  */
 const WEB_PORT = 5174;
 const API_PORT = 8001;
 const e2eDatabaseUrl = process.env.E2E_DATABASE_URL;
-// Photo storage for the journeys (MinIO in CI). Without it, the journeys skip their photo steps.
+// Photo storage for the journeys (SeaweedFS in CI). Without it, the journeys skip their photo steps.
 const e2eStorage: Record<string, string> = process.env.E2E_S3_ENDPOINT_URL
   ? {
       S3_ENDPOINT_URL: process.env.E2E_S3_ENDPOINT_URL,

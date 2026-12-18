@@ -78,8 +78,8 @@ phases: (1) navigation, garage discovery and profiles, demo data;
 | Cancelling | A customer can cancel a request **only before accepting an offer** (partly settles D-1). |
 | Garage accounts | **An admin creates** garages and their owner accounts (CLI for now). Garages start `PENDING`; an admin verifies them (D-16, see §16). |
 | Community moderation | Customers and garage staff can post. Reports go to an **admin review queue**; reported content stays visible until an admin hides it. |
-| Dependencies | **Approved:** `leaflet`, `react-leaflet`, `@types/leaflet`. **Not approved:** Sonner. Toasts use Radix Toast from the existing `radix-ui` package. Pillow, boto3 and MinIO were approved on 2026-12-17 (D-20, see below). |
-| Photo storage (2026-12-17, D-20) | **Approved:** S3-compatible object storage through `boto3`, **MinIO** in `docker-compose` for local development and CI, and **Pillow** for content validation, EXIF/GPS stripping and resizing. Build uploads as designed in §9. HEIC stays open (D-14). |
+| Dependencies | **Approved:** `leaflet`, `react-leaflet`, `@types/leaflet`. **Not approved:** Sonner. Toasts use Radix Toast from the existing `radix-ui` package. Pillow, boto3 and MinIO were approved on 2026-12-17 (D-20, see below); SeaweedFS replaced MinIO on 2026-12-18. |
+| Photo storage (2026-12-17, D-20) | **Approved:** S3-compatible object storage through `boto3`, **SeaweedFS** in `docker-compose` for local development and CI (replaced MinIO on 2026-12-18: the MinIO community image was removed from Docker Hub), and **Pillow** for content validation, EXIF/GPS stripping and resizing. Build uploads as designed in §9. HEIC stays open (D-14). |
 | Frontend linting (2026-12-17) | **Approved:** ESLint as a frontend dev dependency, with the standard Vite + React + TypeScript set (`eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`, `globals`), an `npm run lint` script and a CI step. **Approved 2026-12-18:** because `typescript-eslint` does not support TypeScript 7 yet, `typescript` is installed as Microsoft's compatibility package `@typescript/typescript6` (for ESLint only) and TypeScript 7 as `@typescript/native`, which still provides `tsc` for typecheck and build. Drop the alias once `typescript-eslint` supports TypeScript 7. |
 | Country | Every map and location feature is limited to **Azerbaijan** (§8.1). |
 | Phase order (2026-12-13) | **Phase 3 before Phase 2.** |
@@ -212,7 +212,7 @@ foreign keys between modules' tables are allowed.
 │   ├── e2e/                      # playwright
 │   ├── package.json
 │   └── Dockerfile
-├── docker-compose.yml            # local: postgres, minio, backend, frontend
+├── docker-compose.yml            # local: postgres, seaweedfs, backend, frontend
 ├── .github/workflows/            # CI
 ├── CLAUDE.md
 └── DESIGN.md
@@ -905,7 +905,7 @@ added only once reliable data exists.
 | Download | `GET /api/v1/attachments/{id}` checks authorization through the owning record, then returns a `302` redirect to a presigned URL valid for 5 minutes. |
 | Access | Request photos: the customer, eligible garages while the request is `OPEN`, the booked garage, and admins. Progress and additional-work photos: the booking's customer, the booking's garage, and admins. |
 | Changing request photos (owner decision 2026-12-18) | The customer adds and removes photos only while the request is `OPEN` and no garage has sent an offer (even a withdrawn one), the same rule as editing its text: garages never quote on a request that changes afterwards. |
-| Local development | MinIO in `docker-compose` (bucket created at start-up by `media.cli ensure-bucket`). The browser opens photo links at `S3_PUBLIC_ENDPOINT_URL` (`http://localhost:9000` locally). |
+| Local development | SeaweedFS (`chrislusf/seaweedfs`, S3 API on port 8333) in `docker-compose` (bucket created at start-up by `media.cli ensure-bucket`). The browser opens photo links at `S3_PUBLIC_ENDPOINT_URL` (`http://localhost:8333` locally). |
 
 Dependencies: **Pillow** (content validation, EXIF stripping), **boto3**
 (S3) and **python-multipart** (FastAPI's parser for `multipart/form-data`,
@@ -916,6 +916,10 @@ approved 2026-12-18).
 > private storage behind a storage interface, MinIO locally. The
 > allowed types and size limits stay **Proposed** until the owner
 > reviews the built feature; HEIC stays open (D-14).
+>
+> **Changed (owner, 2026-12-18).** SeaweedFS replaces MinIO locally
+> and in CI: the MinIO community image was removed from Docker Hub.
+> The application code only uses the S3 API, so nothing else changed.
 >
 > **Built 2026-12-18 (part a): repair request photos.** Uploads are
 > refused from `Content-Length` before the body is read; images over
@@ -1203,11 +1207,11 @@ default CI run.
 
 | Concern | Design |
 |---|---|
-| Environments | `local` (docker compose: Postgres, MinIO, backend, frontend), `ci`, `staging`, `production`. The hosting provider is **OPEN** (D-15). |
+| Environments | `local` (docker compose: Postgres, SeaweedFS, backend, frontend), `ci`, `staging`, `production`. The hosting provider is **OPEN** (D-15). |
 | Images | Separate Docker images for the backend (uvicorn) and the frontend (static build behind nginx, or a CDN). |
 | Configuration | Environment variables validated at startup with `pydantic-settings`. The app fails fast if any are missing. |
 | Migrations | Alembic, run as a separate deploy step before new app instances start. Migrations use expand/contract so they stay backward-compatible. |
-| CI (GitHub Actions) | Backend: ruff (lint and format), mypy, pytest against a Postgres service container and a MinIO container (S3 adapter tests). Frontend: `tsc --noEmit`, ESLint (`npm run lint`, no warnings allowed), vitest, build. E2E: Playwright on every pull request and push to main; fake-API UI tests plus real-backend journeys against a Postgres service (`mufta_e2e`) and MinIO (the repair journey uploads a photo and the garage opens it). |
+| CI (GitHub Actions) | Backend: ruff (lint and format), mypy, pytest against a Postgres service container and a SeaweedFS container (S3 adapter tests). Frontend: `tsc --noEmit`, ESLint (`npm run lint`, no warnings allowed), vitest, build. E2E: Playwright on every pull request and push to main; fake-API UI tests plus real-backend journeys against a Postgres service (`mufta_e2e`) and SeaweedFS (the repair journey uploads a photo and the garage opens it). |
 | Health | `/health` checks the process. `/health/ready` checks the database (and storage, once it exists). |
 | Observability | Structured JSON logs with a request ID. Error tracking tool: **OPEN**. |
 | Backups | Daily PostgreSQL backups plus point-in-time recovery if the host supports it. Restore is tested before launch. Retention and RPO/RTO targets are **OPEN** (D-7). |
@@ -1285,7 +1289,7 @@ these may be implemented until the owner decides them.
 | D-17 | Legal / privacy terms; garage partner agreement | Consent records, data retention | Open |
 | D-18 | Subscriptions in MVP or later? | Billing model | Excluded from MVP. The owner wants premium users to send a request to 10 garages instead of 5 (2026-12-13), once subscriptions exist. |
 | D-19 | Contact disclosure: exact address and phone shown to the garage only after booking | Privacy, garage UX | Yes (proposed). **Decided 2026-12-10** that a user's own phone and email are never public; contact goes through in-app messages. |
-| D-20 | Photo storage and image dependencies | §9, all uploads (community, requests, progress) | **Decided** (owner, 2026-12-17; §1.1): S3-compatible storage through boto3, MinIO locally, Pillow for validation and EXIF stripping. Not built yet. |
+| D-20 | Photo storage and image dependencies | §9, all uploads (community, requests, progress) | **Decided** (owner, 2026-12-17; §1.1): S3-compatible storage through boto3, MinIO locally (SeaweedFS since 2026-12-18), Pillow for validation and EXIF stripping. Part (a) built 2026-12-18 (§17). |
 | D-21 | Map tile provider for production | Map pages | Public OpenStreetMap tiles in development. Their usage policy does not allow heavy production traffic; choose a provider before launch. |
 | D-22 | What suspending a garage does to offers already sent, bookings in progress, and its staff's logins and messages | `accept_quotation` eligibility check, booking actions, messaging | **Decided** (owner, 2026-12-16; §1.1): removed from search and new requests; offers sent earlier cannot be accepted (`409 garage_suspended`); bookings in progress continue and its staff keep their logins; existing conversations continue, new ones cannot start. |
 
@@ -1336,7 +1340,7 @@ in-app notifications, community and messages.
 
 7. **Photo uploads** (D-20 decided), in three parts:
    (a) ~~storage, the `attachments` table and repair request photos~~
-   **done 2026-12-18** (§5, §9, §10; MinIO in `docker-compose` and CI);
+   **done 2026-12-18** (§5, §9, §10; SeaweedFS in `docker-compose` and CI);
    (b) progress and additional-work photos; (c) community photos (needs
    a new `owner_type`: owner approval first).
 8. ~~**ESLint** for the frontend~~ **done 2026-12-18**:
@@ -1374,7 +1378,7 @@ in-app notifications, community and messages.
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
 | 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
 | 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |
-| 0.19 | 2026-12-18 | §17 item 7 part (a) done: `media` module, `attachments` table, repair request photos (§2, §5, §9, §10, §14). Owner decisions: photos change only while the request is open with no offer; `python-multipart` approved. |
+| 0.19 | 2026-12-18 | §17 item 7 part (a) done: `media` module, `attachments` table, repair request photos (§2, §5, §9, §10, §14). Owner decisions: photos change only while the request is open with no offer; `python-multipart` approved; SeaweedFS replaces MinIO locally and in CI (the MinIO image left Docker Hub). |
 | 0.18 | 2026-12-18 | §17 item 8 done: ESLint in the frontend and CI (§14). TypeScript 6 compatibility package installed next to TypeScript 7 for `typescript-eslint` (owner decision, §1.1). |
 | 0.17 | 2026-12-17 | Owner decisions: D-20 decided (Pillow, boto3, MinIO approved; uploads as in §9) and ESLint approved for the frontend (§1.1). §17 lists both as ready to build. |
 | 0.16 | 2026-12-16 | D-22 decided and built (§1.1): offers from a suspended garage cannot be accepted (`409 garage_suspended`); bookings in progress and existing conversations continue. |

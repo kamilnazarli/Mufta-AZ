@@ -29,10 +29,10 @@ class Settings(BaseSettings):
     # own, if the customer neither confirms nor disputes (owner decision 2026-12-13).
     auto_confirm_days: int = Field(default=3, ge=1, le=30)
 
-    # Photo storage (D-20): private S3-compatible bucket, MinIO locally and in CI.
+    # Photo storage (D-20): private S3-compatible bucket, SeaweedFS locally and in CI.
     # Unset endpoint: AWS S3 itself. The public endpoint is the address the
     # browser uses for the short-lived download links, when it differs from the
-    # one the API uses (e.g. http://minio:9000 inside docker-compose).
+    # one the API uses (e.g. http://seaweedfs:8333 inside docker-compose).
     s3_endpoint_url: str | None = None
     s3_public_endpoint_url: str | None = None
     s3_bucket: str = "mufta-media"

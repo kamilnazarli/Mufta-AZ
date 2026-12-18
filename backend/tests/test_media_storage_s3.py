@@ -1,6 +1,6 @@
-"""The S3 adapter against a real S3-compatible server (MinIO in CI).
+"""The S3 adapter against a real S3-compatible server (SeaweedFS in CI).
 
-Runs only when S3_TEST_ENDPOINT_URL is set, e.g. http://localhost:9000,
+Runs only when S3_TEST_ENDPOINT_URL is set, e.g. http://localhost:8333,
 with S3_TEST_ACCESS_KEY_ID and S3_TEST_SECRET_ACCESS_KEY.
 """
 

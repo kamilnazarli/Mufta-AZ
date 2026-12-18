@@ -33,7 +33,7 @@ class Storage(Protocol):
 
 
 class S3Storage:
-    """S3-compatible storage through boto3 (MinIO locally and in CI)."""
+    """S3-compatible storage through boto3 (SeaweedFS locally and in CI)."""
 
     def __init__(
         self,
@@ -50,7 +50,7 @@ class S3Storage:
             "region_name": region,
             "aws_access_key_id": access_key_id,
             "aws_secret_access_key": secret_access_key,
-            # Path-style addressing works with MinIO and with AWS.
+            # Path-style addressing works with SeaweedFS and with AWS.
             "config": Config(
                 signature_version="s3v4",
                 s3={"addressing_style": "path"},

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { logIn, newSession, signUp, testGarage, uniqueEmail } from "./helpers";
 
-// A 2×2 PNG; the backend re-encodes it, and MinIO serves it back.
+// A 2×2 PNG; the backend re-encodes it, and the S3 server serves it back.
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==",
   "base64",

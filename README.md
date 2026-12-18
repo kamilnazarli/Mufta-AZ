@@ -23,8 +23,8 @@ docker/     Local container helpers (Postgres init scripts)
 ## Run locally
 
 ```sh
-cp .env.example .env                    # set local Postgres and MinIO passwords
-docker compose up -d db minio           # PostgreSQL (also creates mufta_test) and photo storage
+cp .env.example .env                    # set local Postgres and photo storage passwords
+docker compose up -d db seaweedfs       # PostgreSQL (also creates mufta_test) and photo storage
 # Port 5432 already used (e.g. by a locally installed Postgres)? Set
 # POSTGRES_PORT=5433 in .env and use port 5433 in backend/.env too.
 
@@ -46,8 +46,8 @@ npm install
 npm run dev                             # http://localhost:5173
 ```
 
-Or run Postgres, MinIO and the API together: `docker compose up --build`.
-The MinIO console is at http://localhost:9001 (the `MINIO_ROOT_*` login from `.env`).
+Or run Postgres, SeaweedFS and the API together: `docker compose up --build`.
+SeaweedFS serves the S3 API at http://localhost:8333 (the `S3_*` keys from `.env`).
 
 ## Share the dev version (Cloudflare quick tunnel)
 
@@ -85,7 +85,7 @@ a new one. Login cookies are then HTTPS-only (`staging`): to log in on your own
 PC at the same time, use Chrome, Edge or Firefox at `http://localhost:4173`.
 
 Photos do not work through the tunnel: their links point at
-`localhost:9000`, which only your PC can open.
+`localhost:8333`, which only your PC can open.
 
 Stop the tunnel (Ctrl+C) when the review is over. Anyone with the address can
 use the site while it runs.
@@ -126,11 +126,11 @@ npm run e2e              # Playwright
 docker compose exec db createdb -U mufta mufta_e2e
 # Each run (use your Postgres password, and port 5433 if POSTGRES_PORT is set)
 $env:E2E_DATABASE_URL = "postgresql+psycopg://mufta:<password>@localhost:5432/mufta_e2e"
-# Optional: the repair journey's photo steps need MinIO (they are skipped without it;
+# Optional: the repair journey's photo steps need SeaweedFS (they are skipped without it;
 # the journeys use their own bucket, mufta-e2e)
-$env:E2E_S3_ENDPOINT_URL = "http://localhost:9000"
-$env:E2E_S3_ACCESS_KEY_ID = "<MINIO_ROOT_USER>"
-$env:E2E_S3_SECRET_ACCESS_KEY = "<MINIO_ROOT_PASSWORD>"
+$env:E2E_S3_ENDPOINT_URL = "http://localhost:8333"
+$env:E2E_S3_ACCESS_KEY_ID = "<S3_ACCESS_KEY_ID from .env>"
+$env:E2E_S3_SECRET_ACCESS_KEY = "<S3_SECRET_ACCESS_KEY from .env>"
 npm run e2e
 ```
 
