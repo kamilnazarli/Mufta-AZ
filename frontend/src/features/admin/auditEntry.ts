@@ -24,6 +24,10 @@ const ACTIONS: Record<string, string> = {
   "service_category.updated": N_("changed the service category"),
   "service_category.hidden": N_("hid the service category"),
   "service_category.shown": N_("showed the service category again"),
+  "kb_article.created": N_("added the help article"),
+  "kb_article.updated": N_("changed the help article"),
+  "kb_article.published": N_("published the help article"),
+  "kb_article.archived": N_("archived the help article"),
 };
 
 const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
@@ -50,6 +54,8 @@ export function describeAuditEntry(entry: AuditEntry): { summary: string; note: 
             ? "/admin/reports"
             : entry.entity_type === "service_category"
               ? "/admin/categories"
-              : null;
+              : entry.entity_type === "kb_article"
+                ? "/admin/help-articles"
+                : null;
   return { summary, note: text(d.reason) ?? text(d.note), to };
 }

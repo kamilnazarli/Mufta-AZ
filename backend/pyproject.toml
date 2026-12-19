@@ -14,6 +14,7 @@ dependencies = [
     "pillow>=13.0.0",
     "boto3>=1.45.4",
     "python-multipart>=0.0.37",
+    "openai>=3.74.1",
 ]
 
 [dependency-groups]

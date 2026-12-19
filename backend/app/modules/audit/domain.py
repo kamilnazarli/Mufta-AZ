@@ -31,6 +31,10 @@ class AuditAction(StrEnum):
     CATEGORY_UPDATED = "service_category.updated"
     CATEGORY_HIDDEN = "service_category.hidden"
     CATEGORY_SHOWN = "service_category.shown"
+    ARTICLE_CREATED = "kb_article.created"
+    ARTICLE_UPDATED = "kb_article.updated"
+    ARTICLE_PUBLISHED = "kb_article.published"
+    ARTICLE_ARCHIVED = "kb_article.archived"
 
 
 class AuditEntity(StrEnum):
@@ -40,3 +44,4 @@ class AuditEntity(StrEnum):
     COMMUNITY_REPORT = "community_report"
     DISPUTE = "dispute"
     SERVICE_CATEGORY = "service_category"
+    KB_ARTICLE = "kb_article"

@@ -27,6 +27,7 @@ import {
 import type { User } from "@/features/accounts/api";
 import { useAuth } from "@/features/accounts/authContext";
 import { describeError } from "@/features/accounts/errorMessages";
+import { ChatWidget } from "@/features/assistant/ChatWidget";
 import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { N_ } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -71,6 +72,8 @@ const ABOUT_LINKS = [
 export function AppShell() {
   useScrollOnNavigate();
   const { pathname } = useLocation();
+  const { state } = useAuth();
+  const user = state.status === "authenticated" ? state.user : null;
   const { t } = useTranslation();
 
   return (
@@ -88,6 +91,8 @@ export function AppShell() {
         </PageErrorBoundary>
       </main>
       <SiteFooter />
+      {/* Outside the pages, so the chat survives navigation; a new key on log in or out clears it. */}
+      <ChatWidget key={user?.id ?? "visitor"} firstName={user?.full_name.trim().split(/\s+/)[0]} />
     </div>
   );
 }
@@ -352,7 +357,7 @@ function SiteFooter() {
         <FooterLinks title={t("About Mufta.az")} links={ABOUT_LINKS} />
       </div>
       <div className="border-t border-white/10">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-5 text-sm sm:flex-row sm:items-center sm:justify-between">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-5 text-sm sm:flex-row sm:items-center sm:justify-between sm:pr-24 xl:pr-5">
           <p>© {new Date().getFullYear()} Mufta.az</p>
           <ApiStatus />
         </div>

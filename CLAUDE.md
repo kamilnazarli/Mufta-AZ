@@ -145,6 +145,16 @@ PostgreSQL is the sole operational relational database for this project.
     most 10, and the first is the cover. Everyone sees them without
     logging in while the garage is listed. Admins can remove any, with
     a reason.
+-   Help assistant (owner decisions, 2026-12-19, D-8; details in
+    `DESIGN.md` §13): OpenAI `gpt-6-luna` with embeddings over approved
+    articles; the `openai` package is approved. No pgvector or vector
+    store. A round chat button on every page, open to everyone, also
+    without logging in: 10 questions an hour per person, 500 a day for
+    the site. Questions are not stored.
+    The key stays server-side, in `backend/.env` or the environment
+    (`OPENAI_API_KEY`); tests never call the real provider.
+    Admins manage the articles; never publish one that contradicts the
+    site or states an undecided rule (§9).
 -   Frontend linting (owner decision, 2026-12-17): ESLint approved as a
     dev dependency with the standard Vite + React + TypeScript plugins
     (`DESIGN.md` §1.1). Until `typescript-eslint` supports TypeScript 7,

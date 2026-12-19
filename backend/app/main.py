@@ -12,6 +12,7 @@ from app.modules.audit import api as audit_api
 from app.modules.bookings import api as bookings_api
 from app.modules.community import api as community_api
 from app.modules.garages import api as garages_api
+from app.modules.knowledge import api as knowledge_api
 from app.modules.media import api as media_api
 from app.modules.messaging import api as messaging_api
 from app.modules.notifications import api as notifications_api
@@ -40,6 +41,7 @@ def create_app() -> FastAPI:
     app.state.repair_request_limiters = repair_requests_api.RepairRequestLimiters()
     app.state.community_limiters = community_api.CommunityLimiters()
     app.state.messaging_limiters = messaging_api.MessagingLimiters()
+    app.state.assistant = knowledge_api.AssistantState()
     register_error_handlers(app)
 
     app.include_router(health.router, prefix=API_PREFIX)
@@ -67,6 +69,8 @@ def create_app() -> FastAPI:
     app.include_router(community_api.router, prefix=API_PREFIX)
     app.include_router(community_api.admin_router, prefix=API_PREFIX)
     app.include_router(messaging_api.router, prefix=API_PREFIX)
+    app.include_router(knowledge_api.router, prefix=API_PREFIX)
+    app.include_router(knowledge_api.admin_router, prefix=API_PREFIX)
 
     return app
 

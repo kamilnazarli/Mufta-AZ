@@ -126,7 +126,7 @@ Status legend: **Done** (built on branch `claude/nifty-lamport-qmivrw`),
 | Work | Waits for |
 |---|---|
 | Password reset, email verification, email/SMS/push | D-4 |
-| FAQ / RAG assistant | D-8 |
+| ~~FAQ / RAG assistant~~ built 2026-12-19 (`DESIGN.md` §13) | ~~D-8~~ decided |
 | Payments, refunds | D-3 |
 | Premium 10-garage requests | D-18 |
 | Quote/request expiry | D-9 |

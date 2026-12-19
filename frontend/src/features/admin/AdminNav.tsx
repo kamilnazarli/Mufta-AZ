@@ -12,6 +12,7 @@ const ADMIN_PAGES = [
   { to: "/admin/disputes", label: N_("Disputes") },
   { to: "/admin/reviews", label: N_("Reviews") },
   { to: "/admin/reports", label: N_("Community reports") },
+  { to: "/admin/help-articles", label: N_("Help articles") },
   { to: "/admin/audit-log", label: N_("Audit log") },
 ] as const;
 

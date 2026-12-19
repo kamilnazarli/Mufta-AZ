@@ -28,7 +28,7 @@ describe("Main navigation", () => {
     expect(within(mainNav()).queryByRole("link", { name: "My Requests" })).not.toBeInTheDocument();
   });
 
-  it("links the four main sections and marks the current one", () => {
+  it("links the main sections and marks the current one", () => {
     fakeApi();
     renderApp("/community");
 

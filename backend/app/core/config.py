@@ -57,6 +57,13 @@ class Settings(BaseSettings):
     # Where the web client runs; links in emails point here.
     frontend_base_url: str = "http://localhost:5173"
 
+    # --- Help assistant (DESIGN.md §13) ---
+    # Without a key the chat says the assistant is unavailable; nothing else changes.
+    openai_api_key: SecretStr | None = None
+    assistant_model: str = "gpt-6-luna"
+    assistant_embedding_model: str = "text-embedding-3-large"
+    assistant_timeout_seconds: int = Field(default=15, ge=1, le=60)
+
     @property
     def demo_data_visible(self) -> bool:
         if self.show_demo_data is not None:

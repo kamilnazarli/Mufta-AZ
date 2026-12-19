@@ -38,6 +38,8 @@ uv run uvicorn app.main:app --reload    # http://localhost:8000/api/docs
 uv run python -m app.modules.accounts.cli create-admin --email admin@example.com --full-name "Admin"
 # Forgot a password? Set a new one (prompted twice; logs that account out everywhere):
 uv run python -m app.modules.accounts.cli set-password --email garage@example.com
+# The help assistant's starter articles (safe to repeat; never overwrites edits):
+uv run python -m app.modules.knowledge.cli import-starter
 # Optional: add the 10 fictional demo garages (safe to repeat):
 uv run python -m app.modules.garages.cli seed-demo
 
@@ -282,6 +284,27 @@ example from a daily scheduled job:
 
 ```sh
 uv run python -m app.modules.bookings.cli complete-overdue
+```
+
+### Help assistant
+
+The chat button on every page answers from the published help articles with OpenAI
+(`DESIGN.md` §13). Admins write, publish and archive articles at
+`/admin/help-articles`. To turn it on, create a key at
+<https://platform.openai.com/api-keys>, put it in your local `backend/.env`
+(never commit it) and restart the backend. An `OPENAI_API_KEY` environment
+variable works too, and wins over the file:
+
+```
+OPENAI_API_KEY=<your key>
+```
+
+Without a key the chat says the assistant is not available; everything else
+works. After changing articles, the model or the prompt, check the answers to
+152 sample questions (calls OpenAI; about 2 cents):
+
+```sh
+uv run python -m app.modules.knowledge.cli evaluate
 ```
 
 ### Demo data

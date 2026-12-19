@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.17: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community and messages built (§5, §6, §7.6, §8, §10); the rest is pending project-owner review |
+| **Status** | Draft v0.23: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community, messages and the help assistant built (§5, §6, §7.6, §8, §10, §13); the rest is pending project-owner review |
 | **Date** | 2026-12-13 |
 | **Scope** | MVP / Baku pilot |
 | **Related** | [`CLAUDE.md`](CLAUDE.md) (standing rules and confirmed decisions) |
@@ -95,6 +95,7 @@ phases: (1) navigation, garage discovery and profiles, demo data;
 | Garage self-management (2026-12-16) | Only the garage's **`OWNER`** edits: description, public phone, email and website, working hours, services with starting prices and service radius, and the **pause new requests** switch. `STAFF` members can read the profile. **Name, address and map location stay admin-only.** Managing staff accounts stays CLI-only. While paused, customers cannot choose the garage and it cannot send new offers (eligibility, §8); offers already sent and bookings continue. |
 | Suspending a garage (2026-12-16, D-22) | A suspended garage leaves search and receives no new requests. Customers can no longer accept offers it sent earlier (`409 garage_suspended`; the web client shows a note instead of the accept button). Bookings already made continue: its staff keep their logins, update progress and mark repairs done, and customers confirm or dispute as usual. Existing conversations continue in both directions; nobody can start a new conversation with it. |
 | Progress and extra-work photos (2026-12-19) | Garage staff add photos to a **progress update** while the booking is not `COMPLETED`, and to an **extra-work proposal** while it is `PENDING`. They **remove** photos under the same rule; afterwards the photos are fixed evidence. Uploading a photo sends **no extra notification** (the update or proposal already did). Dispute photos are **not** part of this work. |
+| Help assistant (2026-12-19, D-8) | **OpenAI** `gpt-6-luna` with embeddings (RAG) over the owner's FAQ; the `openai` package is approved; no pgvector or vector store. A chat button on every page, open to **everyone**, also without logging in: 10 questions an hour per person, 500 a day for the site. Questions are **not stored**. Articles that contradict the site or depend on open decisions stay drafts (§13). |
 | Garage photos (2026-12-19) | Only the garage's **`OWNER`** adds and removes its photos, at most **10**; `STAFF` see them in the profile. The **first** (oldest) photo is the **cover** in search results. **Everyone** sees them, without logging in, while the garage is listed. An **admin can remove any** photo, with a reason kept in the audit log. Same checks as other photos (§9). |
 | Notifications (2026-12-15) | In-app only (bell with unread count). Customer: new offer, booking status changes, extra work proposed, repair marked done, dispute decided. Garage: new request, offer accepted, extra work answered, repair confirmed or disputed, new review. Everyone: new message, comment on your post. |
 
@@ -275,8 +276,8 @@ user's memberships.
 | Verify / suspend garage, create a garage and its owner, set its services (**built**) | — | — | ✅ |
 | Disable / enable a customer or garage-staff account (**built**) | — | — | ✅ (not admin accounts) |
 | Read the audit log (**built**) | — | — | ✅ |
-| Manage service categories, KB articles | — | — | ✅ |
-| Use FAQ assistant | ✅ | ✅ | ✅ |
+| Manage service categories, help articles (**built**) | — | — | ✅ |
+| Use the help assistant (**built**) | ✅ (also anonymous visitors) | ✅ | ✅ |
 | Browse garages and profiles (**built**) | ✅ (also anonymous visitors) | ✅ | ✅ |
 | Ask a question on a garage profile (**built**) | ✅ | ✅ | ✅ |
 | Answer a garage's questions (**built**) | — | ✅ members of that garage only (others get `404`) | — |
@@ -630,8 +631,10 @@ are **OPEN** (D-4).
   Limits: 10 new conversations per hour and 30 messages per 10 minutes
   per user.
 
-#### `kb_articles`, `kb_chunks`
-See §13.
+#### `kb_articles` (built)
+`source_key` (unique, only for imported starter articles), `question`
+(1–200), `answer` (API limit 4000), `variants` (text array, at most 10),
+`status` (`DRAFT` \| `PUBLISHED` \| `ARCHIVED`), `published_at`. See §13.
 
 #### `audit_log` (append-only, built)
 `actor_id` (FK users, nullable: `NULL` for the command-line tools),
@@ -641,7 +644,9 @@ See §13.
 `garage.requests_paused`, `garage.requests_resumed`, `user.disabled`, `user.enabled`, `review.hidden`,
 `review.shown`, `service_category.created`, `service_category.updated`,
 `service_category.hidden`, `service_category.shown`, `community_report.resolved`,
-`community_report.content_shown`, `dispute.resolved`; the database checks
+`community_report.content_shown`, `dispute.resolved`,
+`kb_article.created`, `kb_article.updated`, `kb_article.published`,
+`kb_article.archived`; the database checks
 the `entity.verb` format only, so a new action needs no migration),
 `entity_type`, `entity_id`, `details` (jsonb: ids, old and new status, the
 admin's reason or note; never passwords, tokens or personal data the
@@ -1046,12 +1051,13 @@ complete) are idempotent by design, as described in §7.3.
 | Community (**built**) | `GET /community/posts?category_id&q` and `GET /community/posts/{id}` (public; the post carries its first 50 comments and `comment_count`); `GET /community/posts/{id}/comments` (public, paged, oldest first); `POST /community/posts`, `POST /community/posts/{id}/comments` (customers and garage staff); `PUT` and `DELETE /community/posts/{id}/like`; `POST /community/posts/{id}/report` and `POST /community/comments/{id}/report` (201 new, 200 repeat); `DELETE /community/posts/{id}` and `DELETE /community/comments/{id}` (author only, 204, repeat is a no-op; anyone else gets 403 `not_author`) |
 | Messages (**built**) | `GET /conversations`; `POST /conversations` (`{garage_id}` of a verified garage, or `{via_post_id}` / `{via_comment_id}`; 201 new, 200 existing; `cannot_message_self`); `GET /conversations/{id}` (marks read; the latest 50 messages and `has_earlier`); `GET /conversations/{id}/messages?before={message_id}` (the 50 before that message; does not mark read); `POST /conversations/{id}/messages` (`conversation_blocked`); `POST /conversations/{id}/block` and `/unblock` (`not_blocked_by_you`). Not your conversation: 404. |
 | Moderation (admin, **built**) | `GET /admin/reviews?hidden=`, `POST /admin/reviews/{id}/hide` (`{reason}`), `POST /admin/reviews/{id}/unhide`; hidden reviews leave the garage's rating and lists. `GET /admin/community-reports?status=`, `POST /admin/community-reports/{id}/resolve` (`HIDE` or `DISMISS`, with a note; a different second decision is 409 `report_resolved`); `POST /admin/community-reports/{id}/unhide` shows the post or comment again (safe to repeat; the report keeps its decision). |
-| Assistant | `POST /assistant/ask` |
+| Help assistant (**built**) | `POST /assistant/ask` (`{question, history?: [{question, answer}]}`, question 2–500 characters, at most 3 earlier turns; no login) → `{outcome, answer, sources: [{id, question, answer}]}` with outcome `ANSWERED`, `NOT_COVERED`, `CAR_PROBLEM`, `URGENT`, `SMALL_TALK`, `OFF_TOPIC`, `GIBBERISH`, `AMBIGUOUS`, `ABUSIVE`, `COMPLAINT` or `PROMPT_INJECTION`; 429 `rate_limited` / `assistant_busy`; 503 `assistant_unavailable` (§13) |
 | Admin garages (**built**) | `GET /admin/garages?q&status&include_demo` (every garage, newest first; `q` matches name or slug); `POST /admin/garages` (garage + owner account: `{name, description?, phone?, email?, address_line, city, district?, latitude, longitude, owner: {email, full_name, password}}`; 201; `email_taken`, `password_too_short`, `location_outside_azerbaijan`); `GET /admin/garages/{id}` (with `category_codes`, `members` and uploaded `photos`); `POST /admin/garages/{id}/verify` (`demo_garage`); `POST /admin/garages/{id}/suspend` (`{reason}`); `PUT /admin/garages/{id}/services` (`{category_codes, service_radius_km?}`; `unknown_category`, `invalid_radius`); `POST /admin/garages/{id}/photos/{photo_id}/remove` (`{reason}`; deletes the photo for good). Verify and suspend are safe to repeat. |
 | Admin users (**built**) | `GET /admin/users?q&role&active` (`q` matches email or name; includes `is_active` and `last_seen_at`); `GET /admin/users/{id}`; `POST /admin/users/{id}/disable` (`{reason}`; ends all the user's sessions) and `/enable`; both safe to repeat; admin accounts: 409 `cannot_change_admin` |
 | Audit log (**built**) | `GET /admin/audit-log?entity_type&entity_id&actor_id` (admins; newest first; each entry has `actor_name`) |
 | Admin service categories (**built**) | `GET /admin/service-categories` (every category, hidden ones too, by position then code, with `garage_count` and `open_request_count`); `POST /admin/service-categories` (`{code, name_en, name_az, position?}`; 201; the code is trimmed and upper-cased, must match `^[A-Z][A-Z_]*$`, and never changes; `position` defaults to the end of the list; 409 `category_code_taken`); `PATCH /admin/service-categories/{id}` (`{name_en?, name_az?, position?}`, position 0–1000); `POST /admin/service-categories/{id}/hide` (409 `category_has_open_requests` while an open request uses it) and `/show`. Hide and show are safe to repeat. A hidden category disappears from the public list, garage matching and new requests and posts; existing requests, bookings, posts and garage services keep it. There is no delete. |
-| Admin (not built) | `/admin/kb-articles`, `/admin/bookings/{id}/history` |
+| Admin help articles (**built**) | `GET /admin/kb-articles?status=` (default `PUBLISHED`); `POST /admin/kb-articles` (`{question, answer, variants?}`; 201, a draft); `PUT /admin/kb-articles/{id}`; `POST /admin/kb-articles/{id}/publish` and `/archive`, both safe to repeat |
+| Admin (not built) | `/admin/bookings/{id}/history` |
 | Health (**built**) | `GET /health` (liveness), `GET /health/ready` (database reachable); unauthenticated, no sensitive data |
 
 Garage endpoints carry `garage_id` in the path because a user may belong
@@ -1214,49 +1220,95 @@ password with `python -m app.modules.accounts.cli set-password --email …`
 
 ## 13. FAQ / RAG assistant
 
+**Built** (owner go-ahead, 2026-12-19), in the `knowledge` module. A
+round button at the bottom right of **every page** opens a small chat window
+(owner decision, 2026-12-19) that answers in Azerbaijani or English from
+approved articles only. The conversation is kept in the browser's memory: it
+survives moving between pages and is gone after a reload, a login or a logout.
+
 ### Content
 
-- `kb_articles`: `language` (`az`/`en`), `title`, `body` (Markdown),
-  `status` (`DRAFT` \| `PUBLISHED` \| `ARCHIVED`), `updated_by`. Only
-  admins can manage articles, and only `PUBLISHED` articles are
-  retrievable.
-- `kb_chunks`: published articles are split into chunks of about 500
-  tokens. Each chunk has a `tsvector` column with a GIN index, and
-  chunks are re-generated when an article is published.
+- `kb_articles` (§5): one question and its approved answer, plus other
+  wordings that help searching. Only admins manage articles
+  (`/admin/help-articles`), and only `PUBLISHED` ones are used. A new
+  article is a draft. Nothing is deleted, only archived. Every change is
+  audited.
+- Starter content: the owner's 41 questions, in
+  `knowledge/content/faq_az.jsonl`. `import-starter` publishes the 18 that
+  match what the site does. The other 23 are drafts, because they
+  contradicted the site (10, with a corrected wording to review) or depend
+  on open decisions: payments, prices, subscriptions, pilot numbers.
 
-### Retrieval (**Proposed** for MVP)
+### Retrieval
 
-The MVP uses **PostgreSQL full-text search** (`ts_rank` over
-`kb_chunks`) in the user's language. This adds no new infrastructure.
-Semantic retrieval with the **pgvector** extension is a likely upgrade
-once evaluation shows it is needed. It counts as new persistence
-capability, so it requires owner approval (D-8).
+Each article's question, answer and other wordings are turned into vectors
+with OpenAI `text-embedding-3-large` (1024 numbers). The question is
+compared with them by cosine similarity in Python, and the 5 closest
+articles go to the model. There is no pgvector and no vector store: vectors
+are kept in memory, keyed by the text itself, so edited or archived text is
+never used. They are rebuilt after a restart, for a fraction of a cent. Move
+them to PostgreSQL (needs approval) at more than about 500 articles.
+
+PostgreSQL full-text search, the earlier proposal, was tested and dropped:
+it has no Azerbaijani support and missed reworded questions. There is no
+similarity threshold: the model says whether the articles answer the
+question, and the server checks the result. Measured on 2026-12-19: "Can I
+repair an airplane through Mufta.az?" scored 0.69 and the valid "How can I
+find a mechanic?" 0.39, so no threshold separates them.
 
 ### Answering
 
-1. Retrieve the top-k chunks (k = 5). If no chunk passes the relevance
-   threshold, return the **insufficient-information** response, which
-   suggests contacting support, and do **not** call the LLM.
-2. Call the LLM through the `LLMClient` adapter. The prompt instructs it
-   to answer only from the supplied chunks, to cite the article IDs, and
-   to say when the content does not cover the question. It must never
-   state prices, guarantees, or policies that are not in the chunks.
-3. The response has the shape `{answer, citations: [{article_id, title}], grounded: bool}`.
-4. Calls have a 15-second timeout. Provider failures return a graceful
-   fallback, and no core workflow depends on the assistant.
-5. Only the question and the retrieved KB text are sent to the provider.
-   No user, vehicle, or booking data is sent.
-6. The assistant is rate-limited per user.
+1. The Input Guard (`knowledge/guard.py`) answers obvious junk (no letters,
+   or one repeated letter) with `GIBBERISH`. It and an empty set of published
+   articles ("not covered") need no call to the provider.
+2. The browser sends the last 3 turns with each question, so follow-ups
+   ("and when?") work. They help to find articles and to understand the
+   question, but never count as a source, because a browser can change them.
+   Emails, phone numbers and car plates are removed from all of it. Only
+   that and the article texts are sent: no account, vehicle or booking data.
+3. The model (`gpt-6-luna`) returns an outcome, an answer and the numbers of
+   the articles it used. Questions and articles are marked as data, not
+   instructions.
+4. The server shows the model's text only for `ANSWERED`, with at least one
+   valid source, when every number in the answer also appears in its
+   sources, and when it is not in Cyrillic (a Russian question gets an
+   Azerbaijani answer). Anything else becomes `NOT_COVERED`. This catches invented
+   prices and deadlines; it cannot prove that every word is right. The API
+   returns the sources (used by `evaluate`), but the chat does not show them
+   (owner decision, 2026-12-19).
+5. `CAR_PROBLEM` (a diagnosis or a repair cost), `URGENT` (brakes,
+   steering, smoke, fuel smell), `SMALL_TALK` (greetings, thanks),
+   `OFF_TOPIC` (nothing to do with Mufta.az or cars), `GIBBERISH`,
+   `AMBIGUOUS` (asks back), `ABUSIVE`, `COMPLAINT` and `PROMPT_INJECTION`
+   show fixed, translated texts, never the
+   model's words.
 
-The LLM provider and the retention of assistant logs are **OPEN** (D-8).
+### Limits, failures and privacy
+
+- 10 questions an hour per person (account, or IP address for visitors) and
+  500 a day for the whole site, in memory like the other limits.
+- 15-second timeout per provider call with one retry, and at most 8
+  questions at once. A failure, or a missing `OPENAI_API_KEY`, gives
+  `503 assistant_unavailable` and a friendly message. The database
+  connection is released first, and no other feature uses the assistant.
+- Questions and answers are not stored or logged: only outcome, duration,
+  token counts and error types. Requests use `store: false`; OpenAI may
+  still keep API data for up to 30 days to detect abuse. The chat itself
+  does not say that an AI answers or that messages go to OpenAI (owner
+  decision, 2026-12-19): the privacy notice (D-17) must.
+- The provider sits behind `AssistantAI` in `knowledge/ai.py`, the only file
+  that knows OpenAI.
 
 ### Evaluation
 
-A versioned set of representative questions (in Azerbaijani and
-English), each with expected source articles and expected behaviour
-(answer or insufficient-information). Retrieval hit rate and grounding
-checks run as a separate test suite (`pytest -m rag_eval`), not in the
-default CI run.
+`knowledge/content/eval_questions.json` holds 152 questions (at least 10
+per outcome; Azerbaijani,
+some misspelt, English, and follow-ups) with the expected outcome and source, including
+unanswerable, dangerous and rule-breaking ones. `evaluate` runs them against
+the real provider and prints every answer and, per outcome, how many were
+found and how many were wrongly given (about 2 cents and 40 seconds). Run it after changing the prompt,
+the model or the articles. Pytest uses a fake provider and never calls the
+real one.
 
 ---
 
@@ -1310,7 +1362,7 @@ default CI run.
 | No completion while an additional-work proposal is pending; approval audit fields | Integration |
 | Attachment access control; content-type sniffing; EXIF stripped | Integration with fixture files (including spoofed extensions) |
 | Reviews only for completed bookings; one per booking | Integration |
-| RAG grounding and insufficient-context fallback | Separate `rag_eval` suite; unit tests with a fake `LLMClient` |
+| RAG grounding and insufficient-context fallback | API tests with a fake provider; `knowledge.cli evaluate` against the real one, by hand (§13) |
 | Critical user journeys (request → quote → accept → progress → complete → review) | Playwright E2E |
 
 Tests use a dedicated PostgreSQL database. Each test runs inside a
@@ -1334,7 +1386,7 @@ these may be implemented until the owner decides them.
 | D-5 | Availability definition and maintenance; appointment scheduling | Garage calendar, `scheduled_for` semantics | `is_accepting_requests` toggle only |
 | D-6 | Final pilot repair categories | Seed data only | Admin-managed table |
 | D-7 | SLAs, availability target, backup RPO/RTO | Hosting and backup configuration | Daily backups proposed |
-| D-8 | LLM provider; pgvector approval; assistant log retention | `LLMClient` implementation, retrieval | Full-text search retrieval, provider behind adapter |
+| D-8 | LLM provider; pgvector approval; assistant log retention | Help assistant | **Decided 2026-12-19:** OpenAI `gpt-6-luna` and embeddings, no pgvector, questions not stored (§13). |
 | D-9 | Quote validity and request expiry | `EXPIRED` states, scheduled job | Not designed |
 | D-10 | Must the garage confirm a booking after acceptance? | Extra booking state | **Decided 2026-12-13:** no, acceptance confirms the booking. |
 | D-11 | Login identifier (email vs. phone/OTP) and session approach | `accounts` module | **Decided 2026-12-10:** email + password, server-side sessions (7 days, 24 h idle). See §11. |
@@ -1412,7 +1464,6 @@ in-app notifications, community and messages.
 | Work | Waits for |
 |---|---|
 | Email/SMS/push notifications; production email provider (password reset and email verification are built, 2026-12-18) | **D-4** channels and provider |
-| FAQ / RAG assistant (§13) | **D-8** LLM provider and pgvector |
 | Payments, refunds, booking payment status | **D-3** |
 | Premium users sending a request to 10 garages | **D-18** subscriptions |
 | Quote and request expiry | **D-9** |
@@ -1436,6 +1487,7 @@ in-app notifications, community and messages.
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
 | 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
 | 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |
+| 0.23 | 2026-12-19 | Help assistant built (D-8 decided): `knowledge` module, `kb_articles` table, `POST /assistant/ask`, admin help articles, four audit actions (§1.1, §5, §10); §13 rewritten: embeddings instead of full-text search. |
 | 0.22 | 2026-12-19 | Garage photos (§17 item 7 part (d)): owner decision recorded (§1.1); the garage's owner uploads, admins remove with a reason, public without login while the garage is listed (§9, §10); `attachments.owner_type` accepts `GARAGE` (§5); two new audit actions, `garage.photo_added` and `garage.photo_removed`. |
 | 0.21 | 2026-12-19 | §17 item 7 part (b) done: photos on progress updates and extra-work proposals (§2, §5, §9, §10), `attachments.owner_type` widened by migration. Owner decision: garages add and remove these photos only while the update's booking is not completed or the proposal is pending (§1.1). |
 | 0.20 | 2026-12-18 | §17 item 7 part (a) done: `media` module, `attachments` table, repair request photos (§2, §5, §9, §10, §14). Owner decisions: photos change only while the request is open with no offer; `python-multipart` approved; SeaweedFS replaces MinIO locally and in CI (the MinIO image left Docker Hub). |

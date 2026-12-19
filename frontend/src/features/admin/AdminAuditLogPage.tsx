@@ -22,6 +22,7 @@ const ENTITY_TYPES: Record<AuditEntityType, string> = {
   community_report: N_("Community reports"),
   dispute: N_("Disputes"),
   service_category: N_("Service categories"),
+  kb_article: N_("Help articles"),
 };
 
 /** /admin/audit-log: every admin action and garage owners' profile changes, newest first. Admins only (the API enforces it). */

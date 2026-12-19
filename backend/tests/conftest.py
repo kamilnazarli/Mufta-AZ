@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.email import OutgoingEmail, get_email_sender
 from app.db.session import get_engine, get_sessionmaker
 from app.main import create_app
+from app.modules.knowledge.ai import get_assistant_ai
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
@@ -20,6 +21,7 @@ ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 _DATA_TABLES = (
     "attachments",
     "audit_log",
+    "kb_articles",
     "notifications",
     "messages",
     "conversations",
@@ -56,6 +58,7 @@ def _clear_db_caches() -> None:
     if get_engine.cache_info().currsize:
         get_engine().dispose()
     get_settings.cache_clear()
+    get_assistant_ai.cache_clear()
     get_engine.cache_clear()
     get_sessionmaker.cache_clear()
 
@@ -83,6 +86,8 @@ def database_url(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     if not url:
         pytest.skip("TEST_DATABASE_URL is not set: integration test needs a PostgreSQL test DB")
     monkeypatch.setenv("DATABASE_URL", url)
+    # Never use a developer's real key: empty beats the environment and .env.
+    monkeypatch.setenv("OPENAI_API_KEY", "")
     _clear_db_caches()
     yield url
     _clear_db_caches()

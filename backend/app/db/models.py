@@ -11,6 +11,7 @@ from app.modules.audit import models as audit_models
 from app.modules.bookings import models as bookings_models
 from app.modules.community import models as community_models
 from app.modules.garages import models as garages_models
+from app.modules.knowledge import models as knowledge_models
 from app.modules.media import models as media_models
 from app.modules.messaging import models as messaging_models
 from app.modules.notifications import models as notifications_models
@@ -23,6 +24,7 @@ __all__ = [
     "bookings_models",
     "community_models",
     "garages_models",
+    "knowledge_models",
     "media_models",
     "messaging_models",
     "notifications_models",

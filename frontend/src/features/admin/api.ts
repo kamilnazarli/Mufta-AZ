@@ -129,7 +129,7 @@ export const adminUsersApi = {
 
 // --- Audit log ------------------------------------------------------------------------
 
-export type AuditEntityType = "garage" | "user" | "review" | "community_report" | "dispute" | "service_category";
+export type AuditEntityType = "garage" | "user" | "review" | "community_report" | "dispute" | "service_category" | "kb_article";
 
 export type AuditEntry = {
   id: string;
@@ -176,4 +176,28 @@ export const adminCategoriesApi = {
   update: (id: string, changes: CategoryChanges) => apiPatch<AdminCategory>(categoryPath(id), changes),
   hide: (id: string) => apiPost<AdminCategory>(`${categoryPath(id)}/hide`),
   show: (id: string) => apiPost<AdminCategory>(`${categoryPath(id)}/show`),
+};
+
+// --- Help articles (admin) ------------------------------------------------------------
+
+export type ArticleStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
+
+export type ArticleText = { question: string; answer: string; variants: string[] };
+
+export type AdminArticle = ArticleText & {
+  id: string;
+  status: ArticleStatus;
+  updated_at: string;
+  published_at: string | null;
+};
+
+const articlePath = (id: string) => `/admin/kb-articles/${encodeURIComponent(id)}`;
+
+export const adminArticlesApi = {
+  list: (status: ArticleStatus, offset: number, options?: Options) =>
+    apiGet<Page<AdminArticle>>(`/admin/kb-articles?status=${status}&limit=20&offset=${offset}`, options),
+  create: (body: ArticleText) => apiPost<AdminArticle>("/admin/kb-articles", body),
+  update: (id: string, body: ArticleText) => apiPut<AdminArticle>(articlePath(id), body),
+  publish: (id: string) => apiPost<AdminArticle>(`${articlePath(id)}/publish`),
+  archive: (id: string) => apiPost<AdminArticle>(`${articlePath(id)}/archive`),
 };
