@@ -194,3 +194,39 @@ def test_earlier_pages_are_private_and_validated(market: Market) -> None:
         market.customer.get(f"/conversations/{other}/messages?before={message_id}").status_code
         == 404
     )
+
+
+def test_contact_details_are_refused_in_every_chat(market: Market) -> None:
+    """Owner decision 2026-12-19: no phones, emails, links, handles or addresses in chats.
+    The message is not sent, the sender is told what was found, and admins see the attempt
+    in the audit log without the details themselves."""
+    garage_chat = _start(market.customer, garage_id=market.garage_a).json()["id"]
+    post_id = _post(market, market.customer)
+    user_chat = _start(market.other_customer, via_post_id=post_id).json()["id"]
+
+    for actor, conversation_id, text, kind in (
+        (market.staff_a, garage_chat, "Call us on 050 123 45 67", "phone"),
+        (market.customer, garage_chat, "My email is driver@gmail.com", "email"),
+        (market.other_customer, user_chat, "Write me on t.me/driver_baku", "link"),
+    ):
+        refused = _send(actor, conversation_id, text)
+        assert refused.status_code == 422, refused.text
+        assert error(refused) == "contact_info_not_allowed"
+        assert refused.json()["error"]["details"][0]["kind"] == kind
+
+    # Nothing was sent or notified.
+    assert market.customer.get(f"/conversations/{garage_chat}").json()["messages"] == []
+    assert market.customer.get(f"/conversations/{user_chat}").json()["messages"] == []
+    assert market.customer.get("/notifications").json()["items"] == []
+
+    entries = market.admin.get("/admin/audit-log", params={"entity_type": "conversation"}).json()[
+        "items"
+    ]
+    assert len(entries) == 3
+    assert {e["action"] for e in entries} == {"message.contact_blocked"}
+    assert {tuple(e["details"]["kinds"]) for e in entries} == {("phone",), ("email",), ("link",)}
+    assert "050" not in str(entries) and "gmail" not in str(entries)
+
+    # Ordinary repair talk still goes through, prices and mileage included.
+    ok = _send(market.staff_a, garage_chat, "Pads are 85 AZN, your car has 150 000 km, 9 to 18.")
+    assert ok.status_code == 201, ok.text

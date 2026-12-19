@@ -32,7 +32,11 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
     403: {"description": "CSRF check failed"},
     404: {"description": "Not your conversation, or no such garage, post or comment"},
     409: {"description": "`conversation_blocked` or `not_blocked_by_you`"},
-    422: {"description": "Invalid input, or `cannot_message_self`"},
+    422: {
+        "description": "Invalid input, `cannot_message_self`, or `contact_info_not_allowed` "
+        "(the message holds a phone, email, link, handle or street address; `details` lists "
+        "each as `{kind, text}`)"
+    },
     429: {"description": "Too many messages (`rate_limited`)"},
 }
 
