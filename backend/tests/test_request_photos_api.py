@@ -1,7 +1,6 @@
 """API tests for repair request photos (DESIGN.md §9, D-20) against the PostgreSQL
 test database, with an in-memory stand-in for S3."""
 
-from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -11,20 +10,10 @@ from sqlalchemy import func, select
 from app.core.config import get_settings
 from app.db.session import get_sessionmaker
 from app.modules.media.models import Attachment
-from app.modules.media.storage import get_storage
 from tests.market import API, Actor, Market, error, market
-from tests.photos import MemoryStorage, image_bytes
+from tests.photos import MemoryStorage, image_bytes, storage
 
-__all__ = ["market"]
-
-
-@pytest.fixture
-def storage(market: Market, api_client: TestClient) -> Iterator[MemoryStorage]:
-    fake = MemoryStorage()
-    app: Any = api_client.app
-    app.dependency_overrides[get_storage] = lambda: fake
-    yield fake
-    app.dependency_overrides.pop(get_storage, None)
+__all__ = ["market", "storage"]
 
 
 def _upload(actor: Actor, request_id: str, raw: bytes | None = None, **kwargs: Any) -> Any:

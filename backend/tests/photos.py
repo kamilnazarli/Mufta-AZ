@@ -1,11 +1,15 @@
 """Helpers for photo tests: an in-memory storage and small generated images."""
 
 import io
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from typing import Any
 
+import pytest
+from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.modules.media.storage import StorageError
+from app.modules.media.storage import StorageError, get_storage
 
 
 @dataclass
@@ -29,6 +33,16 @@ class MemoryStorage:
         if self.fail:
             raise StorageError("down")
         return f"https://storage.test/{key}?signed=1"
+
+
+@pytest.fixture
+def storage(api_client: TestClient) -> Iterator[MemoryStorage]:
+    """Replaces S3 with a MemoryStorage for the test's app."""
+    fake = MemoryStorage()
+    app: Any = api_client.app
+    app.dependency_overrides[get_storage] = lambda: fake
+    yield fake
+    app.dependency_overrides.pop(get_storage, None)
 
 
 GPS_IFD = 0x8825

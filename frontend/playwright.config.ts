@@ -67,6 +67,8 @@ export default defineConfig({
             env: {
               DATABASE_URL: e2eDatabaseUrl,
               ENVIRONMENT: "ci",
+              // Never the developer's SMTP settings from backend/.env: tests send no real email.
+              EMAIL_BACKEND: "console",
               ALLOWED_ORIGINS: JSON.stringify([`http://localhost:${WEB_PORT}`]),
               ...e2eStorage,
             },

@@ -1,4 +1,5 @@
-import { apiGet, apiPatch, apiPut } from "@/shared/api/client";
+import type { Photo } from "@/features/repairs/api";
+import { apiDelete, apiGet, apiPatch, apiPut, apiUpload } from "@/shared/api/client";
 
 import type { ServicePrice, WorkingHours } from "./api";
 
@@ -20,6 +21,8 @@ export type OwnProfile = {
   service_radius_km: number;
   services: ServicePrice[];
   working_hours: WorkingHours[];
+  /** Uploaded photos; the first is the cover. */
+  photos: Photo[];
   my_role: "OWNER" | "STAFF";
   can_edit: boolean;
 };
@@ -45,4 +48,7 @@ export const ownProfileApi = {
     apiPut<OwnProfile>(path(garageId, "working-hours"), { working_hours: hours }),
   setServices: (garageId: string, services: ServiceChoice[], radiusKm: number) =>
     apiPut<OwnProfile>(path(garageId, "services"), { services, service_radius_km: radiusKm }),
+  addPhoto: (garageId: string, file: File) => apiUpload<Photo>(path(garageId, "photos"), file),
+  removePhoto: (garageId: string, photoId: string) =>
+    apiDelete<void>(path(garageId, `photos/${encodeURIComponent(photoId)}`)),
 };

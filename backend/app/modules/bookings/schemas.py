@@ -21,6 +21,7 @@ from app.modules.bookings.domain import (
     ProposalStatus,
 )
 from app.modules.garages.domain import RATING_MAX, RATING_MIN, REVIEW_COMMENT_MAX_LENGTH
+from app.modules.media.schemas import PhotoResponse
 from app.modules.repair_requests.domain import ITEMS_MAX, QUANTITY_MAX
 from app.modules.repair_requests.schemas import (
     CategoryBrief,
@@ -147,6 +148,7 @@ class ProgressResponse(_FromView):
     message: str
     author_name: str
     created_at: datetime
+    photos: list[PhotoResponse]
 
 
 class ProposalItemResponse(_FromView):
@@ -168,6 +170,7 @@ class ProposalResponse(_FromView):
     created_at: datetime
     decided_at: datetime | None
     decision_note: str | None
+    photos: list[PhotoResponse]
 
 
 class DisputeResponse(_FromView):

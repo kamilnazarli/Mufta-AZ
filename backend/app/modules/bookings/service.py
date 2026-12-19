@@ -52,6 +52,10 @@ from app.modules.bookings.models import (
 )
 from app.modules.garages import service as garages
 from app.modules.garages.service import CategoryView, GarageSummaryView, ReviewView
+from app.modules.media import service as media
+from app.modules.media.domain import OwnerType, ProcessedPhoto
+from app.modules.media.service import PhotoView
+from app.modules.media.storage import Storage, StorageError
 from app.modules.notifications import service as notifications
 from app.modules.notifications.domain import NotificationKind
 from app.modules.repair_requests import service as repair_requests
@@ -88,6 +92,7 @@ class ProgressView:
     message: str
     author_name: str
     created_at: datetime
+    photos: list[PhotoView]
 
 
 @dataclass(frozen=True)
@@ -111,6 +116,7 @@ class ProposalView:
     created_at: datetime
     decided_at: datetime | None
     decision_note: str | None
+    photos: list[PhotoView]
 
 
 @dataclass(frozen=True)
@@ -566,6 +572,136 @@ def withdraw_proposal(
     return _views(db, [booking], now=now, auto_days=auto_days)[0]
 
 
+# --- Photos (DESIGN.md §9, D-20 part b) ----------------------------------------------------
+#
+# Garage staff add photos to a progress update while the booking is not completed,
+# and to an extra-work proposal while the customer has not answered it. They remove
+# photos under the same rule (owner decision 2026-12-19); afterwards the photos are
+# fixed evidence. The booking row lock serializes this with status changes and the
+# customer's decision.
+
+
+def add_booking_photo(
+    db: Session,
+    storage: Storage,
+    *,
+    user_id: uuid.UUID,
+    garage_id: uuid.UUID,
+    booking_id: uuid.UUID,
+    owner_type: OwnerType,
+    owner_id: uuid.UUID,
+    photo: ProcessedPhoto,
+    max_photos: int,
+) -> PhotoView:
+    _locked_photo_owner(db, user_id, garage_id, booking_id, owner_type, owner_id)
+    if media.count_photos(db, owner_type, owner_id) >= max_photos:
+        db.rollback()
+        raise AppError(422, "too_many_photos", f"You can add at most {max_photos} photos here.")
+    try:
+        view, key = media.store_photo(
+            db, storage, owner_type=owner_type, owner_id=owner_id, uploaded_by=user_id, photo=photo
+        )
+    except StorageError:
+        db.rollback()
+        raise media.storage_unavailable() from None
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        media.discard_file(storage, key)
+        raise
+    return view
+
+
+def remove_booking_photo(
+    db: Session,
+    storage: Storage,
+    *,
+    user_id: uuid.UUID,
+    garage_id: uuid.UUID,
+    booking_id: uuid.UUID,
+    owner_type: OwnerType,
+    owner_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+) -> None:
+    _locked_photo_owner(db, user_id, garage_id, booking_id, owner_type, owner_id)
+    key = media.remove_photo(
+        db, owner_type=owner_type, owner_id=owner_id, attachment_id=attachment_id
+    )
+    if key is None:
+        db.rollback()
+        raise AppError(404, "not_found", "Photo not found.")
+    db.commit()
+    media.discard_file(storage, key)
+
+
+def can_view_booking_photos(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    is_admin: bool,
+    owner_type: OwnerType,
+    owner_id: uuid.UUID,
+) -> bool:
+    """Who may open a progress or extra-work photo (DESIGN.md §9): the booking's
+    customer, members of the booked garage, and admins."""
+    booking_id = _photo_owner_booking(db, owner_type, owner_id)
+    if booking_id is None:
+        return False
+    if is_admin:
+        return True
+    booking = repository.get(db, booking_id)
+    if booking is None:
+        return False
+    if booking.customer_id == user_id:
+        return True
+    return garages.member_role(db, user_id=user_id, garage_id=booking.garage_id) is not None
+
+
+def _photo_owner_booking(
+    db: Session, owner_type: OwnerType, owner_id: uuid.UUID
+) -> uuid.UUID | None:
+    if owner_type is OwnerType.PROGRESS_UPDATE:
+        update = repository.get_progress(db, owner_id)
+        return update.booking_id if update else None
+    if owner_type is OwnerType.ADDITIONAL_WORK:
+        proposal = repository.get_proposal(db, owner_id)
+        return proposal.booking_id if proposal else None
+    return None
+
+
+def _locked_photo_owner(
+    db: Session,
+    user_id: uuid.UUID,
+    garage_id: uuid.UUID,
+    booking_id: uuid.UUID,
+    owner_type: OwnerType,
+    owner_id: uuid.UUID,
+) -> None:
+    """Lock the booking and check its photos on `owner_id` may change now."""
+    booking = _locked_for_garage(db, user_id, garage_id, booking_id)
+    if owner_type is OwnerType.PROGRESS_UPDATE:
+        update = repository.get_progress(db, owner_id)
+        if update is None or update.booking_id != booking.id:
+            db.rollback()
+            raise AppError(404, "not_found", "Progress update not found.")
+        if BookingStatus(booking.status) not in PROGRESS_ALLOWED:
+            db.rollback()
+            raise AppError(409, "booking_closed", "This booking is completed.")
+    else:
+        proposal = repository.get_proposal(db, owner_id, lock=True)
+        if proposal is None or proposal.booking_id != booking.id:
+            db.rollback()
+            raise AppError(404, "not_found", "Proposal not found.")
+        if ProposalStatus(proposal.status) is not ProposalStatus.PENDING:
+            db.rollback()
+            raise AppError(
+                409,
+                "proposal_already_decided",
+                "Photos can only be changed while the customer has not answered.",
+            )
+
+
 # --- Admin -------------------------------------------------------------------------------
 
 
@@ -818,7 +954,12 @@ def _views(
     progress = repository.progress_of(db, ids)
     proposals = repository.proposals_of(db, ids)
     disputes = repository.disputes_of(db, ids)
-    items = repository.proposal_items_of(db, [p.id for ps in proposals.values() for p in ps])
+    proposal_ids = [p.id for ps in proposals.values() for p in ps]
+    items = repository.proposal_items_of(db, proposal_ids)
+    progress_photos = media.photos_of(
+        db, OwnerType.PROGRESS_UPDATE, [u.id for us in progress.values() for u in us]
+    )
+    proposal_photos = media.photos_of(db, OwnerType.ADDITIONAL_WORK, proposal_ids)
     authors = {u.author_id for us in progress.values() for u in us}
     names = accounts.public_names(db, {b.customer_id for b in bookings} | authors)
     reviews = garages.reviews_by_booking(db, ids)
@@ -876,7 +1017,13 @@ def _views(
                     for e in events[b.id]
                 ],
                 progress=[
-                    ProgressView(u.id, u.message, names.get(u.author_id, "Garage"), u.created_at)
+                    ProgressView(
+                        u.id,
+                        u.message,
+                        names.get(u.author_id, "Garage"),
+                        u.created_at,
+                        progress_photos.get(u.id, []),
+                    )
                     for u in progress[b.id]
                 ],
                 proposals=[
@@ -900,6 +1047,7 @@ def _views(
                         created_at=p.created_at,
                         decided_at=p.decided_at,
                         decision_note=p.decision_note,
+                        photos=proposal_photos.get(p.id, []),
                     )
                     for p in booking_proposals
                 ],

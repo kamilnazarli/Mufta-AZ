@@ -198,7 +198,7 @@ export type BookingEvent = {
   created_at: string;
 };
 
-export type ProgressUpdate = { id: string; message: string; author_name: string; created_at: string };
+export type ProgressUpdate = { id: string; message: string; author_name: string; created_at: string; photos: Photo[] };
 
 export type Proposal = {
   id: string;
@@ -211,6 +211,7 @@ export type Proposal = {
   created_at: string;
   decided_at: string | null;
   decision_note: string | null;
+  photos: Photo[];
 };
 
 export type Dispute = {
@@ -362,7 +363,16 @@ export const garageWorkApi = {
     apiPost<Booking>(
       `/garage/${enc(garageId)}/bookings/${enc(bookingId)}/additional-work/${enc(proposalId)}/withdraw`,
     ),
+  /** Photos on a progress update ("progress") or an extra-work proposal ("additional-work"). */
+  addPhoto: (garageId: string, bookingId: string, owner: BookingPhotoOwner, ownerId: string, file: File) =>
+    apiUpload<Photo>(`/garage/${enc(garageId)}/bookings/${enc(bookingId)}/${owner}/${enc(ownerId)}/photos`, file),
+  removePhoto: (garageId: string, bookingId: string, owner: BookingPhotoOwner, ownerId: string, photoId: string) =>
+    apiDelete<void>(
+      `/garage/${enc(garageId)}/bookings/${enc(bookingId)}/${owner}/${enc(ownerId)}/photos/${enc(photoId)}`,
+    ),
 };
+
+export type BookingPhotoOwner = "progress" | "additional-work";
 
 export const adminApi = {
   disputes: (status: "OPEN" | "RESOLVED", offset: number, options?: Options) =>

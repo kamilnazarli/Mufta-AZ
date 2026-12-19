@@ -35,6 +35,7 @@ def create_app() -> FastAPI:
     app.add_middleware(RequestIdMiddleware)
     # In-process rate limit counters, one set per app instance.
     app.state.account_limiters = AccountLimiters()
+    app.state.booking_limiters = bookings_api.BookingLimiters()
     app.state.garage_limiters = garages_api.GarageLimiters()
     app.state.repair_request_limiters = repair_requests_api.RepairRequestLimiters()
     app.state.community_limiters = community_api.CommunityLimiters()

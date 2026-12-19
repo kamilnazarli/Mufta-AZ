@@ -94,6 +94,8 @@ phases: (1) navigation, garage discovery and profiles, demo data;
 | Deleting your own community content (2026-12-16) | Authors delete their own posts and comments. Deleted content disappears for everyone (deleting a post removes its comments from view) but stays in the database for moderation: admins still see it in reports, marked "deleted by the author". Admins cannot restore it. Erasing personal data on request is a separate privacy question. |
 | Garage self-management (2026-12-16) | Only the garage's **`OWNER`** edits: description, public phone, email and website, working hours, services with starting prices and service radius, and the **pause new requests** switch. `STAFF` members can read the profile. **Name, address and map location stay admin-only.** Managing staff accounts stays CLI-only. While paused, customers cannot choose the garage and it cannot send new offers (eligibility, §8); offers already sent and bookings continue. |
 | Suspending a garage (2026-12-16, D-22) | A suspended garage leaves search and receives no new requests. Customers can no longer accept offers it sent earlier (`409 garage_suspended`; the web client shows a note instead of the accept button). Bookings already made continue: its staff keep their logins, update progress and mark repairs done, and customers confirm or dispute as usual. Existing conversations continue in both directions; nobody can start a new conversation with it. |
+| Progress and extra-work photos (2026-12-19) | Garage staff add photos to a **progress update** while the booking is not `COMPLETED`, and to an **extra-work proposal** while it is `PENDING`. They **remove** photos under the same rule; afterwards the photos are fixed evidence. Uploading a photo sends **no extra notification** (the update or proposal already did). Dispute photos are **not** part of this work. |
+| Garage photos (2026-12-19) | Only the garage's **`OWNER`** adds and removes its photos, at most **10**; `STAFF` see them in the profile. The **first** (oldest) photo is the **cover** in search results. **Everyone** sees them, without logging in, while the garage is listed. An **admin can remove any** photo, with a reason kept in the audit log. Same checks as other photos (§9). |
 | Notifications (2026-12-15) | In-app only (bell with unread count). Customer: new offer, booking status changes, extra work proposed, repair marked done, dispute decided. Garage: new request, offer accepted, extra work answered, repair confirmed or disputed, new review. Everyone: new message, comment on your post. |
 
 ### Non-goals (MVP)
@@ -167,9 +169,9 @@ foreign keys between modules' tables are allowed.
 | `messaging` | One-to-one in-app conversations with a verified garage or another user, blocking, rate limits (**built**, §5, §10) |
 | `repair_requests` | Requests, chosen recipient garages, itemized quotations and their totals, the garage feed, and acceptance as a building block for bookings (**built**). The planned `quotations` module is merged here: quotes never exist without their request. |
 | `matching` | Merged into `garages`: `eligible_garages` applies the §8 rules; offers are compared by price, duration, distance or rating |
-| `bookings` | Booking lifecycle and status history, progress updates, additional-work proposals, completion confirmation and auto-confirmation, disputes and the admin dispute queue (**built**). The planned `tracking` and `additional_work` modules are merged here because every rule they enforce locks the booking row. Progress photos wait for D-20. |
+| `bookings` | Booking lifecycle and status history, progress updates, additional-work proposals, completion confirmation and auto-confirmation, disputes and the admin dispute queue (**built**). The planned `tracking` and `additional_work` modules are merged here because every rule they enforce locks the booking row. Progress and extra-work photos (**built** 2026-12-19, §9). |
 | `reviews` | Reviews of completed bookings |
-| `media` | Photo validation and cleaning (Pillow), the `Storage` interface with its S3 adapter, `attachments` rows and `GET /attachments/{id}`. The module that owns a photo's record decides who may see it (**built** for repair request photos, §5, §9) |
+| `media` | Photo validation and cleaning (Pillow), the `Storage` interface with its S3 adapter, `attachments` rows and `GET /attachments/{id}`. The module that owns a photo's record decides who may see it (**built** for repair request, progress, extra-work and garage photos, §5, §9). `media.upload.receive_photo` reads and checks one upload for every photo route |
 | `notifications` | In-app notifications and the bell's unread count (**built**; external channels are **OPEN**, D-4) |
 | `admin` | Not a module of its own: each module owns its admin use cases and `/admin/...` routes (`accounts.admin` users, `garages.admin` garages, `bookings` disputes, `community` reports) |
 | `audit` | The append-only `audit_log` and `GET /admin/audit-log`; other modules call `audit.record` inside their own transaction (**built**, §5) |
@@ -269,7 +271,7 @@ user's memberships.
 | Propose additional work | — | ✅ own garage booking | read all |
 | Approve / reject additional work | ✅ own booking | — | — |
 | Write review | ✅ own completed booking | read own garage | hide/unhide |
-| Edit garage profile: description, contacts, hours, services and prices, radius, pause new requests (**built**) | — | `OWNER` of the garage (`STAFF`: read only; others `404`) | ✅ via admin screens; name and location admin-only |
+| Edit garage profile: description, contacts, hours, services and prices, radius, photos, pause new requests (**built**) | — | `OWNER` of the garage (`STAFF`: read only; others `404`) | ✅ via admin screens; name and location admin-only; photos: remove only |
 | Verify / suspend garage, create a garage and its owner, set its services (**built**) | — | — | ✅ |
 | Disable / enable a customer or garage-staff account (**built**) | — | — | ✅ (not admin accounts) |
 | Read the audit log (**built**) | — | — | ✅ |
@@ -421,8 +423,9 @@ qəpik (nullable = price on request, `CHECK` ≥ 0) and `currency`
 (`CHECK = 'AZN'`). Replaces the planned `garage_service_categories`.
 
 #### `garage_photos` (built)
-`garage_id`, `url`, `alt`, `position` (unique per garage). For now only
-static demo images; uploaded photos wait for D-20.
+`garage_id`, `url`, `alt`, `position` (unique per garage). Only static
+demo images: photos a real garage uploads are `attachments` with
+`owner_type = GARAGE` (§9).
 
 #### `garage_memberships` (built)
 `(user_id, garage_id)` unique; `role` is `OWNER` \| `STAFF`.
@@ -530,8 +533,8 @@ exactly for `SYSTEM`), `note`, `created_at`. Rows are written in the same transa
 change. The application never updates or deletes them.
 
 #### `progress_updates` (built)
-`booking_id`, `author_id`, `message` (text), `created_at`. Photos will
-attach via `attachments` once D-20 is decided.
+`booking_id`, `author_id`, `message` (text), `created_at`. Photos attach
+via `attachments` (`owner_type = PROGRESS_UPDATE`, §9).
 
 #### `additional_work_proposals` (built)
 | Column | Type | Notes |
@@ -565,10 +568,10 @@ set exactly when `RESOLVED`.
 | comment | text, nullable | |
 | hidden_at, hidden_by_id, hidden_reason | nullable | Admin moderation (built) |
 
-#### `attachments` (built for `REPAIR_REQUEST`)
+#### `attachments` (built)
 | Column | Type | Notes |
 |---|---|---|
-| owner_type | varchar | `REPAIR_REQUEST` (built; a CHECK constraint lists the allowed values). `PROGRESS_UPDATE` and `ADDITIONAL_WORK` come with part (b) of the photo work |
+| owner_type | varchar | `REPAIR_REQUEST`, `PROGRESS_UPDATE`, `ADDITIONAL_WORK` or `GARAGE` (a CHECK constraint lists the allowed values; the last three since 2026-12-19) |
 | owner_id | uuid | Indexed together with `owner_type` |
 | uploaded_by | FK users | |
 | storage_key | varchar, unique | `media/{uuid4}`, never derived from the filename |
@@ -634,6 +637,7 @@ See §13.
 `actor_id` (FK users, nullable: `NULL` for the command-line tools),
 `action` (`garage.created`, `garage.verified`, `garage.suspended`,
 `garage.services_set`, `garage.profile_updated`, `garage.hours_set`,
+`garage.photo_added`, `garage.photo_removed`,
 `garage.requests_paused`, `garage.requests_resumed`, `user.disabled`, `user.enabled`, `review.hidden`,
 `review.shown`, `service_category.created`, `service_category.updated`,
 `service_category.hidden`, `service_category.shown`, `community_report.resolved`,
@@ -914,11 +918,13 @@ added only once reliable data exists.
 |---|---|
 | Upload path | The client uploads `multipart/form-data` **to the backend**. The backend validates the file and writes it to the private bucket. Validating on the server is simpler and safer than presigned uploads at pilot scale. |
 | Allowed types (**Proposed**) | JPEG, PNG, WebP, detected by **content sniffing** (magic bytes plus decoding with Pillow). HEIC (common on iPhones) is **OPEN** (D-14). |
-| Size limits (**Proposed**) | 10 MB per file; at most 10 files per request, progress update, or proposal. |
+| Size limits (**Proposed**) | 10 MB per file; at most 10 files per request, progress update, proposal, or garage. |
 | Processing | Re-encode to strip EXIF metadata, **especially GPS location**, and cap dimensions at 2560 px. |
 | Storage key | `media/{uuid4}` with no user-controlled path segments. The bucket is private. |
 | Download | `GET /api/v1/attachments/{id}` checks authorization through the owning record, then returns a `302` redirect to a presigned URL valid for 5 minutes. |
-| Access | Request photos: the customer, eligible garages while the request is `OPEN`, the booked garage, and admins. Progress and additional-work photos: the booking's customer, the booking's garage, and admins. |
+| Access | Request photos: the customer, eligible garages while the request is `OPEN`, the booked garage, and admins. Progress and additional-work photos: the booking's customer, the booking's garage, and admins. Garage photos: **everyone**, without a login, while the garage is listed (verified); otherwise its members and admins. |
+| Changing garage photos (owner decision 2026-12-19) | The garage's `OWNER` adds and removes them at any time; an admin removes any, giving a reason. Both are audited. The garage row lock keeps the limit of 10 exact. |
+| Changing progress and extra-work photos (owner decision 2026-12-19) | Garage staff add and remove photos on a progress update while the booking is not `COMPLETED`, and on an extra-work proposal while it is `PENDING`. After that they are fixed evidence. The booking row lock serializes this with status changes and the customer's decision. |
 | Changing request photos (owner decision 2026-12-18) | The customer adds and removes photos only while the request is `OPEN` and no garage has sent an offer (even a withdrawn one), the same rule as editing its text: garages never quote on a request that changes afterwards. |
 | Local development | SeaweedFS (`chrislusf/seaweedfs`, S3 API on port 8333) in `docker-compose` (bucket created at start-up by `media.cli ensure-bucket`). The browser opens photo links at `S3_PUBLIC_ENDPOINT_URL` (`http://localhost:8333` locally). |
 
@@ -940,9 +946,17 @@ approved 2026-12-18).
 > refused from `Content-Length` before the body is read; images over
 > 50 megapixels are refused before decoding (decompression bombs).
 > Limits are settings (`MAX_UPLOAD_BYTES`, `MAX_PHOTOS_PER_REQUEST`).
-> Still to build: progress and additional-work photos (part b),
-> community photos (part c, needs a new `owner_type`). Garage profile
-> photos are still static demo images.
+>
+> **Built 2026-12-19 (part b): progress and extra-work photos.** Same
+> checks and limits (`MAX_PHOTOS_PER_REQUEST` also caps each progress
+> update and proposal); garage uploads have their own rate limit (120 an
+> hour per user). Still to build: community photos (part c, needs a new
+> `owner_type`).
+>
+> **Built 2026-12-19 (part d): garage photos.** Same checks and limits;
+> 60 uploads an hour per user. They are the only photos that open without
+> a login. The file stays in the private bucket behind a 5-minute link, so
+> a suspended garage's photos stop being public at once.
 
 ---
 
@@ -1018,22 +1032,22 @@ complete) are idempotent by design, as described in §7.3.
 | Garage feed (**built**) | `GET /garage/{garage_id}/repair-requests?status=` (requests sent to this garage), `GET /garage/{garage_id}/repair-requests/{id}` (approximate location only) |
 | Quotations (garage, **built**) | `POST /garage/{garage_id}/repair-requests/{id}/quotations`, `POST /garage/{garage_id}/quotations/{qid}/withdraw`, `GET /garage/{garage_id}/quotations` (each with `request_title`; the workspace's **My offers** tab) |
 | Bookings (**built**) | Customer: `GET /bookings?status&repair_request_id`, `GET /bookings/{id}`, `POST /bookings/{id}/confirm-completion`, `POST /bookings/{id}/dispute`. Garage: `GET /garage/{garage_id}/bookings`, `GET /garage/{garage_id}/bookings/{id}`, `POST /garage/{garage_id}/bookings/{id}/status` (`IN_REPAIR` or `AWAITING_CONFIRMATION`) |
-| Tracking (**built**) | `POST /garage/{garage_id}/bookings/{id}/progress`; updates are returned inside the booking |
-| Additional work (**built**) | `POST /garage/{garage_id}/bookings/{id}/additional-work`, `POST .../{pid}/withdraw`; `POST /bookings/{id}/additional-work/{pid}/approve`, `POST .../reject` |
+| Tracking (**built**) | `POST /garage/{garage_id}/bookings/{id}/progress`; updates are returned inside the booking, each with its `photos`. `POST .../progress/{update_id}/photos` (`multipart/form-data`, one `file`) and `DELETE .../progress/{update_id}/photos/{photo_id}` until the booking is completed (`409 booking_closed`) |
+| Additional work (**built**) | `POST /garage/{garage_id}/bookings/{id}/additional-work`, `POST .../{pid}/withdraw`; `POST /bookings/{id}/additional-work/{pid}/approve`, `POST .../reject`. Proposals carry `photos`; `POST .../additional-work/{pid}/photos` and `DELETE .../additional-work/{pid}/photos/{photo_id}` while the proposal is `PENDING` (`409 proposal_already_decided`) |
 | Disputes (admin, **built**) | `GET /admin/disputes?status=OPEN\|RESOLVED`, `POST /admin/disputes/{id}/resolve` (`COMPLETED` or `BACK_TO_REPAIR`, with a note), `GET /admin/bookings/{id}` |
 | Reviews (**built**) | `POST /bookings/{id}/review` (customer, completed booking only, once: `{rating 1–5, comment?}`, 201 with the booking; `booking_not_completed`, `review_exists`); `GET /garages/{slug}/reviews` |
 | Garages (public, **built**) | `GET /service-categories`; `GET /garages` (filters `q`, `city`, `category`, `min_rating`, `sort=rating\|price\|distance`, optional `lat`/`lon`, paginated); `GET /garages/cities`; `GET /garages/{slug}` (profile; optional `lat`/`lon` adds the distance) |
 | Garage questions (**built**) | `GET /garages/{slug}/questions` (public); `POST /garages/{slug}/questions` (logged in, CSRF, 10 per user per hour); `POST /garages/{slug}/questions/{id}/answer` (`GARAGE_STAFF` member of that garage) |
 | Saved garages (**built**) | `GET /users/me/saved-garages`; `PUT` and `DELETE /users/me/saved-garages/{garage_id}` (idempotent); `GET /users/me/garages` (own memberships) |
-| Garage profile (**built**) | `GET /garage/{garage_id}/profile` (any member; `my_role`, `can_edit`, read-only name and location); owner only (`STAFF`: 403 `owner_only`; non-members: 404): `PATCH /garage/{garage_id}/profile` (`{description?, phone?, email?, website?, is_accepting_requests?}`; only fields sent change, `null` clears; website must be `http(s)://`), `PUT /garage/{garage_id}/working-hours` (`{working_hours: [{weekday, opens_at, closes_at}]}`; a day left out is closed; `invalid_hours`, `duplicate_weekday`), `PUT /garage/{garage_id}/services` (`{services: [{category_code, starting_price}], service_radius_km}`; price an AZN string or `null` for "on request", at most 100 000; active categories only, a hidden one stays on the garage; `unknown_category`, `duplicate_category`, `invalid_radius`). Each returns the profile, is safe to repeat and is audited only when something changed. |
+| Garage profile (**built**) | `GET /garage/{garage_id}/profile` (any member; `my_role`, `can_edit`, read-only name and location); owner only (`STAFF`: 403 `owner_only`; non-members: 404): `PATCH /garage/{garage_id}/profile` (`{description?, phone?, email?, website?, is_accepting_requests?}`; only fields sent change, `null` clears; website must be `http(s)://`), `PUT /garage/{garage_id}/working-hours` (`{working_hours: [{weekday, opens_at, closes_at}]}`; a day left out is closed; `invalid_hours`, `duplicate_weekday`), `PUT /garage/{garage_id}/services` (`{services: [{category_code, starting_price}], service_radius_km}`; price an AZN string or `null` for "on request", at most 100 000; active categories only, a hidden one stays on the garage; `unknown_category`, `duplicate_category`, `invalid_radius`). Each returns the profile, is safe to repeat and is audited only when something changed. `POST /garage/{garage_id}/photos` (`multipart/form-data`, one `file`; 201 photo; `too_many_photos` and the other upload errors) and `DELETE /garage/{garage_id}/photos/{photo_id}` (204), owner only and audited; the profile lists `photos`, cover first. |
 | Garage membership management | Not built: stays CLI-only (owner, 2026-12-16) |
-| Attachments (**built** for request photos) | `GET /attachments/{id}`: any logged-in user; access is checked through the owning record (§9), then `302` to a presigned link valid for 5 minutes (`Cache-Control: no-store`). Anyone else gets 404. |
+| Attachments (**built**) | `GET /attachments/{id}`: access is checked through the owning record (§9), then `302` to a presigned link valid for 5 minutes (`Cache-Control: no-store`). Photos of listed garages need no login; for any other photo a visitor gets 401, and a logged-in user who may not see it gets 404. |
 | Notifications (**built**) | `GET /notifications?unread=`, `GET /notifications/unread-count`, `POST /notifications/{id}/read` (204), `POST /notifications/read-all` (204). Only your own. |
 | Community (**built**) | `GET /community/posts?category_id&q` and `GET /community/posts/{id}` (public; the post carries its first 50 comments and `comment_count`); `GET /community/posts/{id}/comments` (public, paged, oldest first); `POST /community/posts`, `POST /community/posts/{id}/comments` (customers and garage staff); `PUT` and `DELETE /community/posts/{id}/like`; `POST /community/posts/{id}/report` and `POST /community/comments/{id}/report` (201 new, 200 repeat); `DELETE /community/posts/{id}` and `DELETE /community/comments/{id}` (author only, 204, repeat is a no-op; anyone else gets 403 `not_author`) |
 | Messages (**built**) | `GET /conversations`; `POST /conversations` (`{garage_id}` of a verified garage, or `{via_post_id}` / `{via_comment_id}`; 201 new, 200 existing; `cannot_message_self`); `GET /conversations/{id}` (marks read; the latest 50 messages and `has_earlier`); `GET /conversations/{id}/messages?before={message_id}` (the 50 before that message; does not mark read); `POST /conversations/{id}/messages` (`conversation_blocked`); `POST /conversations/{id}/block` and `/unblock` (`not_blocked_by_you`). Not your conversation: 404. |
 | Moderation (admin, **built**) | `GET /admin/reviews?hidden=`, `POST /admin/reviews/{id}/hide` (`{reason}`), `POST /admin/reviews/{id}/unhide`; hidden reviews leave the garage's rating and lists. `GET /admin/community-reports?status=`, `POST /admin/community-reports/{id}/resolve` (`HIDE` or `DISMISS`, with a note; a different second decision is 409 `report_resolved`); `POST /admin/community-reports/{id}/unhide` shows the post or comment again (safe to repeat; the report keeps its decision). |
 | Assistant | `POST /assistant/ask` |
-| Admin garages (**built**) | `GET /admin/garages?q&status&include_demo` (every garage, newest first; `q` matches name or slug); `POST /admin/garages` (garage + owner account: `{name, description?, phone?, email?, address_line, city, district?, latitude, longitude, owner: {email, full_name, password}}`; 201; `email_taken`, `password_too_short`, `location_outside_azerbaijan`); `GET /admin/garages/{id}` (with `category_codes` and `members`); `POST /admin/garages/{id}/verify` (`demo_garage`); `POST /admin/garages/{id}/suspend` (`{reason}`); `PUT /admin/garages/{id}/services` (`{category_codes, service_radius_km?}`; `unknown_category`, `invalid_radius`). Verify and suspend are safe to repeat. |
+| Admin garages (**built**) | `GET /admin/garages?q&status&include_demo` (every garage, newest first; `q` matches name or slug); `POST /admin/garages` (garage + owner account: `{name, description?, phone?, email?, address_line, city, district?, latitude, longitude, owner: {email, full_name, password}}`; 201; `email_taken`, `password_too_short`, `location_outside_azerbaijan`); `GET /admin/garages/{id}` (with `category_codes`, `members` and uploaded `photos`); `POST /admin/garages/{id}/verify` (`demo_garage`); `POST /admin/garages/{id}/suspend` (`{reason}`); `PUT /admin/garages/{id}/services` (`{category_codes, service_radius_km?}`; `unknown_category`, `invalid_radius`); `POST /admin/garages/{id}/photos/{photo_id}/remove` (`{reason}`; deletes the photo for good). Verify and suspend are safe to repeat. |
 | Admin users (**built**) | `GET /admin/users?q&role&active` (`q` matches email or name; includes `is_active` and `last_seen_at`); `GET /admin/users/{id}`; `POST /admin/users/{id}/disable` (`{reason}`; ends all the user's sessions) and `/enable`; both safe to repeat; admin accounts: 409 `cannot_change_admin` |
 | Audit log (**built**) | `GET /admin/audit-log?entity_type&entity_id&actor_id` (admins; newest first; each entry has `actor_name`) |
 | Admin service categories (**built**) | `GET /admin/service-categories` (every category, hidden ones too, by position then code, with `garage_count` and `open_request_count`); `POST /admin/service-categories` (`{code, name_en, name_az, position?}`; 201; the code is trimmed and upper-cased, must match `^[A-Z][A-Z_]*$`, and never changes; `position` defaults to the end of the list; 409 `category_code_taken`); `PATCH /admin/service-categories/{id}` (`{name_en?, name_az?, position?}`, position 0–1000); `POST /admin/service-categories/{id}/hide` (409 `category_has_open_requests` while an open request uses it) and `/show`. Hide and show are safe to repeat. A hidden category disappears from the public list, garage matching and new requests and posts; existing requests, bookings, posts and garage services keep it. There is no delete. |
@@ -1332,7 +1346,7 @@ these may be implemented until the owner decides them.
 | D-17 | Legal / privacy terms; garage partner agreement | Consent records, data retention | Open |
 | D-18 | Subscriptions in MVP or later? | Billing model | Excluded from MVP. The owner wants premium users to send a request to 10 garages instead of 5 (2026-12-13), once subscriptions exist. |
 | D-19 | Contact disclosure: exact address and phone shown to the garage only after booking | Privacy, garage UX | Yes (proposed). **Decided 2026-12-10** that a user's own phone and email are never public; contact goes through in-app messages. |
-| D-20 | Photo storage and image dependencies | §9, all uploads (community, requests, progress) | **Decided** (owner, 2026-12-17; §1.1): S3-compatible storage through boto3, MinIO locally (SeaweedFS since 2026-12-18), Pillow for validation and EXIF stripping. Part (a) built 2026-12-18 (§17). |
+| D-20 | Photo storage and image dependencies | §9, all uploads (community, requests, progress) | **Decided** (owner, 2026-12-17; §1.1): S3-compatible storage through boto3, MinIO locally (SeaweedFS since 2026-12-18), Pillow for validation and EXIF stripping. Part (a) built 2026-12-18, part (b) 2026-12-19 (§17). |
 | D-21 | Map tile provider for production | Map pages | Public OpenStreetMap tiles in development. Their usage policy does not allow heavy production traffic; choose a provider before launch. |
 | D-22 | What suspending a garage does to offers already sent, bookings in progress, and its staff's logins and messages | `accept_quotation` eligibility check, booking actions, messaging | **Decided** (owner, 2026-12-16; §1.1): removed from search and new requests; offers sent earlier cannot be accepted (`409 garage_suspended`); bookings in progress continue and its staff keep their logins; existing conversations continue, new ones cannot start. |
 
@@ -1381,11 +1395,12 @@ in-app notifications, community and messages.
 
 ### Decided, ready to build (2026-12-17)
 
-7. **Photo uploads** (D-20 decided), in three parts:
+7. **Photo uploads** (D-20 decided), in four parts:
    (a) ~~storage, the `attachments` table and repair request photos~~
    **done 2026-12-18** (§5, §9, §10; SeaweedFS in `docker-compose` and CI);
-   (b) progress and additional-work photos; (c) community photos (needs
-   a new `owner_type`: owner approval first).
+   (b) ~~progress and additional-work photos~~ **done 2026-12-19** (§1.1,
+   §9, §10); (c) community photos (needs a new `owner_type`: owner
+   approval first); (d) ~~garage photos~~ **done 2026-12-19** (§1.1, §9, §10).
 8. ~~**ESLint** for the frontend~~ **done 2026-12-18**:
    `frontend/eslint.config.js`, `npm run lint` and a CI step. Helpers
    exported from component files moved to plain modules (fast refresh);
@@ -1421,6 +1436,8 @@ in-app notifications, community and messages.
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
 | 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
 | 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |
+| 0.22 | 2026-12-19 | Garage photos (§17 item 7 part (d)): owner decision recorded (§1.1); the garage's owner uploads, admins remove with a reason, public without login while the garage is listed (§9, §10); `attachments.owner_type` accepts `GARAGE` (§5); two new audit actions, `garage.photo_added` and `garage.photo_removed`. |
+| 0.21 | 2026-12-19 | §17 item 7 part (b) done: photos on progress updates and extra-work proposals (§2, §5, §9, §10), `attachments.owner_type` widened by migration. Owner decision: garages add and remove these photos only while the update's booking is not completed or the proposal is pending (§1.1). |
 | 0.20 | 2026-12-18 | §17 item 7 part (a) done: `media` module, `attachments` table, repair request photos (§2, §5, §9, §10, §14). Owner decisions: photos change only while the request is open with no offer; `python-multipart` approved; SeaweedFS replaces MinIO locally and in CI (the MinIO image left Docker Hub). |
 | 0.19 | 2026-12-18 | Password reset and email verification built (owner approval 2026-12-18): `account_tokens` table and `users.email_verified_at` (§5), four `/auth` endpoints (§10), §11 rewritten, `EmailSender` interface with SMTP and console senders. D-4 partly decided (Gmail SMTP for testing only). |
 | 0.18 | 2026-12-18 | §17 item 8 done: ESLint in the frontend and CI (§14). TypeScript 6 compatibility package installed next to TypeScript 7 for `typescript-eslint` (owner decision, §1.1). |

@@ -4,10 +4,11 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { N_ } from "@/i18n";
-import type { Booking, BookingEvent, BookingStatus, Proposal } from "./api";
+import type { Booking, BookingEvent, BookingStatus, Photo, Proposal } from "./api";
 import { KIND_LABEL, trimQty } from "./quoteLines";
 import { QuoteCard } from "./RequestDetailPage";
 import { formatDateTime } from "./format";
+import { PhotoGallery } from "./photos";
 import { Amount, Card, Detail, StatusBadge } from "./ui";
 
 export function BookingSummary({ booking, audience }: { booking: Booking; audience: "customer" | "garage" | "admin" }) {
@@ -67,7 +68,16 @@ export function AcceptedOffer({ booking }: { booking: Booking }) {
   );
 }
 
-export function ProposalCard({ proposal, actions }: { proposal: Proposal; actions?: ReactNode }) {
+export function ProposalCard({
+  proposal,
+  actions,
+  onRemovePhoto,
+}: {
+  proposal: Proposal;
+  actions?: ReactNode;
+  /** Garage only, while the customer has not answered. */
+  onRemovePhoto?: (photo: Photo) => void;
+}) {
   const { t } = useTranslation();
   const pending = proposal.status === "PENDING";
   return (
@@ -95,6 +105,11 @@ export function ProposalCard({ proposal, actions }: { proposal: Proposal; action
         <span>{t("Extra total")}</span>
         <Amount money={proposal.total} />
       </p>
+      {proposal.photos.length ? (
+        <div className="mt-3">
+          <PhotoGallery photos={proposal.photos} onRemove={onRemovePhoto} />
+        </div>
+      ) : null}
       {proposal.decision_note ? (
         <p className="mt-2 text-sm text-slate-600">{t("Note: {{note}}", { note: proposal.decision_note })}</p>
       ) : null}
@@ -118,8 +133,15 @@ const ACTOR: Record<BookingEvent["actor_role"], string> = {
   SYSTEM: N_("automatically"),
 };
 
-/** Status changes and progress notes, oldest first. */
-export function Timeline({ booking }: { booking: Booking }) {
+/** Status changes and progress notes with their photos, oldest first. */
+export function Timeline({
+  booking,
+  onRemovePhoto,
+}: {
+  booking: Booking;
+  /** Garage only, until the booking is completed. */
+  onRemovePhoto?: (updateId: string, photo: Photo) => void;
+}) {
   const { t } = useTranslation();
   const entries = [
     ...booking.events.map((e) => ({
@@ -127,8 +149,17 @@ export function Timeline({ booking }: { booking: Booking }) {
       title: t(STATUS_TEXT[e.to_status]),
       body: e.note,
       by: t(ACTOR[e.actor_role]),
+      updateId: null as string | null,
+      photos: [] as Photo[],
     })),
-    ...booking.progress.map((p) => ({ at: p.created_at, title: t("Progress update"), body: p.message, by: t("by {{name}}", { name: p.author_name }) })),
+    ...booking.progress.map((p) => ({
+      at: p.created_at,
+      title: t("Progress update"),
+      body: p.message,
+      by: t("by {{name}}", { name: p.author_name }),
+      updateId: p.id as string | null,
+      photos: p.photos,
+    })),
   ].sort((a, b) => a.at.localeCompare(b.at));
 
   return (
@@ -141,10 +172,17 @@ export function Timeline({ booking }: { booking: Booking }) {
               {entry.title} <span className="text-sm font-normal text-slate-500">· {entry.by} · {formatDateTime(entry.at)}</span>
             </p>
             {entry.body ? <p className="mt-0.5 text-sm whitespace-pre-line text-slate-700">{entry.body}</p> : null}
+            {entry.photos.length ? (
+              <div className="mt-2">
+                <PhotoGallery
+                  photos={entry.photos}
+                  onRemove={onRemovePhoto && entry.updateId ? (photo) => onRemovePhoto(entry.updateId ?? "", photo) : undefined}
+                />
+              </div>
+            ) : null}
           </li>
         ))}
       </ol>
-      <p className="mt-4 text-xs text-slate-500">{t("Progress photos are coming in a later release.")}</p>
     </Card>
   );
 }

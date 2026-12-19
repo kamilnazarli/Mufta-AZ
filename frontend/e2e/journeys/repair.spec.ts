@@ -10,8 +10,8 @@ const PNG = Buffer.from(
 const withPhotos = Boolean(process.env.E2E_S3_ENDPOINT_URL);
 
 /** The photo really loaded (through the API's redirect to storage), not just an <img> tag. */
-async function expectPhotoLoaded(page: import("@playwright/test").Page) {
-  const photo = page.getByRole("img", { name: "Photo 1" });
+async function expectPhotoLoaded(page: import("@playwright/test").Page, name = "Photo 1") {
+  const photo = page.getByRole("img", { name });
   await expect(photo).toBeVisible();
   await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(2);
 }
@@ -19,8 +19,8 @@ async function expectPhotoLoaded(page: import("@playwright/test").Page) {
 /**
  * The core marketplace journey against the real backend, with a customer and the
  * test garage in separate browser sessions:
- * register → car → request → itemized offer → accept → repair with progress and
- * approved extra work → customer confirms → review.
+ * register → car → request → itemized offer → accept → repair with progress (and its
+ * photo) and approved extra work → customer confirms → review.
  */
 test("a customer gets a repair from request to review", async ({ browser }) => {
   test.setTimeout(120_000); // two users and about 40 steps
@@ -87,7 +87,11 @@ test("a customer gets a repair from request to review", async ({ browser }) => {
   await workshop.getByRole("button", { name: "Start repair" }).click();
   await expect(workshop.getByRole("button", { name: "Mark repair done" })).toBeVisible();
   await workshop.getByLabel("Progress update for the customer").fill("Wheels are off, pads are worn down.");
+  if (withPhotos) {
+    await workshop.locator('input[type="file"]').setInputFiles({ name: "pads.png", mimeType: "image/png", buffer: PNG });
+  }
   await workshop.getByRole("button", { name: "Post update" }).click();
+  if (withPhotos) await expectPhotoLoaded(workshop); // the progress photo, on the new update
   await workshop.getByRole("button", { name: "Propose extra work" }).click();
   const proposal = workshop.getByRole("dialog");
   await proposal.getByLabel("Why is it needed").fill("The front discs are scored and must be replaced too.");
@@ -101,6 +105,7 @@ test("a customer gets a repair from request to review", async ({ browser }) => {
   // Customer: sees the progress and approves the extra work.
   await customer.reload();
   await expect(customer.getByText("Wheels are off, pads are worn down.")).toBeVisible();
+  if (withPhotos) await expectPhotoLoaded(customer);
   await expect(customer.getByText(/^120\sAZN$/).first()).toBeVisible();
   await customer.getByRole("button", { name: "Approve extra work" }).click();
   await customer.getByRole("dialog").getByRole("button", { name: "Approve" }).click();
@@ -126,4 +131,24 @@ test("a customer gets a repair from request to review", async ({ browser }) => {
   await workshop.reload();
   await expect(workshop.getByRole("heading", { name: "Repair completed" })).toBeVisible();
   await expect(workshop.getByText("Quick and honest, explained the extra work.")).toBeVisible();
+});
+
+/** The garage's owner uploads a photo; a visitor who is not logged in sees it. */
+test("a garage's photo is public on its page and in the search", async ({ browser }) => {
+  test.skip(!withPhotos, "needs photo storage (E2E_S3_ENDPOINT_URL)");
+  const garage = testGarage();
+  const owner = await newSession(browser);
+  const visitor = await newSession(browser);
+
+  await logIn(owner, garage.email, garage.password);
+  await owner.goto("/garage");
+  await owner.getByRole("link", { name: "Garage profile" }).click();
+  await owner.locator('input[type="file"]').setInputFiles({ name: "shop.png", mimeType: "image/png", buffer: PNG });
+  await expectPhotoLoaded(owner);
+  const page = await owner.getByRole("link", { name: "View public page" }).getAttribute("href");
+
+  await visitor.goto(page!);
+  await expectPhotoLoaded(visitor, garage.name);
+  await visitor.goto(`/garages?q=${encodeURIComponent(garage.name)}`);
+  await expectPhotoLoaded(visitor, garage.name);
 });

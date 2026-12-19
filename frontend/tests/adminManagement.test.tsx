@@ -48,6 +48,7 @@ const GARAGE: AdminGarage = {
   created_at: "2026-12-16T09:00:00Z",
   category_codes: ["BRAKES"],
   members: [{ user_id: "u-9", full_name: "Elçin Məmmədov", role: "OWNER" }],
+  photos: [],
 };
 
 const CUSTOMER: AdminUser = {
@@ -181,6 +182,32 @@ describe("admin garages", () => {
     expect(body(fetchMock, "POST", "/admin/garages/g-1/suspend")).toEqual({ reason: "Fake licence" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getAllByText("Suspended").length).toBeGreaterThan(0);
+  });
+
+  it("removes a garage's photo with a reason", async () => {
+    const photo = {
+      id: "p-1",
+      content_type: "image/jpeg",
+      size_bytes: 1234,
+      width: 640,
+      height: 480,
+      created_at: "2026-12-19T08:05:00Z",
+      url: "/api/v1/attachments/p-1",
+    };
+    const fetchMock = fakeApi({
+      ...asAdmin,
+      ...NO_HISTORY,
+      "GET /admin/garages/g-1": () => json({ ...GARAGE, photos: [photo] }),
+      "GET /service-categories": () => json(CATEGORIES),
+      "POST /admin/garages/g-1/photos/p-1/remove": () => json(GARAGE),
+    });
+    renderApp("/admin/garages/g-1");
+    fireEvent.click(await screen.findByRole("button", { name: "Remove photo 1" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Reason"), { target: { value: "Not this garage" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove photo" }));
+    expect(await screen.findByText("No photos yet")).toBeInTheDocument();
+    expect(body(fetchMock, "POST", "/admin/garages/g-1/photos/p-1/remove")).toEqual({ reason: "Not this garage" });
   });
 
   it("checks the service radius before sending", async () => {

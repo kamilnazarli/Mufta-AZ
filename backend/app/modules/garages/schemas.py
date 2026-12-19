@@ -25,6 +25,7 @@ from app.modules.garages.domain import (
     QUESTION_MIN_LENGTH,
     STARTING_PRICE_MAX_QEPIK,
 )
+from app.modules.media.schemas import PhotoResponse as UploadedPhotoResponse
 
 
 class _FromView(BaseModel):
@@ -197,6 +198,7 @@ class AdminGarageResponse(_FromView):
     created_at: datetime
     category_codes: list[str] = Field(description="Service categories the garage offers")
     members: list[AdminMemberResponse]
+    photos: list[UploadedPhotoResponse] = Field(description="Uploaded photos, cover first")
 
 
 GarageName = Annotated[
@@ -232,6 +234,14 @@ class CreateGarageRequest(BaseModel):
     latitude: float = Field(ge=-90, le=90, description="Must be in Azerbaijan")
     longitude: float = Field(ge=-180, le=180, description="Must be in Azerbaijan")
     owner: NewOwnerRequest
+
+
+class RemoveGaragePhotoRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)
+    ] = Field(description="Why the photo is removed; kept in the audit log")
 
 
 class SuspendGarageRequest(BaseModel):
@@ -339,6 +349,7 @@ class OwnProfileResponse(_FromView):
     service_radius_km: float
     services: list[ServicePriceResponse] = Field(description="Active categories only")
     working_hours: list[WorkingHoursResponse] = Field(description="Baku time; missing day = closed")
+    photos: list[UploadedPhotoResponse] = Field(description="Uploaded photos, cover first")
     my_role: str = Field(description="OWNER or STAFF")
     can_edit: bool = Field(description="Only the owner edits the profile")
 

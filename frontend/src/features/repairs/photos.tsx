@@ -3,6 +3,7 @@ import { ImagePlus, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
+import { N_ } from "@/i18n";
 import { useToast } from "@/shared/ui/toastContext";
 
 import { requestsApi } from "./api";
@@ -90,8 +91,10 @@ function AddPhotosButton({ onFiles, disabled }: { onFiles: (files: File[]) => vo
   );
 }
 
+const REQUEST_LIMIT = N_("A request can have at most 10 photos.");
+
 /** Keeps the files that pass the quick checks, and says why the others were left out. */
-function useFilePicker(room: number): (files: File[]) => File[] {
+function useFilePicker(room: number, limitMessage: string = REQUEST_LIMIT): (files: File[]) => File[] {
   const { t } = useTranslation();
   const toast = useToast();
   return (files) => {
@@ -105,16 +108,27 @@ function useFilePicker(room: number): (files: File[]) => File[] {
       }
     }
     if (accepted.length < files.filter((f) => !photoProblem(f)).length) {
-      toast({ title: t("A request can have at most 10 photos."), tone: "error" });
+      toast({ title: t(limitMessage), tone: "error" });
     }
     return accepted;
   };
 }
 
-/** Photos chosen on the new-request form, uploaded once the request is created. */
-export function NewPhotoPicker({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
+/**
+ * Photos chosen on a form, uploaded once the record they belong to is created.
+ * `limitMessage` is an untranslated key shown when more than 10 are chosen.
+ */
+export function NewPhotoPicker({
+  files,
+  onChange,
+  limitMessage,
+}: {
+  files: File[];
+  onChange: (files: File[]) => void;
+  limitMessage?: string;
+}) {
   const { t } = useTranslation();
-  const pick = useFilePicker(MAX_PHOTOS - files.length);
+  const pick = useFilePicker(MAX_PHOTOS - files.length, limitMessage);
   const previews = useMemo(
     () => files.map((file) => (typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : "")),
     [files],
@@ -152,28 +166,39 @@ export function NewPhotoPicker({ files, onChange }: { files: File[]; onChange: (
 }
 
 /**
- * The customer's photos on their request. They can be added and removed
- * only while the request is open and no garage has sent an offer (the
- * server enforces the same rule).
+ * A card of photos that are saved at once: added and removed while `editable`.
+ * `refresh` reloads the record the photos belong to. `limitMessage` is an
+ * untranslated key shown when more than 10 are chosen.
  */
-export function RequestPhotos({ request, onChange }: { request: RepairRequest; onChange: (r: RepairRequest) => void }) {
+export function PhotosCard({
+  photos,
+  editable,
+  emptyText,
+  note,
+  limitMessage,
+  upload,
+  onRemove,
+  refresh,
+}: {
+  photos: Photo[];
+  editable: boolean;
+  emptyText: string;
+  note?: string;
+  limitMessage?: string;
+  upload: (file: File) => Promise<unknown>;
+  onRemove: (photo: Photo) => Promise<unknown>;
+  refresh: () => Promise<void>;
+}) {
   const { t } = useTranslation();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const editable = request.status === "OPEN" && request.live_quote_count === 0;
-  const pick = useFilePicker(MAX_PHOTOS - request.photos.length);
-
-  if (!editable && request.photos.length === 0) return null;
-
-  async function refresh() {
-    onChange(await requestsApi.get(request.id));
-  }
+  const pick = useFilePicker(MAX_PHOTOS - photos.length, limitMessage);
 
   async function add(files: File[]) {
     const accepted = pick(files);
     if (!accepted.length) return;
     setBusy(true);
-    const failed = await uploadPhotos(request.id, accepted, (message) =>
+    const failed = await uploadPhotos(upload, accepted, (message) =>
       toast({ title: t("Photo not added"), description: message, tone: "error" }),
     );
     if (failed < accepted.length) {
@@ -186,7 +211,7 @@ export function RequestPhotos({ request, onChange }: { request: RepairRequest; o
   async function remove(photo: Photo) {
     setBusy(true);
     try {
-      await requestsApi.removePhoto(request.id, photo.id);
+      await onRemove(photo);
       await refresh();
     } catch (err) {
       toast({ title: t("Photo not removed"), description: describeRepairError(err), tone: "error" });
@@ -198,23 +223,44 @@ export function RequestPhotos({ request, onChange }: { request: RepairRequest; o
   return (
     <Card title={t("Photos")}>
       <div className="grid gap-4">
-        {request.photos.length ? (
-          <PhotoGallery photos={request.photos} onRemove={editable ? (p) => void remove(p) : undefined} busy={busy} />
+        {photos.length ? (
+          <PhotoGallery photos={photos} onRemove={editable ? (p) => void remove(p) : undefined} busy={busy} />
         ) : (
-          <p className="text-sm text-slate-600">{t("Photos of the problem help garages give a more accurate offer.")}</p>
+          <p className="text-sm text-slate-600">{emptyText}</p>
         )}
+        {note ? <p className="text-xs text-slate-500">{note}</p> : null}
         {editable ? (
           busy ? (
             <p role="status" className="text-sm text-slate-600">
               {t("Saving photos…")}
             </p>
           ) : (
-            <AddPhotosButton disabled={request.photos.length >= MAX_PHOTOS} onFiles={(files) => void add(files)} />
+            <AddPhotosButton disabled={photos.length >= MAX_PHOTOS} onFiles={(files) => void add(files)} />
           )
-        ) : (
-          <p className="text-xs text-slate-500">{t("Photos are fixed once a garage sends an offer.")}</p>
-        )}
+        ) : null}
       </div>
     </Card>
+  );
+}
+
+/**
+ * The customer's photos on their request. They can be added and removed
+ * only while the request is open and no garage has sent an offer (the
+ * server enforces the same rule).
+ */
+export function RequestPhotos({ request, onChange }: { request: RepairRequest; onChange: (r: RepairRequest) => void }) {
+  const { t } = useTranslation();
+  const editable = request.status === "OPEN" && request.live_quote_count === 0;
+  if (!editable && request.photos.length === 0) return null;
+  return (
+    <PhotosCard
+      photos={request.photos}
+      editable={editable}
+      emptyText={t("Photos of the problem help garages give a more accurate offer.")}
+      note={editable ? undefined : t("Photos are fixed once a garage sends an offer.")}
+      upload={(file) => requestsApi.addPhoto(request.id, file)}
+      onRemove={(photo) => requestsApi.removePhoto(request.id, photo.id)}
+      refresh={async () => onChange(await requestsApi.get(request.id))}
+    />
   );
 }

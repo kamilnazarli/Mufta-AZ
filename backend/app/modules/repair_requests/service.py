@@ -633,7 +633,7 @@ def add_request_photo(
         )
     except StorageError:
         db.rollback()
-        raise _storage_unavailable() from None
+        raise media.storage_unavailable() from None
     try:
         db.commit()
     except Exception:
@@ -706,12 +706,6 @@ def _garage_sees_photos(request: RepairRequest, my_quote: QuotationView | None) 
     if RequestStatus(request.status) is RequestStatus.OPEN:
         return True
     return my_quote is not None and my_quote.status is QuotationStatus.ACCEPTED
-
-
-def _storage_unavailable() -> AppError:
-    return AppError(
-        503, "storage_unavailable", "Photos cannot be saved right now. Please try again later."
-    )
 
 
 def _owned(

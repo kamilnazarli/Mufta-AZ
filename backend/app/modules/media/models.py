@@ -20,7 +20,10 @@ class Attachment(UUIDPrimaryKey, Base):
 
     __tablename__ = "attachments"
     __table_args__ = (
-        CheckConstraint("owner_type IN ('REPAIR_REQUEST')", name="owner_type_valid"),
+        CheckConstraint(
+            "owner_type IN ('REPAIR_REQUEST', 'PROGRESS_UPDATE', 'ADDITIONAL_WORK', 'GARAGE')",
+            name="owner_type_valid",
+        ),
         CheckConstraint(
             "content_type IN ('image/jpeg', 'image/png', 'image/webp')", name="content_type_valid"
         ),

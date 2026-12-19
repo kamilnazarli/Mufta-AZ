@@ -18,10 +18,20 @@ import { useResource } from "@/shared/api/useResource";
 import { useToast } from "@/shared/ui/toastContext";
 
 import { garageWorkApi } from "./api";
-import type { Booking, GarageRepairRequest, ItemKind, PriceType, Quotation, RequestStatus } from "./api";
+import type {
+  Booking,
+  BookingPhotoOwner,
+  GarageRepairRequest,
+  ItemKind,
+  Photo,
+  PriceType,
+  Quotation,
+  RequestStatus,
+} from "./api";
 import { AcceptedOffer, BookingSummary, DisputeCard, ProposalCard, Timeline } from "./BookingDetails";
 import { describeRepairError } from "./errors";
-import { PhotoGallery } from "./photos";
+import { NewPhotoPicker, PhotoGallery } from "./photos";
+import { uploadPhotos } from "./photoRules";
 import { PRICE, previewTotal, QTY } from "./quoteLines";
 import { QuoteCard } from "./RequestDetailPage";
 import { ReceivedReview } from "./ReviewCard";
@@ -482,32 +492,57 @@ export function GarageBookingPage() {
     <Loaded resource={booking}>
       {(b) => (
         <Page title={b.request.title} intro={t("Booking for {{name}}", { name: b.customer_name })} back={{ to: `/garage/${garageId}`, label: t("Workspace") }}>
-          <GarageActions garageId={garageId} booking={b} onChange={booking.set} />
-          <ReceivedReview booking={b} />
-          <DisputeCard booking={b} />
-          <BookingSummary booking={b} audience="garage" />
-          <Timeline booking={b} />
-          {b.proposals.length > 0 ? (
-            <Card title={t("Extra-work proposals")}>
-              <div className="grid gap-3">
-                {b.proposals.map((p) => (
-                  <ProposalCard
-                    key={p.id}
-                    proposal={p}
-                    actions={
-                      p.status === "PENDING" ? (
-                        <WithdrawProposal garageId={garageId} bookingId={b.id} proposalId={p.id} onChange={booking.set} />
-                      ) : undefined
-                    }
-                  />
-                ))}
-              </div>
-            </Card>
-          ) : null}
-          <AcceptedOffer booking={b} />
+          <GarageBookingDetails garageId={garageId} booking={b} onChange={booking.set} />
         </Page>
       )}
     </Loaded>
+  );
+}
+
+function GarageBookingDetails({ garageId, booking: b, onChange }: { garageId: string; booking: Booking; onChange: (b: Booking) => void }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+
+  // Photos change only while they still may (the server enforces the same rule).
+  async function removePhoto(owner: BookingPhotoOwner, ownerId: string, photo: Photo) {
+    try {
+      await garageWorkApi.removePhoto(garageId, b.id, owner, ownerId, photo.id);
+      onChange(await garageWorkApi.booking(garageId, b.id));
+    } catch (err) {
+      toast({ title: t("Photo not removed"), description: describeRepairError(err), tone: "error" });
+    }
+  }
+
+  return (
+    <>
+      <GarageActions garageId={garageId} booking={b} onChange={onChange} />
+      <ReceivedReview booking={b} />
+      <DisputeCard booking={b} />
+      <BookingSummary booking={b} audience="garage" />
+      <Timeline
+        booking={b}
+        onRemovePhoto={b.status === "COMPLETED" ? undefined : (updateId, photo) => void removePhoto("progress", updateId, photo)}
+      />
+      {b.proposals.length > 0 ? (
+        <Card title={t("Extra-work proposals")}>
+          <div className="grid gap-3">
+            {b.proposals.map((p) => (
+              <ProposalCard
+                key={p.id}
+                proposal={p}
+                onRemovePhoto={p.status === "PENDING" ? (photo) => void removePhoto("additional-work", p.id, photo) : undefined}
+                actions={
+                  p.status === "PENDING" ? (
+                    <WithdrawProposal garageId={garageId} bookingId={b.id} proposalId={p.id} onChange={onChange} />
+                  ) : undefined
+                }
+              />
+            ))}
+          </div>
+        </Card>
+      ) : null}
+      <AcceptedOffer booking={b} />
+    </>
   );
 }
 
@@ -547,13 +582,36 @@ function WithdrawProposal({
   );
 }
 
+const PHOTO_LIMIT = N_("You can add at most 10 photos here.");
+
 function GarageActions({ garageId, booking, onChange }: { garageId: string; booking: Booking; onChange: (b: Booking) => void }) {
   const { t } = useTranslation();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [progressPhotos, setProgressPhotos] = useState<File[]>([]);
   const [proposing, setProposing] = useState(false);
+
+  /**
+   * Uploads `files` to the progress update or proposal that `posted` added,
+   * then reloads the booking so the photos show. The record is already saved,
+   * so a failed photo is reported but does not undo it.
+   */
+  async function withPhotos(posted: Booking, owner: BookingPhotoOwner, files: File[]): Promise<Booking> {
+    if (!files.length) return posted;
+    const before = new Set((owner === "progress" ? booking.progress : booking.proposals).map((r) => r.id));
+    const added = (owner === "progress" ? posted.progress : posted.proposals).filter((r) => !before.has(r.id));
+    const target = added[added.length - 1];
+    if (!target) return posted;
+    const failed = await uploadPhotos(
+      (file) => garageWorkApi.addPhoto(garageId, booking.id, owner, target.id, file),
+      files,
+      (problem) => toast({ title: t("Photo not added"), description: problem, tone: "error" }),
+    );
+    if (failed === files.length) return posted;
+    return garageWorkApi.booking(garageId, booking.id).catch(() => posted);
+  }
 
   async function run(action: () => Promise<Booking>, done: string) {
     setBusy(true);
@@ -608,8 +666,14 @@ function GarageActions({ garageId, booking, onChange }: { garageId: string; book
           className="mt-5 grid gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() => garageWorkApi.progress(garageId, booking.id, message), t("Update posted")).then((ok) => {
-              if (ok) setMessage("");
+            void run(
+              async () => withPhotos(await garageWorkApi.progress(garageId, booking.id, message), "progress", progressPhotos),
+              t("Update posted"),
+            ).then((ok) => {
+              if (ok) {
+                setMessage("");
+                setProgressPhotos([]);
+              }
             });
           }}
         >
@@ -620,6 +684,7 @@ function GarageActions({ garageId, booking, onChange }: { garageId: string; book
             value={message}
             onChange={(e) => setMessage(e.target.value)}
           />
+          <NewPhotoPicker files={progressPhotos} onChange={setProgressPhotos} limitMessage={PHOTO_LIMIT} />
           <div>
             <Button type="submit" variant="outline" disabled={busy || !message.trim()}>
               {t("Post update")}
@@ -633,8 +698,11 @@ function GarageActions({ garageId, booking, onChange }: { garageId: string; book
       {proposing ? (
         <ProposalDialog
           onClose={() => setProposing(false)}
-          onSubmit={async (input) => {
-            const ok = await run(() => garageWorkApi.propose(garageId, booking.id, input), t("Proposal sent to the customer"));
+          onSubmit={async (input, photos) => {
+            const ok = await run(
+              async () => withPhotos(await garageWorkApi.propose(garageId, booking.id, input), "additional-work", photos),
+              t("Proposal sent to the customer"),
+            );
             if (ok) setProposing(false);
           }}
           busy={busy}
@@ -652,13 +720,17 @@ function ProposalDialog({
   error,
 }: {
   onClose: () => void;
-  onSubmit: (input: { reason: string; items: { kind: "LABOR" | "PART"; description: string; quantity: string; unit_price: string }[] }) => Promise<void>;
+  onSubmit: (
+    input: { reason: string; items: { kind: "LABOR" | "PART"; description: string; quantity: string; unit_price: string }[] },
+    photos: File[],
+  ) => Promise<void>;
   busy: boolean;
   error: string | null;
 }) {
   const { t } = useTranslation();
   const [reason, setReason] = useState("");
   const [lines, setLines] = useState<Line[]>([newLine("PART")]);
+  const [photos, setPhotos] = useState<File[]>([]);
   const update = (key: number, change: Partial<Line>) =>
     setLines((all) => all.map((l) => (l.key === key ? { ...l, ...change } : l)));
   const preview = previewTotal(lines);
@@ -692,6 +764,7 @@ function ProposalDialog({
           </Button>
         </div>
         <p className="text-sm">{t("Estimated extra: {{amount}}", { amount: preview ? `${preview} AZN` : "—" })}</p>
+        <NewPhotoPicker files={photos} onChange={setPhotos} limitMessage={PHOTO_LIMIT} />
         <FormError message={error} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -700,10 +773,13 @@ function ProposalDialog({
           <Button
             disabled={!valid || busy}
             onClick={() =>
-              void onSubmit({
-                reason,
-                items: lines.map((l) => ({ kind: l.kind === "DIAGNOSTIC" ? "LABOR" : l.kind, description: l.description, quantity: l.quantity, unit_price: l.unit_price })),
-              })
+              void onSubmit(
+                {
+                  reason,
+                  items: lines.map((l) => ({ kind: l.kind === "DIAGNOSTIC" ? "LABOR" : l.kind, description: l.description, quantity: l.quantity, unit_price: l.unit_price })),
+                },
+                photos,
+              )
             }
           >
             {busy ? t("Sending…") : t("Send to customer")}

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Booking, GarageBrief, Quotation, RepairRequest } from "@/features/repairs/api";
+import type { Booking, GarageBrief, Photo, Quotation, RepairRequest } from "@/features/repairs/api";
 import { previewTotal } from "@/features/repairs/quoteLines";
 
 import { apiError, callsTo, fakeApi, json, renderApp, USER } from "./fakeApi";
@@ -105,6 +105,24 @@ function booking(overrides: Partial<Booking> = {}): Booking {
 }
 
 const asUser = (role: typeof USER.role = "CUSTOMER") => ({ "GET /auth/me": () => json({ ...USER, role }) });
+
+const photo = (id: string): Photo => ({
+  id,
+  content_type: "image/jpeg",
+  size_bytes: 1234,
+  width: 640,
+  height: 480,
+  created_at: "2026-12-13T09:00:00Z",
+  url: `/api/v1/attachments/${id}`,
+});
+
+const UPDATE = {
+  id: "u-1",
+  message: "Old pads removed.",
+  author_name: "Usta R.",
+  created_at: "2026-12-13T09:00:00Z",
+  photos: [] as Photo[],
+};
 
 describe("customer requests", () => {
   it("lists requests with how many offers wait", async () => {
@@ -261,6 +279,7 @@ describe("customer booking", () => {
     created_at: "2026-12-13T08:00:00Z",
     decided_at: null,
     decision_note: null,
+    photos: [],
   };
 
   it("asks the customer to approve extra work and shows the server's new total", async () => {
@@ -318,6 +337,92 @@ describe("customer booking", () => {
     fireEvent.click(send);
     await waitFor(() => expect(callsTo(fetchMock, "POST", "/bookings/b-1/dispute")).toHaveLength(1));
     expect(await screen.findByText("A Mufta.az admin is reviewing this.")).toBeInTheDocument();
+  });
+});
+
+describe("booking photos", () => {
+  it("shows progress and extra-work photos to the customer, without remove buttons", async () => {
+    fakeApi({
+      ...asUser(),
+      "GET /bookings/b-1": () =>
+        json(
+          booking({
+            progress: [{ ...UPDATE, photos: [photo("ph-1")] }],
+            proposals: [
+              {
+                id: "p-1",
+                status: "PENDING",
+                reason: "The brake discs are worn too.",
+                items: [{ kind: "PART", description: "Brake disc", quantity: "2.00", unit_price: money("45.00"), line_total: money("90.00") }],
+                labor_total: money("0.00"),
+                parts_total: money("90.00"),
+                total: money("90.00"),
+                created_at: "2026-12-13T10:00:00Z",
+                decided_at: null,
+                decision_note: null,
+                photos: [photo("ph-2")],
+              },
+            ],
+            has_pending_proposal: true,
+          }),
+        ),
+    });
+    renderApp("/bookings/b-1");
+    const images = await screen.findAllByRole("img", { name: "Photo 1" });
+    expect(images.map((i) => i.getAttribute("src")).sort()).toEqual(["/api/v1/attachments/ph-1", "/api/v1/attachments/ph-2"]);
+    expect(screen.queryByRole("button", { name: "Remove photo 1" })).not.toBeInTheDocument();
+  });
+
+  it("posts a progress update, then uploads its photo to the new update", async () => {
+    let current = booking();
+    const fetchMock = fakeApi({
+      ...asUser("GARAGE_STAFF"),
+      "GET /garage/g-1/bookings/b-1": () => json(current),
+      "POST /garage/g-1/bookings/b-1/progress": () => {
+        current = booking({ progress: [UPDATE] });
+        return json(current, 201);
+      },
+      "POST /garage/g-1/bookings/b-1/progress/u-1/photos": () => {
+        current = booking({ progress: [{ ...UPDATE, photos: [photo("ph-1")] }] });
+        return json(photo("ph-1"), 201);
+      },
+    });
+    renderApp("/garage/g-1/bookings/b-1");
+    fireEvent.change(await screen.findByLabelText("Progress update for the customer"), { target: { value: "Old pads removed." } });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!input) throw new Error("no file input");
+    fireEvent.change(input, { target: { files: [new File([new Uint8Array(2048)], "pads.jpg", { type: "image/jpeg" })] } });
+    fireEvent.click(screen.getByRole("button", { name: "Post update" }));
+
+    expect(await screen.findByRole("img", { name: "Photo 1" })).toHaveAttribute("src", "/api/v1/attachments/ph-1");
+    expect(callsTo(fetchMock, "POST", "/garage/g-1/bookings/b-1/progress/u-1/photos")).toHaveLength(1);
+  });
+
+  it("lets the garage remove a progress photo until the booking is completed", async () => {
+    let current = booking({ progress: [{ ...UPDATE, photos: [photo("ph-1")] }] });
+    const fetchMock = fakeApi({
+      ...asUser("GARAGE_STAFF"),
+      "GET /garage/g-1/bookings/b-1": () => json(current),
+      "DELETE /garage/g-1/bookings/b-1/progress/u-1/photos/ph-1": () => {
+        current = booking({ progress: [UPDATE] });
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderApp("/garage/g-1/bookings/b-1");
+    fireEvent.click(await screen.findByRole("button", { name: "Remove photo 1" }));
+    await waitFor(() => expect(screen.queryByRole("img", { name: "Photo 1" })).not.toBeInTheDocument());
+    expect(callsTo(fetchMock, "DELETE", "/garage/g-1/bookings/b-1/progress/u-1/photos/ph-1")).toHaveLength(1);
+  });
+
+  it("shows completed bookings' photos as fixed", async () => {
+    fakeApi({
+      ...asUser("GARAGE_STAFF"),
+      "GET /garage/g-1/bookings/b-1": () =>
+        json(booking({ status: "COMPLETED", progress: [{ ...UPDATE, photos: [photo("ph-1")] }] })),
+    });
+    renderApp("/garage/g-1/bookings/b-1");
+    expect(await screen.findByRole("img", { name: "Photo 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove photo 1" })).not.toBeInTheDocument();
   });
 });
 

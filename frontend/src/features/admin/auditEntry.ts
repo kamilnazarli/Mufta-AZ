@@ -8,6 +8,8 @@ const ACTIONS: Record<string, string> = {
   "garage.suspended": N_("suspended the garage"),
   "garage.services_set": N_("changed the services of"),
   "garage.profile_updated": N_("changed the profile of"),
+  "garage.photo_added": N_("added a photo to"),
+  "garage.photo_removed": N_("removed a photo from"),
   "garage.hours_set": N_("changed the working hours of"),
   "garage.requests_paused": N_("paused new requests for"),
   "garage.requests_resumed": N_("resumed new requests for"),

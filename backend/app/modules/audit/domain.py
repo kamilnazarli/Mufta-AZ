@@ -15,6 +15,9 @@ class AuditAction(StrEnum):
     # Written by the garage's owner from the garage workspace.
     GARAGE_PROFILE_UPDATED = "garage.profile_updated"
     GARAGE_HOURS_SET = "garage.hours_set"
+    GARAGE_PHOTO_ADDED = "garage.photo_added"
+    # Written by the owner, or by an admin (with a reason).
+    GARAGE_PHOTO_REMOVED = "garage.photo_removed"
     GARAGE_REQUESTS_PAUSED = "garage.requests_paused"
     GARAGE_REQUESTS_RESUMED = "garage.requests_resumed"
     USER_DISABLED = "user.disabled"

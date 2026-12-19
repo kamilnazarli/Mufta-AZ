@@ -13,7 +13,6 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
-from starlette.datastructures import UploadFile
 
 from app.core.config import get_settings
 from app.core.errors import AppError
@@ -23,10 +22,10 @@ from app.db.session import get_db
 from app.modules.accounts.dependencies import require_role
 from app.modules.accounts.domain import Role
 from app.modules.accounts.service import CurrentUser
-from app.modules.media.domain import PhotoRejected, process_photo
 from app.modules.media.schemas import PhotoResponse
 from app.modules.media.service import PhotoView
 from app.modules.media.storage import Storage, get_storage
+from app.modules.media.upload import UPLOAD_DESCRIPTION, receive_photo
 from app.modules.repair_requests import service
 from app.modules.repair_requests.domain import ItemInput, QuoteSort, RequestStatus
 from app.modules.repair_requests.schemas import (
@@ -52,8 +51,6 @@ StorageDep = Annotated[Storage, Depends(get_storage)]
 REQUESTS_PER_CUSTOMER = (10, 60 * 60)
 # Photo uploads per customer: several requests' worth of photos an hour.
 PHOTOS_PER_CUSTOMER = (60, 60 * 60)
-# Room for the multipart framing around the file itself.
-MULTIPART_OVERHEAD_BYTES = 64 * 1024
 
 
 @dataclass
@@ -203,9 +200,7 @@ def cancel_request(request_id: uuid.UUID, db: DbDep, user: CustomerDep) -> servi
     status_code=status.HTTP_201_CREATED,
     response_model=PhotoResponse,
     summary="Add a photo while no garage has sent an offer",
-    description="`multipart/form-data` with one file in the `file` field: JPEG, PNG or WebP. "
-    "The type is checked from the image itself. The photo is re-encoded, which removes "
-    "its metadata (including GPS location), and its longer side is capped at 2560 px.",
+    description=UPLOAD_DESCRIPTION,
     responses=_errors(401, 403, 404, 409, 411, 413, 415, 422, 429, 503),
 )
 async def add_photo(
@@ -215,36 +210,8 @@ async def add_photo(
     user: CustomerDep,
     storage: StorageDep,
 ) -> PhotoView:
-    settings = get_settings()
-    limit = settings.max_upload_bytes
-    # Refuse oversized uploads before reading the body.
-    length = request.headers.get("content-length")
-    if length is None or not length.isdigit():
-        raise AppError(411, "length_required", "The upload must state its size.")
-    if int(length) > limit + MULTIPART_OVERHEAD_BYTES:
-        raise _photo_too_large(limit)
     limiter: RateLimiter = request.app.state.repair_request_limiters.photos
-    key = str(user.id)
-    wait = limiter.retry_after(key)
-    if wait is not None:
-        raise AppError(
-            429,
-            "rate_limited",
-            "You have uploaded many photos recently. Please try again later.",
-            headers={"Retry-After": str(wait)},
-        )
-    async with request.form(max_files=1, max_fields=0) as form:
-        upload = form.get("file")
-        if not isinstance(upload, UploadFile):
-            raise AppError(422, "photo_missing", "Choose a photo to upload.")
-        raw = await upload.read(limit + 1)
-    if len(raw) > limit:
-        raise _photo_too_large(limit)
-    try:
-        photo = await run_in_threadpool(process_photo, raw)
-    except PhotoRejected as exc:
-        raise AppError(415, "unsupported_photo", str(exc)) from None
-    limiter.record(key)
+    photo = await receive_photo(request, limiter, str(user.id))
     return await run_in_threadpool(
         service.add_request_photo,
         db,
@@ -252,7 +219,7 @@ async def add_photo(
         customer_id=user.id,
         request_id=request_id,
         photo=photo,
-        max_photos=settings.max_photos_per_request,
+        max_photos=get_settings().max_photos_per_request,
     )
 
 
@@ -269,11 +236,6 @@ def remove_photo(
         db, storage, customer_id=user.id, request_id=request_id, attachment_id=photo_id
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-def _photo_too_large(limit: int) -> AppError:
-    megabytes = limit // (1024 * 1024)
-    return AppError(413, "photo_too_large", f"A photo can be at most {megabytes} MB.")
 
 
 @router.get(

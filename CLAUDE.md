@@ -137,6 +137,14 @@ PostgreSQL is the sole operational relational database for this project.
     proposed; HEIC stays open (D-14). `python-multipart` approved for
     uploads (2026-12-18). Request photos change only while the request
     is open and no garage has sent an offer (owner decision, 2026-12-18).
+    Garage staff add and remove progress photos until the booking is
+    completed, and extra-work photos while the proposal is pending; after
+    that they are fixed evidence (owner decision, 2026-12-19).
+-   Garage photos (owner decision, 2026-12-19; details in `DESIGN.md`
+    §1.1 and §9): only the garage's `OWNER` adds and removes them, at
+    most 10, and the first is the cover. Everyone sees them without
+    logging in while the garage is listed. Admins can remove any, with
+    a reason.
 -   Frontend linting (owner decision, 2026-12-17): ESLint approved as a
     dev dependency with the standard Vite + React + TypeScript plugins
     (`DESIGN.md` §1.1). Until `typescript-eslint` supports TypeScript 7,

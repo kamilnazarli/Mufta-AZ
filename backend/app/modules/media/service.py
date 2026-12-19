@@ -14,6 +14,7 @@ from datetime import datetime
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.core.errors import AppError
 from app.modules.media.domain import OwnerType, ProcessedPhoto
 from app.modules.media.models import Attachment
 from app.modules.media.storage import Storage, StorageError
@@ -131,6 +132,13 @@ def discard_file(storage: Storage, key: str) -> None:
         storage.delete(key)
     except StorageError:
         logger.warning("could not delete stored file %s; it is no longer referenced", key)
+
+
+def storage_unavailable() -> AppError:
+    """The error an owning module raises when saving a photo hit StorageError."""
+    return AppError(
+        503, "storage_unavailable", "Photos cannot be saved right now. Please try again later."
+    )
 
 
 def get_file(db: Session, attachment_id: uuid.UUID) -> StoredFile | None:

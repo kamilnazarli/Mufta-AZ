@@ -20,6 +20,7 @@ from app.modules.accounts import admin as accounts_admin
 from app.modules.accounts import service as accounts
 from app.modules.audit import service as audit
 from app.modules.audit.domain import AuditAction, AuditEntity
+from app.modules.garages import workspace
 from app.modules.garages.demo_data import PHOTO_DIR, DemoGarage
 from app.modules.garages.domain import (
     CATEGORY_POSITION_MAX,
@@ -37,6 +38,10 @@ from app.modules.garages.models import (
     GarageWorkingHours,
     ServiceCategory,
 )
+from app.modules.media import service as media
+from app.modules.media.domain import OwnerType
+from app.modules.media.service import PhotoView
+from app.modules.media.storage import Storage
 
 # A fresh slug is tried this many times when concurrent creates collide.
 _SLUG_ATTEMPTS = 3
@@ -277,6 +282,27 @@ def set_services_by_id(
     db.commit()
 
 
+def remove_photo(
+    db: Session,
+    storage: Storage,
+    *,
+    garage_id: uuid.UUID,
+    photo_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    reason: str,
+) -> None:
+    """Remove any garage's uploaded photo for good, with the admin's reason."""
+    garage = db.scalars(
+        select(Garage).where(Garage.id == garage_id).with_for_update()
+    ).one_or_none()
+    if garage is None:
+        db.rollback()
+        raise _garage_not_found()
+    workspace.delete_photo(
+        db, storage, garage=garage, photo_id=photo_id, actor_id=actor_id, reason=reason
+    )
+
+
 # --- Admin screens: reading ---------------------------------------------------------
 
 
@@ -307,6 +333,7 @@ class AdminGarageView:
     created_at: datetime
     category_codes: list[str]
     members: list[AdminMemberView]
+    photos: list[PhotoView]  # uploaded ones, cover first
 
 
 def list_garages(
@@ -369,6 +396,7 @@ def _admin_views(db: Session, garages: list[Garage]) -> list[AdminGarageView]:
             .order_by(GarageMembership.role, GarageMembership.user_id)
         ):
             members[garage_id].append((user_id, role))
+    photos = media.photos_of(db, OwnerType.GARAGE, ids)
     names = accounts_admin.full_names(db, [u for rows in members.values() for u, _ in rows])
     return [
         AdminGarageView(
@@ -393,6 +421,7 @@ def _admin_views(db: Session, garages: list[Garage]) -> list[AdminGarageView]:
                 AdminMemberView(user_id=u, full_name=names.get(u, ""), role=MembershipRole(r))
                 for u, r in members[g.id]
             ],
+            photos=photos.get(g.id, []),
         )
         for g in garages
     ]

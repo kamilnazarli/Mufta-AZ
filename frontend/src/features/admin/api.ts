@@ -1,5 +1,6 @@
 import { apiGet, apiPatch, apiPost, apiPut } from "@/shared/api/client";
 import type { Page } from "@/features/garages/api";
+import type { Photo } from "@/features/repairs/api";
 
 type Options = { signal?: AbortSignal };
 
@@ -46,6 +47,7 @@ export type AdminGarage = {
   created_at: string;
   category_codes: string[];
   members: { user_id: string; full_name: string; role: string }[];
+  photos: Photo[];
 };
 
 export type NewGarage = {
@@ -89,6 +91,8 @@ export const adminGaragesApi = {
   create: (body: NewGarage) => apiPost<AdminGarage>("/admin/garages", body),
   verify: (id: string) => apiPost<AdminGarage>(`${garagePath(id)}/verify`),
   suspend: (id: string, reason: string) => apiPost<AdminGarage>(`${garagePath(id)}/suspend`, { reason }),
+  removePhoto: (id: string, photoId: string, reason: string) =>
+    apiPost<AdminGarage>(`${garagePath(id)}/photos/${encodeURIComponent(photoId)}/remove`, { reason }),
   setServices: (id: string, categoryCodes: string[], radiusKm: number) =>
     apiPut<AdminGarage>(`${garagePath(id)}/services`, { category_codes: categoryCodes, service_radius_km: radiusKm }),
 };

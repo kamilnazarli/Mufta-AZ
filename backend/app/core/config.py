@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     s3_secret_access_key: SecretStr | None = None
     # Upload limits (DESIGN.md §9, proposed until the owner reviews the feature).
     max_upload_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
+    # Per repair request, progress update, extra-work proposal and garage.
     max_photos_per_request: int = Field(default=10, ge=1, le=50)
 
     # --- Email (password reset and email verification) ---

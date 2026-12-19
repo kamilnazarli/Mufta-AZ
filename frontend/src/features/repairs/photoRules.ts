@@ -4,7 +4,6 @@
  */
 import { N_ } from "@/i18n";
 
-import { requestsApi } from "./api";
 import { describeRepairError } from "./errors";
 
 export const MAX_PHOTOS = 10;
@@ -25,10 +24,14 @@ export function photoProblem(file: File): string | null {
  * Uploads photos one by one. Resolves with how many failed; the first
  * failure's message is shown and the rest are not tried.
  */
-export async function uploadPhotos(requestId: string, files: File[], onError: (message: string) => void): Promise<number> {
+export async function uploadPhotos(
+  upload: (file: File) => Promise<unknown>,
+  files: File[],
+  onError: (message: string) => void,
+): Promise<number> {
   for (const [index, file] of files.entries()) {
     try {
-      await requestsApi.addPhoto(requestId, file);
+      await upload(file);
     } catch (err) {
       onError(describeRepairError(err));
       return files.length - index;

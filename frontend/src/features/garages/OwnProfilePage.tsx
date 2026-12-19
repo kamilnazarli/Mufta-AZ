@@ -7,6 +7,7 @@ import { N_ } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { FormError, FormField } from "@/features/accounts/FormField";
 import { describeRepairError } from "@/features/repairs/errors";
+import { PhotosCard } from "@/features/repairs/photos";
 import { Card, Loaded, Page, TextAreaField } from "@/features/repairs/ui";
 import { ApiError } from "@/shared/api/client";
 import { i18n } from "@/i18n";
@@ -25,6 +26,8 @@ const WEBSITE = /^https?:\/\/[^\s/?#]+\.\S+$/;
 const PRICE = /^\d+(\.\d{1,2})?$/;
 const PRICE_MAX = 100_000;
 const DESCRIPTION_MAX = 2000;
+
+const PHOTO_LIMIT = N_("You can add at most 10 photos here.");
 
 const MESSAGES: Record<string, string> = {
   owner_only: N_("Only the garage's owner can change its profile."),
@@ -75,6 +78,16 @@ function ProfileEditor({ initial }: { initial: OwnProfile }) {
       )}
       <RequestsCard profile={profile} onSaved={setProfile} />
       <AboutCard profile={profile} onSaved={setProfile} />
+      <PhotosCard
+        photos={profile.photos}
+        editable={profile.can_edit}
+        emptyText={t("Photos of your workshop help customers choose your garage.")}
+        note={t("Everyone can see these photos on your public page. The first photo is the cover in search results.")}
+        limitMessage={PHOTO_LIMIT}
+        upload={(file) => ownProfileApi.addPhoto(id, file)}
+        onRemove={(photo) => ownProfileApi.removePhoto(id, photo.id)}
+        refresh={async () => setProfile(await ownProfileApi.get(id))}
+      />
       <HoursCard profile={profile} onSaved={setProfile} />
       <ServicesCard profile={profile} onSaved={setProfile} />
     </Page>

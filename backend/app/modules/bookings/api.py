@@ -6,14 +6,17 @@
 """
 
 import uuid
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.pagination import Page, PageParamsDep
+from app.core.rate_limit import RateLimiter
 from app.db.session import get_db
 from app.modules.accounts.dependencies import require_role
 from app.modules.accounts.domain import Role
@@ -33,6 +36,11 @@ from app.modules.bookings.schemas import (
     StatusChange,
 )
 from app.modules.bookings.service import BookingView, ProposalItemInput
+from app.modules.media.domain import OwnerType
+from app.modules.media.schemas import PhotoResponse
+from app.modules.media.service import PhotoView
+from app.modules.media.storage import Storage, get_storage
+from app.modules.media.upload import UPLOAD_DESCRIPTION, receive_photo
 
 accept_router = APIRouter(prefix="/repair-requests", tags=["bookings"])
 router = APIRouter(prefix="/bookings", tags=["bookings"])
@@ -43,6 +51,16 @@ DbDep = Annotated[Session, Depends(get_db)]
 CustomerDep = Annotated[CurrentUser, Depends(require_role(Role.CUSTOMER))]
 GarageStaffDep = Annotated[CurrentUser, Depends(require_role(Role.GARAGE_STAFF))]
 AdminDep = Annotated[CurrentUser, Depends(require_role(Role.ADMIN))]
+StorageDep = Annotated[Storage, Depends(get_storage)]
+
+# Photo uploads per garage user: a busy day of progress photos within an hour.
+PHOTOS_PER_GARAGE_USER = (120, 60 * 60)
+
+
+@dataclass
+class BookingLimiters:
+    photos: RateLimiter = field(default_factory=lambda: RateLimiter(*PHOTOS_PER_GARAGE_USER))
+
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
     401: {"description": "Not logged in"},
@@ -55,7 +73,15 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
         "`proposal_pending`, `proposal_already_decided`, `dispute_exists`, "
         "`dispute_resolved`, `booking_closed`"
     },
-    422: {"description": "Invalid input, `invalid_appointment` or `total_not_positive`"},
+    411: {"description": "The upload has no Content-Length (`length_required`)"},
+    413: {"description": "The photo is larger than the limit (`photo_too_large`)"},
+    415: {"description": "Not a readable JPEG, PNG or WebP photo (`unsupported_photo`)"},
+    422: {
+        "description": "Invalid input, `invalid_appointment`, `total_not_positive`, "
+        "`too_many_photos` or `photo_missing`"
+    },
+    429: {"description": "Too many uploads (`rate_limited`); see Retry-After"},
+    503: {"description": "Photo storage is unavailable (`storage_unavailable`)"},
 }
 
 
@@ -400,6 +426,153 @@ def withdraw_proposal(
         now=_now(),
         auto_days=_days(),
     )
+
+
+# Photos on progress updates and extra-work proposals (DESIGN.md §9). Added and
+# removed while the booking is not completed (progress) or the proposal is pending.
+
+_PHOTO_ERRORS = _errors(401, 403, 404, 409, 411, 413, 415, 422, 429, 503)
+
+
+async def _add_photo(
+    request: Request,
+    db: Session,
+    user: CurrentUser,
+    storage: Storage,
+    *,
+    garage_id: uuid.UUID,
+    booking_id: uuid.UUID,
+    owner_type: OwnerType,
+    owner_id: uuid.UUID,
+) -> PhotoView:
+    limiter: RateLimiter = request.app.state.booking_limiters.photos
+    photo = await receive_photo(request, limiter, str(user.id))
+    return await run_in_threadpool(
+        service.add_booking_photo,
+        db,
+        storage,
+        user_id=user.id,
+        garage_id=garage_id,
+        booking_id=booking_id,
+        owner_type=owner_type,
+        owner_id=owner_id,
+        photo=photo,
+        max_photos=get_settings().max_photos_per_request,
+    )
+
+
+@garage_router.post(
+    "/{booking_id}/progress/{update_id}/photos",
+    status_code=status.HTTP_201_CREATED,
+    response_model=PhotoResponse,
+    summary="Add a photo to a progress update (until the booking is completed)",
+    description=UPLOAD_DESCRIPTION,
+    responses=_PHOTO_ERRORS,
+)
+async def add_progress_photo(
+    garage_id: uuid.UUID,
+    booking_id: uuid.UUID,
+    update_id: uuid.UUID,
+    request: Request,
+    db: DbDep,
+    user: GarageStaffDep,
+    storage: StorageDep,
+) -> PhotoView:
+    return await _add_photo(
+        request,
+        db,
+        user,
+        storage,
+        garage_id=garage_id,
+        booking_id=booking_id,
+        owner_type=OwnerType.PROGRESS_UPDATE,
+        owner_id=update_id,
+    )
+
+
+@garage_router.delete(
+    "/{booking_id}/progress/{update_id}/photos/{photo_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Remove a progress photo (until the booking is completed)",
+    responses=_errors(401, 403, 404, 409),
+)
+def remove_progress_photo(
+    garage_id: uuid.UUID,
+    booking_id: uuid.UUID,
+    update_id: uuid.UUID,
+    photo_id: uuid.UUID,
+    db: DbDep,
+    user: GarageStaffDep,
+    storage: StorageDep,
+) -> Response:
+    service.remove_booking_photo(
+        db,
+        storage,
+        user_id=user.id,
+        garage_id=garage_id,
+        booking_id=booking_id,
+        owner_type=OwnerType.PROGRESS_UPDATE,
+        owner_id=update_id,
+        attachment_id=photo_id,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@garage_router.post(
+    "/{booking_id}/additional-work/{proposal_id}/photos",
+    status_code=status.HTTP_201_CREATED,
+    response_model=PhotoResponse,
+    summary="Add a photo to an extra-work proposal the customer has not answered",
+    description=UPLOAD_DESCRIPTION,
+    responses=_PHOTO_ERRORS,
+)
+async def add_proposal_photo(
+    garage_id: uuid.UUID,
+    booking_id: uuid.UUID,
+    proposal_id: uuid.UUID,
+    request: Request,
+    db: DbDep,
+    user: GarageStaffDep,
+    storage: StorageDep,
+) -> PhotoView:
+    return await _add_photo(
+        request,
+        db,
+        user,
+        storage,
+        garage_id=garage_id,
+        booking_id=booking_id,
+        owner_type=OwnerType.ADDITIONAL_WORK,
+        owner_id=proposal_id,
+    )
+
+
+@garage_router.delete(
+    "/{booking_id}/additional-work/{proposal_id}/photos/{photo_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Remove a photo from an extra-work proposal the customer has not answered",
+    responses=_errors(401, 403, 404, 409),
+)
+def remove_proposal_photo(
+    garage_id: uuid.UUID,
+    booking_id: uuid.UUID,
+    proposal_id: uuid.UUID,
+    photo_id: uuid.UUID,
+    db: DbDep,
+    user: GarageStaffDep,
+    storage: StorageDep,
+) -> Response:
+    service.remove_booking_photo(
+        db,
+        storage,
+        user_id=user.id,
+        garage_id=garage_id,
+        booking_id=booking_id,
+        owner_type=OwnerType.ADDITIONAL_WORK,
+        owner_id=proposal_id,
+        attachment_id=photo_id,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # --- Admin ----------------------------------------------------------------------------------

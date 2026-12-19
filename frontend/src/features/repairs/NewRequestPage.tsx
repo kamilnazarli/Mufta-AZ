@@ -108,7 +108,7 @@ export function NewRequestPage() {
         garage_ids: chosen,
       });
       // The request exists now: a photo that fails is reported, and can be added again on the request page.
-      const failed = await uploadPhotos(created.id, photos, (message) =>
+      const failed = await uploadPhotos((file) => requestsApi.addPhoto(created.id, file), photos, (message) =>
         toast({ title: t("Photo not added"), description: message, tone: "error" }),
       );
       toast({

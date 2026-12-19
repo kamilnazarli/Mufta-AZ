@@ -150,7 +150,7 @@ class GaragePhoto(UUIDPrimaryKey, Base):
     garage_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("garages.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    # Static demo assets for now; uploaded photos come with the storage decision.
+    # Static demo images only; photos a real garage uploads are `attachments`.
     url: Mapped[str] = mapped_column(String(500), nullable=False)
     alt: Mapped[str] = mapped_column(String(200), nullable=False)
     position: Mapped[int] = mapped_column(SmallInteger, nullable=False)

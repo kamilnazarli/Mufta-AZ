@@ -411,7 +411,8 @@ def test_admin_created_accounts_start_verified(api_client: TestClient) -> None:
 
 
 def _settings(**values: Any) -> Settings:
-    return Settings(database_url="postgresql+psycopg://unused", **values)
+    # _env_file=None: a developer's own .env (with real SMTP settings) must not leak in.
+    return Settings(_env_file=None, database_url="postgresql+psycopg://unused", **values)
 
 
 def test_console_sender_is_refused_outside_local_and_ci() -> None:

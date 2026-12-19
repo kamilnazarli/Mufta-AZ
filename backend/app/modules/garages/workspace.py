@@ -3,7 +3,8 @@
 Owner decision (2026-12-16): the garage's OWNER edits the description and
 public contacts, working hours, services with starting prices and service
 radius, and pauses or resumes new requests. Name, address and map location
-stay with the admin. STAFF members can read the profile but not change it.
+stay with the admin. The OWNER also adds and removes photos (2026-12-19).
+STAFF members can read the profile but not change it.
 
 Every change is one transaction and is written to the audit log, only when
 something changed.
@@ -25,6 +26,10 @@ from app.modules.garages import repository
 from app.modules.garages.domain import MembershipRole
 from app.modules.garages.models import Garage, GarageService, GarageWorkingHours, ServiceCategory
 from app.modules.garages.service import CategoryView, HoursView, ServicePriceView
+from app.modules.media import service as media
+from app.modules.media.domain import OwnerType, ProcessedPhoto
+from app.modules.media.service import PhotoView
+from app.modules.media.storage import Storage, StorageError
 
 SERVICE_RADIUS_MAX_KM = Decimal(500)
 
@@ -47,6 +52,7 @@ class OwnProfileView:
     service_radius_km: Decimal
     services: list[ServicePriceView]
     working_hours: list[HoursView]
+    photos: list[PhotoView]
     my_role: str
     can_edit: bool
 
@@ -246,6 +252,93 @@ def set_services(
     return _view(db, garage, MembershipRole.OWNER)
 
 
+def add_photo(
+    db: Session,
+    storage: Storage,
+    *,
+    user_id: uuid.UUID,
+    garage_id: uuid.UUID,
+    photo: ProcessedPhoto,
+    max_photos: int,
+) -> PhotoView:
+    """Add a public photo; the garage's oldest photo is its cover."""
+    garage = _owned_garage(db, user_id, garage_id)
+    if media.count_photos(db, OwnerType.GARAGE, garage.id) >= max_photos:
+        db.rollback()
+        raise AppError(422, "too_many_photos", f"You can add at most {max_photos} photos here.")
+    try:
+        view, key = media.store_photo(
+            db,
+            storage,
+            owner_type=OwnerType.GARAGE,
+            owner_id=garage.id,
+            uploaded_by=user_id,
+            photo=photo,
+        )
+    except StorageError:
+        db.rollback()
+        raise media.storage_unavailable() from None
+    try:
+        audit.record(
+            db,
+            actor_id=user_id,
+            action=AuditAction.GARAGE_PHOTO_ADDED,
+            entity_type=AuditEntity.GARAGE,
+            entity_id=garage.id,
+            details={"name": garage.name, "photo_id": str(view.id)},
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        media.discard_file(storage, key)
+        raise
+    return view
+
+
+def remove_photo(
+    db: Session,
+    storage: Storage,
+    *,
+    user_id: uuid.UUID,
+    garage_id: uuid.UUID,
+    photo_id: uuid.UUID,
+) -> None:
+    garage = _owned_garage(db, user_id, garage_id)
+    delete_photo(db, storage, garage=garage, photo_id=photo_id, actor_id=user_id, reason=None)
+
+
+def delete_photo(
+    db: Session,
+    storage: Storage,
+    *,
+    garage: Garage,
+    photo_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    reason: str | None,
+) -> None:
+    """Delete one uploaded photo and commit, for the owner and for admins (`admin.remove_photo`).
+    The caller has checked access and locked the garage."""
+    key = media.remove_photo(
+        db, owner_type=OwnerType.GARAGE, owner_id=garage.id, attachment_id=photo_id
+    )
+    if key is None:
+        db.rollback()
+        raise AppError(404, "not_found", "Photo not found.")
+    details = {"name": garage.name, "photo_id": str(photo_id)}
+    if reason:
+        details["reason"] = reason
+    audit.record(
+        db,
+        actor_id=actor_id,
+        action=AuditAction.GARAGE_PHOTO_REMOVED,
+        entity_type=AuditEntity.GARAGE,
+        entity_id=garage.id,
+        details=details,
+    )
+    db.commit()
+    media.discard_file(storage, key)
+
+
 # --- helpers -----------------------------------------------------------------------
 
 
@@ -291,6 +384,7 @@ def _view(db: Session, garage: Garage, role: MembershipRole) -> OwnProfileView:
             for _, c, price in services
         ],
         working_hours=[HoursView(h.weekday, h.opens_at, h.closes_at) for h in hours],
+        photos=media.photos_of(db, OwnerType.GARAGE, [garage.id]).get(garage.id, []),
         my_role=role.value,
         can_edit=role is MembershipRole.OWNER,
     )

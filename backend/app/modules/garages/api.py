@@ -12,6 +12,7 @@ from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -39,6 +40,7 @@ from app.modules.garages.schemas import (
     MembershipResponse,
     OwnProfileResponse,
     QuestionResponse,
+    RemoveGaragePhotoRequest,
     ReviewResponse,
     ServiceCategoryResponse,
     SetOwnServicesRequest,
@@ -48,6 +50,10 @@ from app.modules.garages.schemas import (
     UpdateCategoryRequest,
     UpdateOwnProfileRequest,
 )
+from app.modules.media.schemas import PhotoResponse
+from app.modules.media.service import PhotoView
+from app.modules.media.storage import Storage, get_storage
+from app.modules.media.upload import UPLOAD_DESCRIPTION, receive_photo
 from app.modules.repair_requests import service as repair_requests
 
 router = APIRouter(prefix="/garages", tags=["garages"])
@@ -61,14 +67,17 @@ workspace_router = APIRouter(prefix="/garage/{garage_id}", tags=["garage workspa
 DbDep = Annotated[Session, Depends(get_db)]
 GarageStaffDep = Annotated[CurrentUser, Depends(require_role(Role.GARAGE_STAFF))]
 AdminDep = Annotated[CurrentUser, Depends(require_role(Role.ADMIN))]
+StorageDep = Annotated[Storage, Depends(get_storage)]
 
 # Questions per user: enough for real use, too few for spamming garages.
 QUESTIONS_PER_USER = (10, 60 * 60)
+PHOTOS_PER_USER = (60, 60 * 60)
 
 
 @dataclass
 class GarageLimiters:
     questions: RateLimiter = field(default_factory=lambda: RateLimiter(*QUESTIONS_PER_USER))
+    photos: RateLimiter = field(default_factory=lambda: RateLimiter(*PHOTOS_PER_USER))
 
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
@@ -514,6 +523,31 @@ def admin_set_services(
     return admin.get_garage(db, garage_id=garage_id)
 
 
+@admin_garages_router.post(
+    "/{garage_id}/photos/{photo_id}/remove",
+    response_model=AdminGarageResponse,
+    summary="Remove a garage's photo for good, with a reason",
+    responses={**_ADMIN_ERRORS, 404: {"description": "No such garage or photo"}},
+)
+def admin_remove_photo(
+    garage_id: uuid.UUID,
+    photo_id: uuid.UUID,
+    body: RemoveGaragePhotoRequest,
+    db: DbDep,
+    user: AdminDep,
+    storage: StorageDep,
+) -> admin.AdminGarageView:
+    admin.remove_photo(
+        db,
+        storage,
+        garage_id=garage_id,
+        photo_id=photo_id,
+        actor_id=user.id,
+        reason=body.reason,
+    )
+    return admin.get_garage(db, garage_id=garage_id)
+
+
 # --- Service categories (admin) -------------------------------------------------------
 
 _NO_CATEGORY: dict[int | str, dict[str, Any]] = {404: {"description": "No such category"}}
@@ -708,3 +742,48 @@ def set_own_services(
         ],
         service_radius_km=Decimal(str(round(body.service_radius_km, 1))),
     )
+
+
+@workspace_router.post(
+    "/photos",
+    status_code=status.HTTP_201_CREATED,
+    response_model=PhotoResponse,
+    summary="Add a public photo of the garage",
+    description="Owner only. The oldest photo is the cover. " + UPLOAD_DESCRIPTION,
+    responses={
+        **_WORKSPACE_ERRORS,
+        411: {"description": "The upload does not state its size (`length_required`)"},
+        413: {"description": "The photo is too large (`photo_too_large`)"},
+        415: {"description": "Not a JPEG, PNG or WebP photo (`unsupported_photo`)"},
+        422: {"description": "`too_many_photos` or `photo_missing`"},
+        429: {"description": "Too many uploads (`rate_limited`); see Retry-After"},
+        503: {"description": "Photo storage is unavailable (`storage_unavailable`)"},
+    },
+)
+async def add_own_photo(
+    garage_id: uuid.UUID, request: Request, db: DbDep, user: GarageStaffDep, storage: StorageDep
+) -> PhotoView:
+    limiter: RateLimiter = request.app.state.garage_limiters.photos
+    photo = await receive_photo(request, limiter, str(user.id))
+    return await run_in_threadpool(
+        workspace.add_photo,
+        db,
+        storage,
+        user_id=user.id,
+        garage_id=garage_id,
+        photo=photo,
+        max_photos=get_settings().max_photos_per_request,
+    )
+
+
+@workspace_router.delete(
+    "/photos/{photo_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Remove a photo of the garage",
+    description="Owner only.",
+    responses=_WORKSPACE_ERRORS,
+)
+def remove_own_photo(
+    garage_id: uuid.UUID, photo_id: uuid.UUID, db: DbDep, user: GarageStaffDep, storage: StorageDep
+) -> None:
+    workspace.remove_photo(db, storage, user_id=user.id, garage_id=garage_id, photo_id=photo_id)

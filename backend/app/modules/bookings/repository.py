@@ -119,6 +119,10 @@ def progress_of(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, list[Progr
     return result
 
 
+def get_progress(db: Session, update_id: uuid.UUID) -> ProgressUpdate | None:
+    return db.get(ProgressUpdate, update_id)
+
+
 def proposals_of(
     db: Session, ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, list[AdditionalWorkProposal]]:

@@ -10,6 +10,8 @@ import { garagesApi } from "@/features/garages/api";
 import type { ServiceCategory } from "@/features/garages/api";
 import { formatDate } from "@/features/garages/format";
 import { usePagedList } from "@/features/garages/usePagedList";
+import type { Photo } from "@/features/repairs/api";
+import { PhotoGallery } from "@/features/repairs/photos";
 import { Card, Detail, Empty, Loaded, Page, SelectField, TextAreaField } from "@/features/repairs/ui";
 import { useResource } from "@/shared/api/useResource";
 import { inAzerbaijan } from "@/shared/map/azerbaijan";
@@ -305,6 +307,7 @@ function GarageDetails({ garage, onChange }: { garage: AdminGarage; onChange: (g
   const { t } = useTranslation();
   const toast = useToast();
   const [suspending, setSuspending] = useState(false);
+  const [removing, setRemoving] = useState<Photo | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Changing the key reloads the history after an action.
@@ -395,10 +398,29 @@ function GarageDetails({ garage, onChange }: { garage: AdminGarage; onChange: (g
 
       <ServicesCard garage={garage} onSaved={(g) => changed(g, t("Services saved"))} />
 
+      <Card title={t("Photos")}>
+        {garage.photos.length ? (
+          <PhotoGallery photos={garage.photos} onRemove={setRemoving} />
+        ) : (
+          <p className="text-slate-600">{t("No photos yet")}</p>
+        )}
+      </Card>
+
       <Card title={t("History")}>
         <AuditHistory key={historyKey} entityId={garage.id} />
       </Card>
 
+      <ReasonDialog
+        open={removing !== null}
+        onOpenChange={(open) => (open ? undefined : setRemoving(null))}
+        title={t("Remove this photo?")}
+        description={t("It is deleted for good and disappears from the garage's public page.")}
+        confirmLabel={t("Remove photo")}
+        busyLabel={t("Removing…")}
+        onConfirm={async (reason) => {
+          if (removing) changed(await adminGaragesApi.removePhoto(garage.id, removing.id, reason), t("Photo removed"));
+        }}
+      />
       <ReasonDialog
         open={suspending}
         onOpenChange={setSuspending}

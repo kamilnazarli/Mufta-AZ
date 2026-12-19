@@ -584,7 +584,6 @@
   "Problem": "Problem",
   "Problem reported": "Problem bildirildi",
   "Profile saved": "Profil yadda saxlanıldı",
-  "Progress photos are coming in a later release.": "Gedişat fotoları növbəti versiyalarda əlavə olunacaq.",
   "Progress update": "Gedişat yeniliyi",
   "Progress update for the customer": "Müştəri üçün gedişat yeniliyi",
   "Proposal sent to the customer": "Təklif müştəriyə göndərildi",
@@ -967,6 +966,7 @@
   "This photo is too large. Each photo can be at most 10 MB.": "Bu foto çox böyükdür. Hər foto ən çoxu 10 MB ola bilər.",
   "This file is not a JPEG, PNG or WebP photo.": "Bu fayl JPEG, PNG və ya WebP foto deyil.",
   "A request can have at most 10 photos.": "Bir sorğuda ən çoxu 10 foto ola bilər.",
+  "You can add at most 10 photos here.": "Buraya ən çoxu 10 foto əlavə edə bilərsiniz.",
   "Choose a photo to upload.": "Yükləmək üçün foto seçin.",
   "The photo could not be sent. Please try again.": "Foto göndərilə bilmədi. Yenidən cəhd edin.",
   "Photos cannot be saved right now. Please try again later.": "Fotolar hazırda saxlanıla bilmir. Bir az sonra yenidən cəhd edin.",
@@ -1007,5 +1007,13 @@
   "Thank you. Your email address is confirmed.": "Təşəkkür edirik. E-poçt ünvanınız təsdiqləndi.",
   "Go to your account": "Hesabınıza keçin",
   "Log in and open your account page to get a new confirmation link.": "Yeni təsdiq linki almaq üçün daxil olun və hesab səhifənizi açın.",
-  "Your email is already confirmed.": "E-poçtunuz artıq təsdiqlənib."
+  "Your email is already confirmed.": "E-poçtunuz artıq təsdiqlənib.",
+  "Photos of your workshop help customers choose your garage.": "Emalatxananızın fotoları müştərilərə servisinizi seçməyə kömək edir.",
+  "Everyone can see these photos on your public page. The first photo is the cover in search results.": "Bu fotoları ictimai səhifənizdə hamı görür. Birinci foto axtarış nəticələrində əsas foto kimi göstərilir.",
+  "Remove this photo?": "Bu foto silinsin?",
+  "It is deleted for good and disappears from the garage's public page.": "Foto həmişəlik silinir və servisin ictimai səhifəsindən yox olur.",
+  "Remove photo": "Fotonu sil",
+  "Photo removed": "Foto silindi",
+  "added a photo to": "foto əlavə etdi:",
+  "removed a photo from": "fotonu sildi:"
 }

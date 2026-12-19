@@ -24,6 +24,9 @@ _FORMATS = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
 
 class OwnerType(StrEnum):
     REPAIR_REQUEST = "REPAIR_REQUEST"
+    PROGRESS_UPDATE = "PROGRESS_UPDATE"
+    ADDITIONAL_WORK = "ADDITIONAL_WORK"
+    GARAGE = "GARAGE"
 
 
 class PhotoRejected(Exception):

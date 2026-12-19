@@ -31,13 +31,14 @@ from app.modules.garages.domain import (
 )
 from app.modules.garages.models import (
     Garage,
-    GaragePhoto,
     GarageQuestion,
     GarageReview,
     GarageWorkingHours,
     ServiceCategory,
 )
 from app.modules.garages.repository import GarageRow, ListQuery
+from app.modules.media import service as media
+from app.modules.media.domain import OwnerType
 
 # --- Views (no ORM objects leave this module) ---------------------------------
 
@@ -221,7 +222,7 @@ def get_profile(
         raise _garage_not_found()
     garage = row.garage
     services = repository.services_of(db, [garage.id])
-    photos = repository.photos_of(db, [garage.id])
+    photos = _photos(db, [garage])[garage.id]
     hours = repository.hours_of(db, [garage.id])
     card = _card(row, services=[s for _, s, _ in services], photos=photos, hours=hours, now=now)
     breakdown = repository.rating_breakdown(db, garage.id)
@@ -231,7 +232,7 @@ def get_profile(
         email=garage.email,
         website=garage.website,
         is_accepting_requests=garage.is_accepting_requests,
-        photos=[PhotoView(p.url, p.alt) for p in photos],
+        photos=photos,
         service_prices=[ServicePriceView(_category(c), price) for _, c, price in services],
         working_hours=[HoursView(h.weekday, h.opens_at, h.closes_at) for h in hours],
         rating_breakdown={stars: breakdown.get(stars, 0) for stars in range(1, 6)},
@@ -495,6 +496,21 @@ def member_role(db: Session, *, user_id: uuid.UUID, garage_id: uuid.UUID) -> Mem
     return MembershipRole(role) if role is not None else None
 
 
+def can_view_garage_photos(
+    db: Session,
+    *,
+    user_id: uuid.UUID | None,
+    is_admin: bool,
+    garage_id: uuid.UUID,
+    include_demo: bool,
+) -> bool:
+    """Who may open a garage's uploaded photo (DESIGN.md §9): everyone while the
+    garage is listed; otherwise only its members and admins."""
+    if is_admin or repository.get_visible(db, include_demo=include_demo, garage_id=garage_id):
+        return True
+    return user_id is not None and member_role(db, user_id=user_id, garage_id=garage_id) is not None
+
+
 def member_garage_ids(db: Session, user_id: uuid.UUID) -> list[uuid.UUID]:
     """The garages the user works for."""
     return repository.garage_ids_of_member(db, user_id)
@@ -544,9 +560,7 @@ def _cards(db: Session, rows: list[GarageRow], now: datetime) -> list[GarageCard
     services: dict[uuid.UUID, list[ServiceCategory]] = defaultdict(list)
     for garage_id, category, _ in repository.services_of(db, ids):
         services[garage_id].append(category)
-    photos: dict[uuid.UUID, list[GaragePhoto]] = defaultdict(list)
-    for photo in repository.photos_of(db, ids):
-        photos[photo.garage_id].append(photo)
+    photos = _photos(db, [row.garage for row in rows])
     hours: dict[uuid.UUID, list[GarageWorkingHours]] = defaultdict(list)
     for slot in repository.hours_of(db, ids):
         hours[slot.garage_id].append(slot)
@@ -562,16 +576,27 @@ def _cards(db: Session, rows: list[GarageRow], now: datetime) -> list[GarageCard
     ]
 
 
+def _photos(db: Session, garages: Sequence[Garage]) -> dict[uuid.UUID, list[PhotoView]]:
+    """Each garage's photos, cover first: demo images, then uploads, oldest first."""
+    ids = [garage.id for garage in garages]
+    photos: dict[uuid.UUID, list[PhotoView]] = defaultdict(list)
+    for row in repository.photos_of(db, ids):
+        photos[row.garage_id].append(PhotoView(row.url, row.alt))
+    uploaded = media.photos_of(db, OwnerType.GARAGE, ids)
+    for garage in garages:
+        photos[garage.id] += [PhotoView(p.url, garage.name) for p in uploaded.get(garage.id, [])]
+    return photos
+
+
 def _card(
     row: GarageRow,
     *,
     services: Sequence[ServiceCategory],
-    photos: Sequence[GaragePhoto],
+    photos: Sequence[PhotoView],
     hours: Sequence[GarageWorkingHours],
     now: datetime,
 ) -> GarageCardView:
     garage = row.garage
-    cover = photos[0] if photos else None
     return GarageCardView(
         id=garage.id,
         slug=garage.slug,
@@ -587,7 +612,7 @@ def _card(
         is_verified=(
             not garage.is_demo and garage.verification_status == VerificationStatus.VERIFIED.value
         ),
-        cover_photo=PhotoView(cover.url, cover.alt) if cover else None,
+        cover_photo=photos[0] if photos else None,
         rating=RatingView(
             average=round(row.rating_average, 1) if row.rating_average is not None else None,
             count=row.rating_count,

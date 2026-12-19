@@ -34,8 +34,19 @@ const PROFILE: OwnProfile = {
     { category: ENGINE, starting_price: null },
   ],
   working_hours: [{ weekday: 0, opens_at: "09:00:00", closes_at: "18:00:00" }],
+  photos: [],
   my_role: "OWNER",
   can_edit: true,
+};
+
+const PHOTO = {
+  id: "p-1",
+  content_type: "image/jpeg",
+  size_bytes: 1234,
+  width: 640,
+  height: 480,
+  created_at: "2026-12-19T08:05:00Z",
+  url: "/api/v1/attachments/p-1",
 };
 
 function sent(fetchMock: ReturnType<typeof fakeApi>, method: string, path: string): unknown {
@@ -195,5 +206,38 @@ describe("garage profile (workspace)", () => {
     renderApp(`${BASE}/profile`);
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText(/does not exist or is not yours/)).toBeInTheDocument();
+  });
+
+  it("lets the owner add and remove photos", async () => {
+    let photos: OwnProfile["photos"] = [];
+    const fetchMock = api(PROFILE, {
+      [`GET ${BASE}/profile`]: () => json({ ...PROFILE, photos }),
+      [`POST ${BASE}/photos`]: () => {
+        photos = [PHOTO];
+        return json(PHOTO, 201);
+      },
+      [`DELETE ${BASE}/photos/p-1`]: () => {
+        photos = [];
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderApp(`${BASE}/profile`);
+    await screen.findByRole("button", { name: "Add photos" });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [new File(["x"], "shop.jpg", { type: "image/jpeg" })] } });
+    expect(await screen.findByRole("img", { name: "Photo 1" })).toHaveAttribute("src", PHOTO.url);
+    expect((callsTo(fetchMock, "POST", `${BASE}/photos`)[0]?.body as FormData).get("file")).toBeInstanceOf(File);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Remove photo 1" }));
+    expect(await screen.findByText("Photos of your workshop help customers choose your garage.")).toBeInTheDocument();
+    expect(callsTo(fetchMock, "DELETE", `${BASE}/photos/p-1`)).toHaveLength(1);
+  });
+
+  it("shows photos read-only to other staff", async () => {
+    api({ ...PROFILE, photos: [PHOTO], my_role: "STAFF", can_edit: false });
+    renderApp(`${BASE}/profile`);
+    expect(await screen.findByRole("img", { name: "Photo 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove photo 1" })).not.toBeInTheDocument();
   });
 });
