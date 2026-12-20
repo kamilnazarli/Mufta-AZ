@@ -25,6 +25,7 @@ from app.modules.accounts import service
 from app.modules.accounts.domain import Role
 from app.modules.accounts.models import AccountToken, User
 from tests.conftest import FakeEmailSender
+from tests.signup import confirm_email, sign_up
 
 PASSWORD = "correct horse battery"
 NEW_PASSWORD = "a brand new passphrase"
@@ -102,8 +103,7 @@ def test_register_sends_verification_email_in_users_language(
 ) -> None:
     response = _register(api_client, preferred_language="en")
 
-    assert response.status_code == 201
-    assert response.json()["email_verified"] is False
+    assert response.status_code == 204
     assert len(outbox.sent) == 1
     email = outbox.sent[0]
     assert email.to == EMAIL
@@ -168,48 +168,74 @@ def test_unknown_or_blank_token_is_refused(api_client: TestClient, token: str) -
     assert _verify(api_client, token).status_code == 422
 
 
-def test_resend_verification_replaces_old_link(
+def _resend(client: TestClient, email: str = EMAIL) -> Any:
+    return client.post(f"{API}/email-verification/resend", json={"email": email})
+
+
+def _logged_in_unconfirmed(client: TestClient) -> None:
+    """Someone logged in before confirmation became required (2026-12-21)."""
+    sign_up(client, email=EMAIL, password=PASSWORD)
+    with get_engine().begin() as connection:
+        connection.execute(update(User).values(email_verified_at=None))
+
+
+def test_new_link_without_login_replaces_the_old_one(
     api_client: TestClient, outbox: FakeEmailSender
 ) -> None:
     _register(api_client)
     first = _token(outbox.sent[0])
 
-    response = api_client.post(f"{API}/email-verification/send", headers=_csrf(api_client))
-    assert response.status_code == 204
+    assert _resend(api_client, "  KAMAL@example.az ").status_code == 204
     second = _token(outbox.sent[1])
 
     assert _verify(api_client, first).json()["error"]["code"] == "token_invalid"
     assert _verify(api_client, second).status_code == 204
+    assert _login(api_client, PASSWORD).status_code == 200
 
 
-def test_resend_needs_login_and_csrf(api_client: TestClient) -> None:
-    assert api_client.post(f"{API}/email-verification/send").status_code == 401
-    _register(api_client)
-    response = api_client.post(f"{API}/email-verification/send")
-    assert response.status_code == 403
-    assert response.json()["error"]["code"] == "csrf_failed"
+def test_new_link_answer_reveals_nothing(api_client: TestClient, outbox: FakeEmailSender) -> None:
+    sign_up(api_client, email="done@example.az", password=PASSWORD)  # already confirmed
+    sent = len(outbox.sent)
+
+    for email in ("done@example.az", "nobody@example.az"):
+        assert _resend(api_client, email).status_code == 204
+    assert len(outbox.sent) == sent
+    assert _resend(api_client, "not-an-email").status_code == 422
 
 
-def test_resend_when_already_verified(api_client: TestClient, outbox: FakeEmailSender) -> None:
-    _register(api_client)
-    _verify(api_client, _token(outbox.sent[0]))
-
-    response = api_client.post(f"{API}/email-verification/send", headers=_csrf(api_client))
-    assert response.status_code == 409
-    assert response.json()["error"]["code"] == "email_already_verified"
-
-
-def test_resend_is_rate_limited(api_client: TestClient, outbox: FakeEmailSender) -> None:
+def test_new_links_are_rate_limited(api_client: TestClient, outbox: FakeEmailSender) -> None:
     _register(api_client)  # registration's email counts as the first of three
-    for _ in range(2):
-        assert (
-            api_client.post(f"{API}/email-verification/send", headers=_csrf(api_client))
-        ).status_code == 204
+    for _ in range(3):
+        assert _resend(api_client).status_code == 204
+    # Over the per-address limit the answer stays the same, but nothing is sent.
+    assert len(outbox.sent) == 3
 
-    response = api_client.post(f"{API}/email-verification/send", headers=_csrf(api_client))
+    for i in range(7):  # 3 requests above + 7 = the 10 allowed from one IP address
+        assert _resend(api_client, f"other{i}@example.az").status_code == 204
+    response = _resend(api_client, "late@example.az")
     assert response.status_code == 429
     assert "Retry-After" in response.headers
-    assert len(outbox.sent) == 3
+
+
+def test_logged_in_unconfirmed_user_can_ask_for_a_new_link(
+    api_client: TestClient, outbox: FakeEmailSender
+) -> None:
+    _logged_in_unconfirmed(api_client)
+    assert api_client.post(f"{API}/email-verification/send").json()["error"]["code"] == (
+        "csrf_failed"
+    )
+
+    response = api_client.post(f"{API}/email-verification/send", headers=_csrf(api_client))
+    assert response.status_code == 204
+    assert _verify(api_client, _token(outbox.sent[-1])).status_code == 204
+
+    again = api_client.post(f"{API}/email-verification/send", headers=_csrf(api_client))
+    assert again.status_code == 409
+    assert again.json()["error"]["code"] == "email_already_verified"
+
+
+def test_sending_a_new_link_needs_login(api_client: TestClient) -> None:
+    assert api_client.post(f"{API}/email-verification/send").status_code == 401
 
 
 def test_verification_token_cannot_reset_password(
@@ -250,8 +276,7 @@ def test_password_reset_flow(api_client: TestClient, outbox: FakeEmailSender) ->
 
 
 def test_password_reset_ends_every_session(api_client: TestClient, outbox: FakeEmailSender) -> None:
-    _register(api_client)
-    _login(api_client, PASSWORD)
+    sign_up(api_client, email=EMAIL, password=PASSWORD)
     assert _session_count() == 1
     _request_reset(api_client)
 
@@ -321,7 +346,8 @@ def test_expired_reset_token_is_refused(api_client: TestClient, outbox: FakeEmai
 
     response = _confirm_reset(api_client, _token(_reset_email(outbox)))
     assert response.json()["error"]["code"] == "token_invalid"
-    assert _login(api_client, PASSWORD).status_code == 200
+    confirm_email(EMAIL)
+    assert _login(api_client, PASSWORD).status_code == 200  # the password did not change
 
 
 def test_reset_refused_for_account_disabled_after_the_email(

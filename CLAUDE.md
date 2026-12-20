@@ -82,16 +82,20 @@ PostgreSQL is the sole operational relational database for this project.
     in browser storage without approval.
 -   Accounts (owner decisions, 2026-12-10): users log in with email +
     password. Sessions last at most 7 days and expire after 24 hours of
-    inactivity. Customers self-register and are logged in immediately;
+    inactivity. Customers self-register, but can log in only after
+    opening the emailed confirmation link (owner decision, 2026-12-21;
+    login before that is refused with `403 email_not_verified`);
     admins are created only through the CLI; garage staff only through
     the garages module. Registering a used email returns `email_taken`
     (enumeration trade-off accepted). Details: `DESIGN.md` §4 and §11.
 -   Password reset and email verification (owner approval, 2026-12-18;
     details in `DESIGN.md` §11): one-time emailed links (reset 1 hour,
     verification 24 hours; only token hashes stored, in
-    `account_tokens`). A reset logs the user out everywhere. Unverified
-    users only see a banner; nothing is blocked. Accounts an admin
-    creates start verified. Email goes through the `EmailSender`
+    `account_tokens`). A reset logs the user out everywhere and also
+    confirms the email. Confirming is required to log in (2026-12-21,
+    above); a new link can be asked for without logging in, and an
+    operator can confirm with the CLI (`confirm-email`). Accounts an
+    admin creates start verified. Email goes through the `EmailSender`
     interface in `app/core/email.py` (stdlib SMTP, no new dependency);
     Gmail SMTP is for testing only and the production provider is still
     open (D-4). Tests and CI never send real email.
@@ -147,7 +151,10 @@ PostgreSQL is the sole operational relational database for this project.
     a reason.
 -   Demo hosting (owner decision, 2026-12-20, D-15): a free public demo
     on Render (website and API in one service), Neon (PostgreSQL) and
-    Cloudflare R2 (photos). Made-up data only, email off. Hosting for
+    Cloudflare R2 (photos). Made-up data only. Account emails go through
+    Brevo's SMTP on port 2525 (owner decision, 2026-12-21; Render's free
+    plan blocks the usual mail ports); the production email provider is
+    still open (D-4). Hosting for
     real customers is still open. Details: `docs/render-demo.md`.
 -   Help assistant (owner decisions, 2026-12-19, D-8; details in
     `DESIGN.md` §13): OpenAI `gpt-6-luna` with embeddings over approved

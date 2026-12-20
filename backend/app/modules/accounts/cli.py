@@ -12,12 +12,18 @@ logs the account out everywhere):
 The password is prompted for twice and never echoed. For automation, pipe it
 in with --password-stdin. It is never accepted as a command-line argument,
 which would leave it in shell history and process listings.
+
+Confirm an account's email by hand, when its confirmation email never arrives
+(it cannot log in before):
+
+    uv run python -m app.modules.accounts.cli confirm-email --email customer@example.com
 """
 
 import argparse
 import getpass
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from pydantic import TypeAdapter, ValidationError
 
@@ -80,6 +86,21 @@ def _set_password(args: argparse.Namespace) -> int:
     return 0
 
 
+def _confirm_email(args: argparse.Namespace) -> int:
+    try:
+        email = _email.validate_python(args.email)
+        with get_sessionmaker()() as db:
+            service.confirm_email_manually(db, email=email, now=datetime.now(UTC))
+    except ValidationError:
+        print("Invalid email.", file=sys.stderr)
+        return 1
+    except AppError as exc:
+        print(f"Could not confirm the email: {exc.message} ({exc.code})", file=sys.stderr)
+        return 1
+    print(f"Email confirmed: {email.lower()} can log in now.")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="accounts", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -100,6 +121,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--password-stdin", action="store_true", help="Read the password from standard input"
     )
     reset.set_defaults(handler=_set_password)
+
+    confirm = commands.add_parser(
+        "confirm-email", help="Mark an account's email confirmed (its email never arrived)"
+    )
+    confirm.add_argument("--email", required=True)
+    confirm.set_defaults(handler=_confirm_email)
 
     args = parser.parse_args(argv)
     handler = args.handler

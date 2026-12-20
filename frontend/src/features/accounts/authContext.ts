@@ -15,7 +15,8 @@ export type AuthState =
 export type AuthContextValue = {
   state: AuthState;
   login: (input: LoginInput) => Promise<User>;
-  register: (input: RegisterInput) => Promise<User>;
+  /** Creates the account; it can log in only after confirming its email. */
+  register: (input: RegisterInput) => Promise<void>;
   /** Ends the session. `beforeClear` runs in the same update that clears the
    * user (e.g. navigate away), so protected pages never see a logged-out state. */
   logout: (beforeClear?: () => void) => Promise<void>;

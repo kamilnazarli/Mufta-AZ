@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 
+import { backend } from "./backend";
+
 export const PASSWORD = "Journey-pass-2026";
 
 /** The verified test garage made by global-setup.ts. */
@@ -37,6 +39,10 @@ export async function signUp(page: Page, fullName: string, email: string): Promi
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  // No login before the email is confirmed; the journeys confirm it as an operator would.
+  backend(["python", "-m", "app.modules.accounts.cli", "confirm-email", "--email", email]);
+  await logIn(page, email, PASSWORD);
   await expect(page.getByRole("heading", { name: `Hello, ${fullName}` })).toBeVisible();
 }
 
@@ -48,6 +54,14 @@ export async function logIn(page: Page, email: string, password: string): Promis
   await expect(page).not.toHaveURL(/\/login$/);
   // Accounts made by an admin or the CLI start in Azerbaijani; the journeys
   // read the English text, so switch the way a user would (saved to the account).
-  await page.getByRole("button", { name: "English" }).first().click();
+  // Wait for the save too: a page opened before it lands loads the old language.
+  // Already English: the button does nothing and nothing is saved.
+  if ((await page.locator("html").getAttribute("lang")) !== "en") {
+    const saved = page.waitForResponse(
+      (r) => r.url().endsWith("/api/v1/users/me") && r.request().method() === "PATCH" && r.ok(),
+    );
+    await page.getByRole("button", { name: "English" }).first().click();
+    await saved;
+  }
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 }

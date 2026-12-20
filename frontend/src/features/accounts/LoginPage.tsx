@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { AccountLayout } from "./AccountLayout";
 import { useAuth } from "./authContext";
 import { describeError } from "./errorMessages";
+import { ResendConfirmation } from "./ResendConfirmation";
+import { ApiError } from "@/shared/api/client";
 import { FormError, FormField } from "./FormField";
 
 /** Where to go after logging in: the page that sent the visitor here, or the account page. */
@@ -29,18 +31,21 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
 
   if (state.status === "authenticated" && !pending) return <Navigate to={returnPath} replace />;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setUnconfirmed(false);
     setPending(true);
     try {
       await login({ email, password });
       void navigate(returnPath, { replace: true });
     } catch (err) {
       setError(describeError(err).text);
+      setUnconfirmed(err instanceof ApiError && err.code === "email_not_verified");
       setPending(false);
     }
   }
@@ -59,6 +64,7 @@ export function LoginPage() {
     >
       <form onSubmit={handleSubmit} noValidate className="grid gap-4">
         <FormError message={error} />
+        {unconfirmed && <ResendConfirmation email={email} />}
         <FormField
           label={t("Email")}
           type="email"

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router";
+import { Link, Navigate } from "react-router";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { useAuth } from "./authContext";
 import { describeError } from "./errorMessages";
 import type { ErrorField } from "./errorMessages";
 import { FormError, FormField } from "./FormField";
+import { ResendConfirmation } from "./ResendConfirmation";
 
 type Errors = Partial<Record<ErrorField, string>>;
 
@@ -28,14 +29,14 @@ function checkLocally(fullName: string, email: string, password: string): Errors
 export function RegisterPage() {
   const { t } = useTranslation();
   const { state, register } = useAuth();
-  const navigate = useNavigate();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState(false);
+  const [sent, setSent] = useState(false);
 
-  if (state.status === "authenticated" && !pending) return <Navigate to="/account" replace />;
+  if (state.status === "authenticated") return <Navigate to="/account" replace />;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,14 +46,34 @@ export function RegisterPage() {
 
     setPending(true);
     try {
-      // Registration logs the new customer in straight away (owner decision).
+      // No login until the emailed link is opened (owner decision, 2026-12-21).
       await register({ full_name: fullName.trim(), email: email.trim(), password, preferred_language: currentLanguage() });
-      void navigate("/account", { replace: true });
+      setSent(true);
     } catch (err) {
       const { field, text } = describeError(err);
       setErrors({ [field]: text });
+    } finally {
       setPending(false);
     }
+  }
+
+  if (sent) {
+    return (
+      <AccountLayout title={t("Check your email")}>
+        <p role="status" className="text-slate-700">
+          {t("We sent a confirmation link to {{email}}. Open it to finish creating your account, then log in. The link works for 24 hours.", { email: email.trim() })}
+        </p>
+        <p className="mt-4 text-sm text-slate-600">
+          {t("No email after a few minutes? Check your spam folder, or send a new link.")}
+        </p>
+        <div className="mt-4">
+          <ResendConfirmation email={email} />
+        </div>
+        <Link to="/login" className="mt-6 inline-block text-sm font-medium text-sky-700 underline-offset-4 hover:underline">
+          {t("Back to log in")}
+        </Link>
+      </AccountLayout>
+    );
   }
 
   return (

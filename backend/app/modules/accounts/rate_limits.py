@@ -22,6 +22,10 @@ RESET_EMAILS_PER_ACCOUNT = (3, 60 * 60)
 RESET_REQUESTS_PER_IP = (10, 60 * 60)
 # Verification emails one logged-in user can ask for.
 VERIFICATION_EMAILS_PER_USER = (3, 60 * 60)
+# New confirmation links asked for without logging in: per address (over the
+# limit nothing is sent, the answer is the same) and per IP address.
+VERIFICATION_EMAILS_PER_ACCOUNT = (3, 60 * 60)
+VERIFICATION_REQUESTS_PER_IP = (10, 60 * 60)
 # Attempts to use a reset or verification token from one IP address.
 TOKEN_ATTEMPTS_PER_IP = (20, 15 * 60)
 
@@ -39,5 +43,11 @@ class AccountLimiters:
     reset_ip: RateLimiter = field(default_factory=lambda: RateLimiter(*RESET_REQUESTS_PER_IP))
     verification_user: RateLimiter = field(
         default_factory=lambda: RateLimiter(*VERIFICATION_EMAILS_PER_USER)
+    )
+    verification_account: RateLimiter = field(
+        default_factory=lambda: RateLimiter(*VERIFICATION_EMAILS_PER_ACCOUNT)
+    )
+    verification_ip: RateLimiter = field(
+        default_factory=lambda: RateLimiter(*VERIFICATION_REQUESTS_PER_IP)
     )
     token_ip: RateLimiter = field(default_factory=lambda: RateLimiter(*TOKEN_ATTEMPTS_PER_IP))

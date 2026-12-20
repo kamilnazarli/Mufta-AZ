@@ -82,7 +82,7 @@ def seed_community(db: Session, *, garage_id: uuid.UUID, now: datetime) -> int:
                 phone=None,
                 preferred_language=Language.AZ,
                 now=clock.now,
-            ).user.id
+            )
             for key, name in PEOPLE.items()
         }
         for post in POSTS:
