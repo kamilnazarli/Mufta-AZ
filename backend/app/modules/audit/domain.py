@@ -26,6 +26,7 @@ class AuditAction(StrEnum):
     REVIEW_SHOWN = "review.shown"
     REPORT_RESOLVED = "community_report.resolved"
     REPORT_CONTENT_SHOWN = "community_report.content_shown"
+    REPORT_DELETED = "community_report.deleted"
     DISPUTE_RESOLVED = "dispute.resolved"
     CATEGORY_CREATED = "service_category.created"
     CATEGORY_UPDATED = "service_category.updated"

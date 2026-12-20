@@ -18,7 +18,7 @@ beforeEach(() => setCsrfCookie(null));
 afterEach(() => setCsrfCookie(null));
 
 describe("Log in", () => {
-  it("logs in and opens the account page", async () => {
+  it("logs in and opens the home page", async () => {
     const api = fakeApi({ "POST /auth/login": () => json(USER) });
     renderApp("/login");
 
@@ -26,7 +26,7 @@ describe("Log in", () => {
     type("Password", "correct horse battery");
     fireEvent.click(screen.getByRole("button", { name: "Log in" }));
 
-    expect(await screen.findByRole("heading", { name: "Hello, Kamal Aliyev" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /compare itemized repair quotes/i })).toBeInTheDocument();
     const [login] = callsTo(api, "POST", "/auth/login");
     expect(JSON.parse(String(login?.body))).toEqual({
       email: "kamal@example.az",

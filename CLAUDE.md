@@ -196,7 +196,10 @@ PostgreSQL is the sole operational relational database for this project.
         server. Garage profiles keep their public business contacts.
     -   Community posts have a title, text, a topic (a service category)
         and optionally the car's make, model and year. Text only until
-        D-20. Comments, likes and reports; admins hide posts or comments.
+        D-20. Comments, likes and reports; admins hide posts or comments,
+        and can delete reports, open or decided (owner decision,
+        2026-12-21; the content stays as it is, the audit log keeps a
+        record). Logging in opens the home page (2026-12-21).
         Authors delete their own posts and comments: gone for everyone,
         kept for admins' moderation (owner decision, 2026-12-16).
     -   In-app notifications (a bell with an unread count) for the

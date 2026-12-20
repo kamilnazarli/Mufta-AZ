@@ -286,6 +286,18 @@ def resolve_report(
     )
 
 
+@admin_router.delete(
+    "/{report_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a report (open or decided); the post or comment is not changed",
+    description="Recorded in the audit log. Safe to repeat: an unknown report is also 204.",
+    responses={401: _ERRORS[401], 403: {"description": "Not an admin, or CSRF check failed"}},
+)
+def delete_report(report_id: uuid.UUID, db: DbDep, user: AdminDep) -> Response:
+    service.delete_report(db, admin_id=user.id, report_id=report_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @admin_router.post(
     "/{report_id}/unhide",
     response_model=ReportResponse,

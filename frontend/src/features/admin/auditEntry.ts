@@ -19,6 +19,7 @@ const ACTIONS: Record<string, string> = {
   "review.shown": N_("showed a review again"),
   "community_report.resolved": N_("decided a community report"),
   "community_report.content_shown": N_("showed reported content again"),
+  "community_report.deleted": N_("deleted a community report"),
   "dispute.resolved": N_("resolved a dispute"),
   "service_category.created": N_("added the service category"),
   "service_category.updated": N_("changed the service category"),

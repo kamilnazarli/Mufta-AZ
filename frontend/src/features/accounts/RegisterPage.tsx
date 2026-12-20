@@ -36,7 +36,7 @@ export function RegisterPage() {
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
 
-  if (state.status === "authenticated") return <Navigate to="/account" replace />;
+  if (state.status === "authenticated") return <Navigate to="/" replace />;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

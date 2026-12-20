@@ -72,7 +72,9 @@ test("a visitor signs up, confirms by email, logs in, and logs out", async ({ pa
   await page.getByLabel("Password").fill("correct horse battery");
   await page.getByRole("button", { name: "Log in" }).click();
 
-  await expect(page).toHaveURL(/\/account$/);
+  // Logging in opens the home page; the account page is in the menu.
+  await expect(page).toHaveURL(/\/$/);
+  await page.goto("/account");
   await expect(page.getByRole("heading", { name: "Hello, Kamal Aliyev" })).toBeVisible();
 
   await page.getByRole("button", { name: "Log out" }).click();

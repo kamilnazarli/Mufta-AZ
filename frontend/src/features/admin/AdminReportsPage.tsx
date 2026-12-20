@@ -62,6 +62,7 @@ function ReportItem({ report, onDecided }: { report: CommunityReport; onDecided:
   const { t } = useTranslation();
   const toast = useToast();
   const [action, setAction] = useState<ReportAction | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +76,21 @@ function ReportItem({ report, onDecided }: { report: CommunityReport; onDecided:
       await communityApi.resolve(report.id, action, note.trim());
       toast({ title: action === "HIDE" ? t("Content hidden") : t("Report dismissed") });
       setAction(null);
+      onDecided();
+    } catch (err) {
+      setError(describeRepairError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    try {
+      await communityApi.deleteReport(report.id);
+      toast({ title: t("Report deleted") });
+      setDeleting(false);
       onDecided();
     } catch (err) {
       setError(describeRepairError(err));
@@ -124,6 +140,9 @@ function ReportItem({ report, onDecided }: { report: CommunityReport; onDecided:
             <Button variant="outline" onClick={() => setAction("DISMISS")}>
               {t("Keep it")}
             </Button>
+            <Button variant="ghost" onClick={() => setDeleting(true)}>
+              {t("Delete report")}
+            </Button>
           </div>
         ) : (
           <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -136,6 +155,9 @@ function ReportItem({ report, onDecided }: { report: CommunityReport; onDecided:
                 {t("Show again")}
               </Button>
             ) : null}
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDeleting(true)}>
+              {t("Delete report")}
+            </Button>
           </div>
         )}
       </article>
@@ -154,6 +176,24 @@ function ReportItem({ report, onDecided }: { report: CommunityReport; onDecided:
             </Button>
             <Button variant={action === "HIDE" ? "destructive" : "default"} disabled={busy || note.trim().length < 3} onClick={() => void decide()}>
               {busy ? t("Saving…") : action === "HIDE" ? t("Hide") : t("Keep")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleting} onOpenChange={(open) => (open ? null : setDeleting(false))}>
+        <DialogContent>
+          <DialogTitle>{t("Delete this report?")}</DialogTitle>
+          <DialogDescription>
+            {t("It is removed from this list for good. The post or comment stays as it is. The audit log keeps a record.")}
+          </DialogDescription>
+          <FormError message={error} />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setDeleting(false)}>
+              {t("Cancel")}
+            </Button>
+            <Button variant="destructive" disabled={busy} onClick={() => void remove()}>
+              {busy ? t("Deleting…") : t("Delete")}
             </Button>
           </div>
         </DialogContent>

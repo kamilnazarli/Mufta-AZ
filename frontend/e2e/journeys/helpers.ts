@@ -43,6 +43,7 @@ export async function signUp(page: Page, fullName: string, email: string): Promi
   // No login before the email is confirmed; the journeys confirm it as an operator would.
   backend(["python", "-m", "app.modules.accounts.cli", "confirm-email", "--email", email]);
   await logIn(page, email, PASSWORD);
+  await page.goto("/account");
   await expect(page.getByRole("heading", { name: `Hello, ${fullName}` })).toBeVisible();
 }
 

@@ -89,5 +89,6 @@ export const communityApi = {
     apiGet<Page<CommunityReport>>(`/admin/community-reports?status=${status}&limit=20&offset=${offset}`, options),
   resolve: (reportId: string, action: ReportAction, note: string) =>
     apiPost<CommunityReport>(`/admin/community-reports/${enc(reportId)}/resolve`, { action, note }),
+  deleteReport: (reportId: string) => apiDelete<void>(`/admin/community-reports/${enc(reportId)}`),
   unhide: (reportId: string) => apiPost<CommunityReport>(`/admin/community-reports/${enc(reportId)}/unhide`),
 };

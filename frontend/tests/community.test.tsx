@@ -249,6 +249,35 @@ describe("admin community reports", () => {
     });
   });
 
+  it("deletes a report after asking", async () => {
+    const report: CommunityReport = {
+      id: "rp-9",
+      reason: "Spam",
+      reporter_name: "Kamal A.",
+      status: "OPEN",
+      created_at: "2026-12-15T09:00:00Z",
+      resolution: null,
+      resolved_at: null,
+      content: { kind: "POST", post_id: "p-9", comment_id: null, title: "Oil question", text: "Which oil?", author_name: "Nigar H.", hidden: false, deleted_by_author: false },
+    };
+    let deleted = false;
+    const fetchMock = fakeApi({
+      ...me("ADMIN"),
+      "GET /admin/community-reports": () => json(page(deleted ? [] : [report])),
+      "DELETE /admin/community-reports/rp-9": () => {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderApp("/admin/reports");
+    const item = await screen.findByRole("article", { name: "Report about a post by Nigar H." });
+    fireEvent.click(within(item.closest("li") as HTMLElement).getByRole("button", { name: "Delete report" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete this report?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("No open reports.")).toBeInTheDocument();
+    expect(callsTo(fetchMock, "DELETE", "/admin/community-reports/rp-9")).toHaveLength(1);
+  });
+
   it("shows hidden content again from the decided list", async () => {
     const hiddenReport: CommunityReport = {
       id: "rp-2",
