@@ -1,0 +1,15 @@
+**/.env
+**/.env.*
+**/.venv
+**/node_modules
+**/__pycache__
+**/.*_cache
+**/dist
+**/test-results
+**/playwright-report
+.git
+.claude
+docs
+backend/tests
+frontend/tests
+frontend/e2e

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.24: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community, messages and the help assistant built (§5, §6, §7.6, §8, §10, §13); the rest is pending project-owner review |
+| **Status** | Draft v0.25: accounts (§4, §11, D-11), marketplace scope, repair workflow, messaging, community and notification decisions confirmed (§1.1); garages, repair requests, quotations, bookings, reviews, in-app notifications, community, messages and the help assistant built (§5, §6, §7.6, §8, §10, §13); the rest is pending project-owner review |
 | **Date** | 2026-12-13 |
 | **Scope** | MVP / Baku pilot |
 | **Related** | [`CLAUDE.md`](CLAUDE.md) (standing rules and confirmed decisions) |
@@ -1316,10 +1316,11 @@ real one.
 
 | Concern | Design |
 |---|---|
-| Environments | `local` (docker compose: Postgres, SeaweedFS, backend, frontend), `ci`, `staging`, `production`. The hosting provider is **OPEN** (D-15). |
-| Images | Separate Docker images for the backend (uvicorn) and the frontend (static build behind nginx, or a CDN). |
+| Environments | `local` (docker compose: Postgres, SeaweedFS, backend, frontend), `ci`, `staging`, `production`. A free public demo runs on Render as `staging` ([`docs/render-demo.md`](docs/render-demo.md)); production hosting is **OPEN** (D-15). |
+| Images | `backend/Dockerfile` for local development. The top-level `Dockerfile` is the hosting image: the API also serves the built web client, so both share one address and the session cookie stays same-site. One process only, because rate limits are counted in memory. |
+| Behind a proxy | `CLIENT_IP_HEADER` names the header with the visitor's address, for the per-IP rate limits. Unset (default): no header is trusted. |
 | Configuration | Environment variables validated at startup with `pydantic-settings`. The app fails fast if any are missing. |
-| Migrations | Alembic, run as a separate deploy step before new app instances start. Migrations use expand/contract so they stay backward-compatible. |
+| Migrations | Alembic, run as a separate deploy step before new app instances start (in the Render demo at start-up: the free plan has no deploy step). Migrations use expand/contract so they stay backward-compatible. |
 | CI (GitHub Actions) | Backend: ruff (lint and format), mypy, pytest against a Postgres service container and a SeaweedFS container (S3 adapter tests). Frontend: `tsc --noEmit`, ESLint (`npm run lint`, no warnings allowed), vitest, build. E2E: Playwright on every pull request and push to main; fake-API UI tests plus real-backend journeys against a Postgres service (`mufta_e2e`) and SeaweedFS (the repair journey uploads a photo and the garage opens it). |
 | Health | `/health` checks the process. `/health/ready` checks the database (and storage, once it exists). |
 | Observability | Structured JSON logs with a request ID. Error tracking tool: **OPEN**. |
@@ -1397,7 +1398,7 @@ these may be implemented until the owner decides them.
 | D-12 | Must the customer confirm completion? | Booking states, review eligibility | **Decided 2026-12-13:** yes. The garage marks it done, the customer confirms or disputes; it completes automatically after 3 days. |
 | D-13 | Review editing and time window | `reviews` rules | No edits, no window |
 | D-14 | HEIC upload support | Image-processing dependency | Not supported |
-| D-15 | Hosting provider / region (data residency) | Deployment, S3 provider | Open |
+| D-15 | Hosting provider / region (data residency) | Deployment, S3 provider | **Partly decided 2026-12-20:** a free demo with made-up data on Render, Neon and Cloudflare R2. Hosting for real customers is still open. |
 | D-16 | Garage verification and onboarding procedure | Admin workflow, required documents | **Partly decided 2026-12-10:** an admin creates garages and their owner accounts (CLI); garages start `PENDING` and the admin sets `VERIFIED`. Required documents are still open. |
 | D-17 | Legal / privacy terms; garage partner agreement | Consent records, data retention | Open |
 | D-18 | Subscriptions in MVP or later? | Billing model | Excluded from MVP. The owner wants premium users to send a request to 10 garages instead of 5 (2026-12-13), once subscriptions exist. |
@@ -1491,6 +1492,7 @@ in-app notifications, community and messages.
 | 0.8 | 2026-12-15 | §17 Next steps: proposed order of work after Phase 4, and the work that waits for open decisions. |
 | 0.9 | 2026-12-16 | §17 item 1 done: Playwright journeys against the real backend (`frontend/e2e/journeys/`, `mufta_e2e` database, CI service container); §14 CI row updated. |
 | 0.10 | 2026-12-16 | Phase 4 follow-ups: admins show hidden community content again (`/unhide`); comments and conversation threads are paged (§10). |
+| 0.25 | 2026-12-20 | Free Render demo (§14, D-15 partly decided): hosting image that serves the web client, security headers, visitor address behind a proxy. Photos are processed one at a time and shrunk while decoding, to fit 512 MB (§9). |
 | 0.24 | 2026-12-20 | Opening a chat marks its new-message notifications read (§10). Azerbaijani dates are written by the web client, because Chrome has no Azerbaijani month names (§12). Local demo content: community posts and one example repair (§14.1). |
 | 0.23 | 2026-12-19 | Help assistant built (D-8 decided): `knowledge` module, `kb_articles` table, `POST /assistant/ask`, admin help articles, four audit actions (§1.1, §5, §10); §13 rewritten: embeddings instead of full-text search. |
 | 0.22 | 2026-12-19 | Garage photos (§17 item 7 part (d)): owner decision recorded (§1.1); the garage's owner uploads, admins remove with a reason, public without login while the garage is listed (§9, §10); `attachments.owner_type` accepts `GARAGE` (§5); two new audit actions, `garage.photo_added` and `garage.photo_removed`. |
