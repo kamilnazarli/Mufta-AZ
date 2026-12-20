@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { refreshBell } from "@/features/notifications/refreshBell";
 import { describeRepairError } from "@/features/repairs/errors";
 import { Loaded } from "@/features/repairs/ui";
 import { cn } from "@/lib/utils";
@@ -75,6 +76,9 @@ function Thread({
     if (box) box.scrollTop = box.scrollHeight;
     box?.lastElementChild?.scrollIntoView?.({ block: "end" });
   }, [lastId, pending]);
+
+  // Opening a chat (and each refresh) marks its notifications read on the server.
+  useEffect(() => refreshBell(), [lastId]);
 
   async function loadEarlier() {
     const first = messages[0];

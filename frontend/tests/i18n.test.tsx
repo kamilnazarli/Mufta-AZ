@@ -7,6 +7,9 @@ import { describe, expect, it } from "vitest";
 import az from "@/i18n/az.json";
 import en from "@/i18n/en.json";
 import { i18n } from "@/i18n";
+import { formatDate, formatLongDate } from "@/features/garages/format";
+import { formatListTime } from "@/features/messages/chatFormat";
+import { formatDateTime } from "@/features/repairs/format";
 
 import { callsTo, fakeApi, json, renderApp, USER } from "./fakeApi";
 
@@ -88,5 +91,22 @@ describe("language", () => {
     await waitFor(() => expect(callsTo(api, "PATCH", "/users/me")).toHaveLength(1));
     expect(JSON.parse(String(callsTo(api, "PATCH", "/users/me")[0]?.body))).toEqual({ preferred_language: "en" });
     expect(i18n.language).toBe("en");
+  });
+});
+
+describe("Azerbaijani dates", () => {
+  // Chrome has no Azerbaijani month names and would show "2026 M12 19".
+  it("writes month and weekday names in Azerbaijani, in Baku time", async () => {
+    await i18n.changeLanguage("az");
+    try {
+      expect(formatDate("2026-12-06T21:30:00Z")).toBe("7 dek 2026");
+      expect(formatLongDate("2026-12-19T10:00:00Z")).toBe("19 dekabr 2026");
+      expect(formatDateTime("2026-12-14T06:00:00Z")).toBe("B.e., 14 dek, 10:00");
+      const now = new Date("2026-12-19T10:00:00Z");
+      expect(formatListTime("2026-12-12T10:00:00Z", now)).toBe("12 dek");
+      expect(formatListTime("2026-12-19T09:05:00Z", now)).toBe("13:05");
+    } finally {
+      await i18n.changeLanguage("en");
+    }
   });
 });

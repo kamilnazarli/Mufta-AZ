@@ -230,3 +230,23 @@ def test_contact_details_are_refused_in_every_chat(market: Market) -> None:
     # Ordinary repair talk still goes through, prices and mileage included.
     ok = _send(market.staff_a, garage_chat, "Pads are 85 AZN, your car has 150 000 km, 9 to 18.")
     assert ok.status_code == 201, ok.text
+
+
+def test_opening_a_chat_clears_only_its_own_notifications(market: Market) -> None:
+    def unread(actor: Actor) -> int:
+        count: int = actor.get("/notifications/unread-count").json()["unread"]
+        return count
+
+    chat_a = _start(market.customer, garage_id=market.garage_a).json()["id"]
+    chat_b = _start(market.customer, garage_id=market.garage_b).json()["id"]
+    _send(market.customer, chat_a, "Are you open today?")
+    _send(market.staff_a, chat_a, "Yes, until 18:00.")
+    _send(market.staff_b, chat_b, "Hello, how can we help?")
+    assert unread(market.customer) == 2
+
+    assert market.customer.get(f"/conversations/{chat_a}").status_code == 200
+    assert unread(market.customer) == 1  # the other chat is still unread
+    assert unread(market.staff_b) == 0
+    _send(market.customer, chat_a, "Thanks!")
+    market.customer.get(f"/conversations/{chat_a}")
+    assert unread(market.staff_a) == 1  # the garage has not opened this one

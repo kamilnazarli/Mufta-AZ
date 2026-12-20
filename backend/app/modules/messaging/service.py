@@ -144,12 +144,19 @@ def list_conversations(
 def open_conversation(
     db: Session, *, user_id: uuid.UUID, conversation_id: uuid.UUID, now: datetime
 ) -> ConversationView:
-    """The latest page of messages, oldest first. Opening marks the caller's side read."""
+    """The latest page of messages, oldest first. Opening marks the caller's side read,
+    with its new-message notifications, so the bell does not count chats already read."""
     conversation, side = _participant(db, user_id, conversation_id, lock=True)
     if side is Side.USER:
         conversation.user_read_at = now
     else:
         conversation.other_read_at = now
+    notifications.mark_messages_read(
+        db,
+        user_ids=_side_users(db, conversation, side),
+        conversation_id=conversation.id,
+        now=now,
+    )
     db.commit()
     messages, has_earlier = _page(db, conversation, side, before=None)
     view = _views(db, [conversation], user_id)[0]

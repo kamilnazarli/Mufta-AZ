@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { notificationsApi } from "./api";
 import type { AppNotification } from "./api";
 import { describeNotification } from "./describe";
+import { refreshBell } from "./refreshBell";
 
 /** /notifications: everything that happened on your requests, bookings, messages and posts. */
 export function NotificationsPage({ user }: { user: User }) {
@@ -24,13 +25,17 @@ export function NotificationsPage({ user }: { user: User }) {
   async function open(n: AppNotification, to: string | null) {
     if (!n.read) await notificationsApi.markRead(n.id).catch(() => undefined); // opening still works
     if (to) void navigate(to);
-    else list.retry();
+    else {
+      list.retry();
+      refreshBell();
+    }
   }
 
   async function readAll() {
     setBusy(true);
     try {
       await notificationsApi.markAllRead();
+      refreshBell();
       list.retry();
     } finally {
       setBusy(false);

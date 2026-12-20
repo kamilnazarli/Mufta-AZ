@@ -43,6 +43,22 @@ describe("messages", () => {
     expect(within(link).getByText("Yes, 9 to 18.")).toBeInTheDocument();
   });
 
+  it("updates the bell once the open chat is read", async () => {
+    let read = false;
+    fakeApi({
+      ...me(),
+      "GET /notifications/unread-count": () => json({ unread: read ? 0 : 1 }),
+      "GET /conversations": () => json(page([CONVERSATION])),
+      "GET /conversations/cv-1": () => {
+        read = true;
+        return json(DETAIL);
+      },
+    });
+    renderApp("/messages/cv-1");
+    await screen.findByText("Are you open on Saturday?");
+    expect(await screen.findByRole("link", { name: "Notifications" })).toBeInTheDocument();
+  });
+
   it("sends a message and shows the server's thread", async () => {
     const fetchMock = fakeApi({
       ...me(),
