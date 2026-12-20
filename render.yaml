@@ -1,0 +1,34 @@
+# Free demo on Render (docs/render-demo.md). Not for real customers.
+# `sync: false` = Render asks for the value; never write a secret in this file.
+services:
+  - type: web
+    name: mufta
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: ENVIRONMENT
+        value: staging
+      - key: SHOW_DEMO_DATA
+        value: "true"
+      - key: ALLOWED_ORIGINS # none besides the site itself
+        value: "[]"
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP
+      - key: DATABASE_URL # Neon
+        sync: false
+      - key: S3_REGION # Cloudflare R2
+        value: auto
+      - key: S3_BUCKET
+        value: mufta-demo
+      - key: S3_ENDPOINT_URL
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false

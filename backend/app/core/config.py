@@ -3,16 +3,22 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PLAIN_SCHEMES = ("postgres", "postgresql")
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
 
     environment: Literal["local", "ci", "staging", "production"] = "local"
     # Required. Example: postgresql+psycopg://user:password@localhost:5432/mufta
     database_url: str
+    # Header holding the visitor's address when a proxy sets it, e.g.
+    # CF-Connecting-IP on Render. Only set it where visitors cannot send their
+    # own value past the proxy: the per-IP rate limits trust it.
+    client_ip_header: str | None = None
     # Seconds to wait for a new database connection before failing.
     database_connect_timeout: int = 5
     # Browser origins allowed to send state-changing requests (CSRF defence).
@@ -63,6 +69,13 @@ class Settings(BaseSettings):
     assistant_model: str = "gpt-6-luna"
     assistant_embedding_model: str = "text-embedding-3-large"
     assistant_timeout_seconds: int = Field(default=15, ge=1, le=60)
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_psycopg(cls, url: str) -> str:
+        """Hosting providers hand out postgres(ql):// addresses; SQLAlchemy needs the driver."""
+        scheme, separator, rest = url.partition("://")
+        return f"postgresql+psycopg{separator}{rest}" if scheme in PLAIN_SCHEMES else url
 
     @property
     def demo_data_visible(self) -> bool:

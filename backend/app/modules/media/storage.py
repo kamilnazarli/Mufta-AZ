@@ -54,6 +54,9 @@ class S3Storage:
             "config": Config(
                 signature_version="s3v4",
                 s3={"addressing_style": "path"},
+                # Cloudflare R2 does not accept every checksum boto3 adds by default.
+                request_checksum_calculation="when_required",
+                response_checksum_validation="when_required",
                 connect_timeout=5,
                 read_timeout=30,
                 retries={"max_attempts": 3, "mode": "standard"},

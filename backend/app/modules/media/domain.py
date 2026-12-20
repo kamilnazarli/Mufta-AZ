@@ -7,6 +7,7 @@ hidden after the image data, and caps the size.
 """
 
 import io
+import threading
 import warnings
 from dataclasses import dataclass
 from enum import StrEnum
@@ -41,12 +42,21 @@ class ProcessedPhoto:
     height: int
 
 
+# One photo at a time: several huge ones together can use up a small server's memory.
+_one_at_a_time = threading.Lock()
+
+
 def process_photo(raw: bytes) -> ProcessedPhoto:
     """Check that `raw` is a JPEG, PNG or WebP image and return a clean copy.
 
     Raises PhotoRejected for anything else, for corrupt files and for
     images too large to decode safely.
     """
+    with _one_at_a_time:
+        return _process(raw)
+
+
+def _process(raw: bytes) -> ProcessedPhoto:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -56,6 +66,10 @@ def process_photo(raw: bytes) -> ProcessedPhoto:
                     raise PhotoRejected("Only JPEG, PNG and WebP photos are accepted.")
                 if opened.width * opened.height > MAX_PIXELS:
                     raise PhotoRejected("The photo is too large to process.")
+                # Save memory (a full-size photo is ~200 MB): read JPEGs at a reduced size
+                # where possible, and shrink before anything copies the image.
+                opened.draft(None, (MAX_DIMENSION, MAX_DIMENSION))
+                opened.thumbnail((MAX_DIMENSION, MAX_DIMENSION))
                 opened.load()
                 # Turn the picture upright before the orientation tag is dropped.
                 image = ImageOps.exif_transpose(opened)
@@ -71,7 +85,6 @@ def process_photo(raw: bytes) -> ProcessedPhoto:
     ) as exc:
         raise PhotoRejected("The file is not a readable JPEG, PNG or WebP photo.") from exc
 
-    image.thumbnail((MAX_DIMENSION, MAX_DIMENSION))
     out = io.BytesIO()
     if image_format == "JPEG":
         if image.mode not in ("RGB", "L"):

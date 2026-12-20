@@ -145,6 +145,10 @@ PostgreSQL is the sole operational relational database for this project.
     most 10, and the first is the cover. Everyone sees them without
     logging in while the garage is listed. Admins can remove any, with
     a reason.
+-   Demo hosting (owner decision, 2026-12-20, D-15): a free public demo
+    on Render (website and API in one service), Neon (PostgreSQL) and
+    Cloudflare R2 (photos). Made-up data only, email off. Hosting for
+    real customers is still open. Details: `docs/render-demo.md`.
 -   Help assistant (owner decisions, 2026-12-19, D-8; details in
     `DESIGN.md` §13): OpenAI `gpt-6-luna` with embeddings over approved
     articles; the `openai` package is approved. No pgvector or vector

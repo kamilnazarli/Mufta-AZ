@@ -1,11 +1,15 @@
 """FastAPI application factory and router registration."""
 
+from pathlib import Path
+
 from fastapi import FastAPI
 
 from app import health
+from app.core.client_ip import ClientIpMiddleware
 from app.core.errors import register_error_handlers
 from app.core.origin_check import OriginCheckMiddleware
 from app.core.request_id import RequestIdMiddleware
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.modules.accounts import api as accounts_api
 from app.modules.accounts.rate_limits import AccountLimiters
 from app.modules.audit import api as audit_api
@@ -20,6 +24,8 @@ from app.modules.repair_requests import api as repair_requests_api
 from app.modules.vehicles import api as vehicles_api
 
 API_PREFIX = "/api/v1"
+# The built web client. Only the hosting image (top-level Dockerfile) has it.
+WEB_CLIENT_DIR = Path(__file__).resolve().parents[1] / "web"
 
 
 def create_app() -> FastAPI:
@@ -34,6 +40,8 @@ def create_app() -> FastAPI:
     # origin check, so its error responses carry one too.
     app.add_middleware(OriginCheckMiddleware)
     app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(ClientIpMiddleware)
     # In-process rate limit counters, one set per app instance.
     app.state.account_limiters = AccountLimiters()
     app.state.booking_limiters = bookings_api.BookingLimiters()
@@ -71,6 +79,10 @@ def create_app() -> FastAPI:
     app.include_router(messaging_api.router, prefix=API_PREFIX)
     app.include_router(knowledge_api.router, prefix=API_PREFIX)
     app.include_router(knowledge_api.admin_router, prefix=API_PREFIX)
+
+    if WEB_CLIENT_DIR.is_dir():
+        # API routes win; any other address opens the web client, which does its own routing.
+        app.frontend("/", directory=WEB_CLIENT_DIR, fallback="index.html")
 
     return app
 
