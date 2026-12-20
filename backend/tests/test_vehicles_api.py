@@ -10,6 +10,7 @@ from sqlalchemy import text, update
 
 from app.db.session import get_engine
 from app.modules.accounts.models import User
+from tests.signup import sign_up
 
 PASSWORD = "correct horse battery"
 CAR = {"make": "Toyota", "model": "Prius", "year": 2018}
@@ -17,8 +18,8 @@ CAR = {"make": "Toyota", "model": "Prius", "year": 2018}
 
 def _login_as_new_customer(client: TestClient, email: str = "kamal@example.az") -> None:
     client.cookies.clear()
-    body = {"email": email, "password": PASSWORD, "full_name": "Test Customer"}
-    assert client.post("/api/v1/auth/register", json=body).status_code == 201
+    response = sign_up(client, email=email, password=PASSWORD, full_name="Test Customer")
+    assert response.status_code == 200
 
 
 def _csrf(client: TestClient) -> dict[str, str]:

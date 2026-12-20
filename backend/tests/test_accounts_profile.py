@@ -9,14 +9,14 @@ from sqlalchemy import text
 
 from app.db.session import get_engine
 from app.modules.accounts import cli
+from tests.signup import sign_up
 
 PASSWORD = "correct horse battery"
 NEW_PASSWORD = "a brand new passphrase"
 
 
 def _register(client: TestClient, email: str = "kamal@example.az") -> Any:
-    body = {"email": email, "password": PASSWORD, "full_name": "Kamal Aliyev"}
-    return client.post("/api/v1/auth/register", json=body)
+    return sign_up(client, email=email, password=PASSWORD)
 
 
 def _csrf(client: TestClient) -> dict[str, str]:

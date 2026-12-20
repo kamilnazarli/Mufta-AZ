@@ -81,7 +81,10 @@ def _enforce(*checks: tuple[RateLimiter, str]) -> None:
 
 _ERRORS = {
     401: {"description": "Not logged in, or the session has expired"},
-    403: {"description": "Account disabled, or CSRF check failed (`csrf_failed`)"},
+    403: {
+        "description": "Account disabled, email not confirmed yet (`email_not_verified`, "
+        "login only), or CSRF check failed (`csrf_failed`)"
+    },
     409: {"description": "Email already registered (`email_taken`)"},
     422: {"description": "Invalid input, password rules not met, or `token_invalid`"},
     429: {"description": "Too many attempts (`rate_limited`, see Retry-After)"},
@@ -103,25 +106,23 @@ def _to_response(user: CurrentUser) -> UserResponse:
 
 @router.post(
     "/register",
-    status_code=status.HTTP_201_CREATED,
-    response_model=UserResponse,
-    summary="Register a customer account, log in, and send a verification email",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Register a customer and email the confirmation link (no login until confirmed)",
     responses={k: _ERRORS[k] for k in (403, 409, 422, 429)},
 )
 def register(
     body: RegisterRequest,
     db: DbDep,
     request: Request,
-    response: Response,
     limiters: LimitersDep,
     tasks: BackgroundTasks,
     sender: EmailSenderDep,
-) -> UserResponse:
+) -> None:
     ip = _client_ip(request)
     _enforce((limiters.register_ip, ip))
     limiters.register_ip.record(ip)
     now = datetime.now(UTC)
-    result = service.register_customer(
+    user_id = service.register_customer(
         db,
         email=body.email,
         password=body.password,
@@ -130,13 +131,11 @@ def register(
         preferred_language=body.preferred_language,
         now=now,
     )
-    set_session_cookies(response, result.session, now)
     email = service.request_email_verification(
-        db, user_id=result.user.id, frontend_base_url=get_settings().frontend_base_url, now=now
+        db, user_id=user_id, frontend_base_url=get_settings().frontend_base_url, now=now
     )
-    limiters.verification_user.record(str(result.user.id))
+    limiters.verification_account.record(normalize_email(body.email))
     _send_later(tasks, sender, email)
-    return _to_response(result.user)
 
 
 @router.post(
@@ -292,6 +291,34 @@ def send_email_verification(
     )
     limiters.verification_user.record(key)
     _send_later(tasks, sender, email)
+
+
+@router.post(
+    "/email-verification/resend",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Email a new confirmation link without logging in (same answer for every address)",
+    responses={k: _ERRORS[k] for k in (403, 422, 429)},
+)
+def resend_email_verification(
+    body: PasswordResetRequest,
+    db: DbDep,
+    request: Request,
+    limiters: LimitersDep,
+    tasks: BackgroundTasks,
+    sender: EmailSenderDep,
+) -> None:
+    ip, account = _client_ip(request), normalize_email(body.email)
+    _enforce((limiters.verification_ip, ip))
+    limiters.verification_ip.record(ip)
+    # Over the per-address limit nothing is sent, but the answer is the same.
+    if limiters.verification_account.retry_after(account) is not None:
+        return
+    limiters.verification_account.record(account)
+    email = service.resend_email_verification(
+        db, email=account, frontend_base_url=get_settings().frontend_base_url, now=datetime.now(UTC)
+    )
+    if email is not None:
+        _send_later(tasks, sender, email)
 
 
 @router.post(

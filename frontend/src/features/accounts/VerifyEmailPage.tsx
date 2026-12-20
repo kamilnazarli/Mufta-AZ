@@ -68,10 +68,10 @@ export function VerifyEmailPage() {
         {status.message}
       </p>
       <p className="mt-4 text-sm text-slate-600">
-        {t("Log in and open your account page to get a new confirmation link.")}
+        {t("To get a new confirmation link, try to log in: you will be offered one.")}
       </p>
-      <Link to="/account" className={`mt-6 inline-block ${LINK}`}>
-        {t("Go to your account")}
+      <Link to={loggedInUser ? "/account" : "/login"} className={`mt-6 inline-block ${LINK}`}>
+        {loggedInUser ? t("Go to your account") : t("Log in")}
       </Link>
     </AccountLayout>
   );

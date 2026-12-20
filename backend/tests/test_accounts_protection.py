@@ -14,6 +14,7 @@ from app.modules.accounts.dependencies import CurrentUserDep, require_role
 from app.modules.accounts.domain import Role
 from app.modules.accounts.models import User
 from app.modules.accounts.service import CurrentUser
+from tests.signup import confirm_email, sign_up
 
 PASSWORD = "correct horse battery"
 EVIL = {"Origin": "https://evil.example"}
@@ -25,8 +26,8 @@ def _register(
     headers: dict[str, str] | None = None,
     **extra: Any,
 ) -> Any:
-    body = {"email": email, "password": PASSWORD, "full_name": "Kamal Aliyev", **extra}
-    return client.post("/api/v1/auth/register", json=body, headers=headers)
+    extra.setdefault("password", PASSWORD)
+    return sign_up(client, email=email, headers=headers, **extra)
 
 
 def _login(client: TestClient, email: str, password: str = PASSWORD, **kw: Any) -> Any:
@@ -141,7 +142,7 @@ def test_allowed_and_same_origin_requests_pass(client: TestClient) -> None:
     client.cookies.clear()
     same_origin = _login(client, "kamal@example.az", headers={"Origin": "http://testserver"})
 
-    assert frontend.status_code == 201
+    assert frontend.status_code == 200  # signed up, confirmed and logged in
     assert same_origin.status_code == 200
 
 
@@ -193,8 +194,10 @@ def test_failed_logins_lock_the_account_temporarily(client: TestClient) -> None:
 
 
 def test_successful_login_clears_failure_count(client: TestClient) -> None:
-    _register(client)
-    client.cookies.clear()
+    # Registered and confirmed without logging in: every login below counts.
+    body = {"email": "kamal@example.az", "password": PASSWORD, "full_name": "Kamal Aliyev"}
+    assert client.post("/api/v1/auth/register", json=body).status_code == 204
+    confirm_email("kamal@example.az")
 
     for _ in range(9):
         _login(client, "kamal@example.az", "wrong password!")

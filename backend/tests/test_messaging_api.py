@@ -225,7 +225,9 @@ def test_contact_details_are_refused_in_every_chat(market: Market) -> None:
     assert len(entries) == 3
     assert {e["action"] for e in entries} == {"message.contact_blocked"}
     assert {tuple(e["details"]["kinds"]) for e in entries} == {("phone",), ("email",), ("link",)}
-    assert "050" not in str(entries) and "gmail" not in str(entries)
+    # The whole number: "050" alone can also turn up in an ID or a timestamp.
+    assert "0501234567" not in str(entries).replace(" ", "")
+    assert "gmail" not in str(entries)
 
     # Ordinary repair talk still goes through, prices and mileage included.
     ok = _send(market.staff_a, garage_chat, "Pads are 85 AZN, your car has 150 000 km, 9 to 18.")

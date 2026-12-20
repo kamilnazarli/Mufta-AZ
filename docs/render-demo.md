@@ -10,9 +10,18 @@ customers:** use made-up names, cars and phone numbers only.
 | Photos | Cloudflare R2 | 10 GB. May ask for a card |
 | Help chat | OpenAI | Pay per question. Set a monthly spending limit: the chat's own daily limit restarts whenever Render restarts |
 
-Email is off, so "forgot password" and confirmation emails are not sent. Render's
-free plan blocks the mail ports Gmail uses, and other senders need a domain of
-your own. Set a forgotten password with step 5's `set-password` command instead.
+Account emails ("forgot password" and the sign-up confirmation link) go through
+[Brevo](https://www.brevo.com)'s free SMTP. Render's free plan blocks the usual
+mail ports, so it uses port 2525. New customers can log in only after opening
+the confirmation link. Brevo sends from a free Gmail address through its own
+domain, so the emails may land in spam; a domain of your own fixes that.
+
+The email settings are not in `render.yaml`. Add them by hand in Render under
+**Environment**: `EMAIL_BACKEND=smtp`, `SMTP_HOST=smtp-relay.brevo.com`,
+`SMTP_PORT=2525`, `SMTP_USERNAME` (Brevo's SMTP login), `SMTP_PASSWORD` (a
+Brevo SMTP key) and `EMAIL_FROM` (`Mufta.az <the sender Brevo verified>`).
+If a confirmation email never arrives, confirm the account from your own
+computer, as in step 5: `uv run python -m app.modules.accounts.cli confirm-email --email ...`.
 
 Nothing from your own computer's database is copied: the demo starts empty.
 
@@ -61,9 +70,9 @@ terminal, never into a chat, a file in this project or GitHub.
 - Log in, upload a photo to a garage, and see it on the garage's page (R2).
 - Ask the help chat a question (OpenAI).
 - Visitor addresses: the login limit trusts Render's `CF-Connecting-IP` header.
-  Send 21 wrong logins, each with a different made-up `CF-Connecting-IP`; the last
-  must answer 429. If it does not, visitors can fake the header: delete
-  `CLIENT_IP_HEADER` in `render.yaml`.
+  Checked 2026-12-20: a request that brings its own value is refused (403)
+  before it reaches the site. If that ever changes, visitors can fake the
+  header: delete `CLIENT_IP_HEADER` in `render.yaml`.
 
 ## Later versions
 

@@ -46,6 +46,24 @@ describe("Log in", () => {
     expect(screen.getByRole("heading", { name: "Log in" })).toBeInTheDocument();
   });
 
+  it("offers a new link when the email is not confirmed yet", async () => {
+    const api = fakeApi({
+      "POST /auth/login": () => apiError(403, "email_not_verified"),
+      "POST /auth/email-verification/resend": () => new Response(null, { status: 204 }),
+    });
+    renderApp("/login");
+
+    type("Email", "kamal@example.az");
+    type("Password", "correct horse battery");
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+
+    expect(await screen.findByText(/Please confirm your email first/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Send a new confirmation link" }));
+    expect(await screen.findByText("We sent a new link. Check your email.")).toBeInTheDocument();
+    expect(callsTo(api, "POST", "/auth/email-verification/resend")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Log in" })).toBeInTheDocument();
+  });
+
   it("explains rate limiting", async () => {
     fakeApi({ "POST /auth/login": () => apiError(429, "rate_limited") });
     renderApp("/login");
@@ -99,8 +117,11 @@ describe("Register", () => {
     expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
   });
 
-  it("creates the account and logs in", async () => {
-    const api = fakeApi({ "POST /auth/register": () => json(USER, 201) });
+  it("creates the account and asks to confirm the email, without logging in", async () => {
+    const api = fakeApi({
+      "POST /auth/register": () => new Response(null, { status: 204 }),
+      "POST /auth/email-verification/resend": () => new Response(null, { status: 204 }),
+    });
     renderApp("/register");
 
     type("Full name", "  Kamal Aliyev ");
@@ -108,7 +129,14 @@ describe("Register", () => {
     type("Password", "correct horse battery");
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
-    expect(await screen.findByRole("heading", { name: "Hello, Kamal Aliyev" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeInTheDocument();
+    expect(screen.getByText(/We sent a confirmation link to kamal@example.az/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Hello/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Send a new confirmation link" }));
+    expect(await screen.findByText("We sent a new link. Check your email.")).toBeInTheDocument();
+    const [resend] = callsTo(api, "POST", "/auth/email-verification/resend");
+    expect(JSON.parse(String(resend?.body))).toEqual({ email: "kamal@example.az" });
     const [register] = callsTo(api, "POST", "/auth/register");
     expect(JSON.parse(String(register?.body))).toEqual({
       full_name: "Kamal Aliyev",

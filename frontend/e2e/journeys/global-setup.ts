@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
+import { backend } from "./backend";
+
 /**
  * Prepares the journeys' database: migrates it, creates one verified garage
  * (with its owner account) through the operator CLI, the same way a real garage
@@ -9,16 +11,6 @@ import { fileURLToPath } from "node:url";
  * is needed. Details reach the tests through process.env.
  */
 const backendDir = fileURLToPath(new URL("../../../backend", import.meta.url));
-
-function backend(args: string[], input?: string): string {
-  return execFileSync("uv", ["run", ...args], {
-    cwd: backendDir,
-    env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL, ENVIRONMENT: "ci" },
-    input,
-    encoding: "utf8",
-    stdio: ["pipe", "pipe", "inherit"],
-  });
-}
 
 export default function globalSetup() {
   backend(["alembic", "upgrade", "head"]);

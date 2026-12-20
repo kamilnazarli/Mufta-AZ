@@ -79,8 +79,9 @@ def register_customer(
     phone: str | None,
     preferred_language: Language,
     now: datetime,
-) -> LoginResult:
-    """Create a customer account and log it in (owner decision, 2026-12-10)."""
+) -> uuid.UUID:
+    """Create a customer account. It can log in only after confirming its email
+    (owner decision, 2026-12-21): send it `request_email_verification`."""
     user = _create_user(
         db,
         email=email,
@@ -90,9 +91,8 @@ def register_customer(
         preferred_language=preferred_language,
         role=Role.CUSTOMER,
     )
-    issued, session = _start_session(db, user, now)
     db.commit()
-    return LoginResult(user=_current_user(user, session), session=issued)
+    return user.id
 
 
 def login(
@@ -113,6 +113,10 @@ def login(
     # Only revealed to someone who knows the correct password.
     if not user.is_active:
         raise AppError(403, "account_disabled", "This account has been disabled.")
+    if user.email_verified_at is None:
+        raise AppError(
+            403, "email_not_verified", "Please confirm your email first with the link we sent you."
+        )
 
     if password_needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)
@@ -289,6 +293,33 @@ def request_email_verification(
     token = _issue_token(db, user, TokenPurpose.EMAIL_VERIFICATION, now)
     db.commit()
     return _compose(user, TokenPurpose.EMAIL_VERIFICATION, token, frontend_base_url)
+
+
+def resend_email_verification(
+    db: Session, *, email: str, frontend_base_url: str, now: datetime
+) -> OutgoingEmail | None:
+    """A new confirmation link for someone who cannot log in yet, or None.
+
+    None for an unknown, disabled or already confirmed account: the caller
+    answers the same in every case, so the response reveals nothing.
+    """
+    user = repository.get_user_by_email(db, normalize_email(email))
+    if user is None or not user.is_active or user.email_verified_at is not None:
+        return None
+    token = _issue_token(db, user, TokenPurpose.EMAIL_VERIFICATION, now)
+    db.commit()
+    return _compose(user, TokenPurpose.EMAIL_VERIFICATION, token, frontend_base_url)
+
+
+def confirm_email_manually(db: Session, *, email: str, now: datetime) -> None:
+    """Operator command: mark an account's email confirmed, e.g. when the
+    confirmation email never arrives."""
+    user = repository.get_user_by_email(db, normalize_email(email))
+    if user is None:
+        raise AppError(404, "user_not_found", "No account has that email.")
+    if user.email_verified_at is None:
+        user.email_verified_at = now
+    db.commit()
 
 
 def verify_email(db: Session, *, token: str, now: datetime) -> None:

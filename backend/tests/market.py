@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.db.session import get_sessionmaker
 from app.modules.accounts.domain import Role
@@ -120,6 +120,7 @@ def _user(db: Any, email: str, role: Role) -> User:
         password_hash=hash_password(PASSWORD),
         full_name=email.split("@")[0].title() + " Test",
         role=role.value,
+        email_verified_at=func.now(),  # people who can log in have confirmed their email
     )
     db.add(user)
     db.flush()

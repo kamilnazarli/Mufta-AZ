@@ -35,10 +35,10 @@ async function fakeBackend(page: Page) {
             json: { error: { code: "not_authenticated", message: "", details: [], request_id: "r" } },
           });
     }
-    if (key === "POST /auth/register") {
+    if (key === "POST /auth/register") return route.fulfill({ status: 204 });
+    if (key === "POST /auth/login") {
       loggedIn = true;
       return route.fulfill({
-        status: 201,
         json: USER,
         headers: { "Set-Cookie": "mufta_csrf=csrf-e2e; Path=/; SameSite=Lax" },
       });
@@ -54,7 +54,7 @@ async function fakeBackend(page: Page) {
   return { csrfHeaders };
 }
 
-test("a visitor signs up, sees their account, and logs out", async ({ page }) => {
+test("a visitor signs up, confirms by email, logs in, and logs out", async ({ page }) => {
   const backend = await fakeBackend(page);
   await page.goto("/");
 
@@ -64,6 +64,13 @@ test("a visitor signs up, sees their account, and logs out", async ({ page }) =>
   await page.getByLabel("Email").fill("kamal@example.az");
   await page.getByLabel("Password").fill("correct horse battery");
   await page.getByRole("button", { name: "Create account" }).click();
+
+  // No account access until the emailed link is opened.
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await page.getByRole("link", { name: "Back to log in" }).click();
+  await page.getByLabel("Email").fill("kamal@example.az");
+  await page.getByLabel("Password").fill("correct horse battery");
+  await page.getByRole("button", { name: "Log in" }).click();
 
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByRole("heading", { name: "Hello, Kamal Aliyev" })).toBeVisible();

@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -27,6 +27,7 @@ from app.modules.garages.models import (
     GarageWorkingHours,
     ServiceCategory,
 )
+from tests.signup import sign_up
 
 API = "/api/v1"
 PASSWORD = "correct horse battery"
@@ -54,7 +55,11 @@ class World:
 
 def _user(db: Session, email: str, full_name: str, role: Role = Role.CUSTOMER) -> User:
     user = User(
-        email=email, password_hash=hash_password(PASSWORD), full_name=full_name, role=role.value
+        email=email,
+        password_hash=hash_password(PASSWORD),
+        full_name=full_name,
+        role=role.value,
+        email_verified_at=func.now(),  # people who can log in have confirmed their email
     )
     db.add(user)
     db.flush()
@@ -187,8 +192,8 @@ def _list(client: TestClient, **params: Any) -> Any:
 
 def _register(client: TestClient, email: str = "kamal@example.az") -> None:
     client.cookies.clear()
-    body = {"email": email, "password": PASSWORD, "full_name": "Kamal Əliyev"}
-    assert client.post(f"{API}/auth/register", json=body).status_code == 201
+    response = sign_up(client, email=email, password=PASSWORD, full_name="Kamal Əliyev")
+    assert response.status_code == 200
 
 
 def _login(client: TestClient, email: str) -> None:

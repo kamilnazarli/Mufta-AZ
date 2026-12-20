@@ -31,13 +31,16 @@ export type LoginInput = {
 
 export const accountsApi = {
   me: (init?: RequestInit) => apiGet<User>("/auth/me", init),
-  register: (input: RegisterInput) => apiPost<User>("/auth/register", input),
+  register: (input: RegisterInput) => apiPost<void>("/auth/register", input),
   login: (input: LoginInput) => apiPost<User>("/auth/login", input),
   logout: () => apiPost<void>("/auth/logout"),
   updateMe: (changes: { preferred_language?: Language }) => apiPatch<User>("/users/me", changes),
   requestPasswordReset: (email: string) => apiPost<void>("/auth/password-reset/request", { email }),
   confirmPasswordReset: (token: string, new_password: string) =>
     apiPost<void>("/auth/password-reset/confirm", { token, new_password }),
+  /** A new confirmation link without logging in; the answer is the same for any address. */
+  resendVerificationEmail: (email: string) =>
+    apiPost<void>("/auth/email-verification/resend", { email }),
   sendVerificationEmail: () => apiPost<void>("/auth/email-verification/send"),
   confirmEmail: (token: string) => apiPost<void>("/auth/email-verification/confirm", { token }),
 };

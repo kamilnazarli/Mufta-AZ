@@ -15,6 +15,10 @@ const MESSAGES: Record<string, { field: ErrorField; text: string }> = {
     field: "form",
     text: N_("This link is invalid or has expired. Please request a new one."),
   },
+  email_not_verified: {
+    field: "form",
+    text: N_("Please confirm your email first. Open the link we sent you, then log in."),
+  },
   email_already_verified: { field: "form", text: N_("Your email is already confirmed.") },
   rate_limited: { field: "form", text: N_("Too many attempts. Please wait a few minutes and try again.") },
   validation_error: { field: "form", text: N_("Please check the details you entered.") },
