@@ -346,3 +346,42 @@ def test_deleted_content_stays_in_the_report_queue(market: Market) -> None:
     assert shown.json()["content"]["hidden"] is False
     assert shown.json()["content"]["deleted_by_author"] is True
     assert market.other_customer.get(f"/community/posts/{post_id}").status_code == 404
+
+
+def test_admin_deletes_reports_and_the_audit_log_keeps_a_record(market: Market) -> None:
+    post_id = _post(market).json()["id"]
+    market.other_customer.post(f"/community/posts/{post_id}/report", {"reason": "Spam"})
+    report_id = market.admin.get("/admin/community-reports").json()["items"][0]["id"]
+    url = f"/admin/community-reports/{report_id}"
+
+    for actor in (market.customer, market.staff_a):
+        assert actor.delete(url).status_code == 403
+    no_csrf = market.admin.client.delete(f"/api/v1{url}")
+    assert no_csrf.status_code == 403
+
+    assert market.admin.delete(url).status_code == 204
+    assert market.admin.delete(url).status_code == 204  # safe to repeat
+    for status in ("OPEN", "RESOLVED"):
+        queue = market.admin.get(f"/admin/community-reports?status={status}").json()
+        assert queue["total"] == 0
+    # The post itself is untouched.
+    assert market.customer.get(f"/community/posts/{post_id}").status_code == 200
+    log = market.admin.get("/admin/audit-log").json()["items"]
+    [entry] = [e for e in log if e["action"] == "community_report.deleted"]
+    assert entry["entity_id"] == report_id
+    assert entry["details"]["reason"] == "Spam"
+    assert market.admin.delete("/admin/community-reports/not-a-uuid").status_code == 422
+
+
+def test_decided_reports_can_be_deleted_too(market: Market) -> None:
+    post_id = _post(market).json()["id"]
+    market.other_customer.post(f"/community/posts/{post_id}/report", {"reason": "Spam"})
+    report_id = market.admin.get("/admin/community-reports").json()["items"][0]["id"]
+    resolve = f"/admin/community-reports/{report_id}/resolve"
+    assert market.admin.post(resolve, {"action": "HIDE", "note": "Ads"}).status_code == 200
+
+    assert market.admin.delete(f"/admin/community-reports/{report_id}").status_code == 204
+    queue = market.admin.get("/admin/community-reports?status=RESOLVED").json()
+    assert queue["total"] == 0
+    # Deleting the report does not undo the decision: the post stays hidden.
+    assert market.customer.get(f"/community/posts/{post_id}").status_code == 404

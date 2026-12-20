@@ -400,6 +400,26 @@ def unhide_reported(db: Session, *, admin_id: uuid.UUID, report_id: uuid.UUID) -
 # --- Helpers --------------------------------------------------------------------
 
 
+def delete_report(db: Session, *, admin_id: uuid.UUID, report_id: uuid.UUID) -> None:
+    """Remove a report from the admin queue (owner decision, 2026-12-21). The post or
+    comment stays as it is. The audit log keeps who deleted which report, and why
+    it was made. Deleting an already deleted report changes nothing."""
+    report = repository.get_report(db, report_id, lock=True)
+    if report is None:
+        db.rollback()
+        return
+    audit.record(
+        db,
+        actor_id=admin_id,
+        action=AuditAction.REPORT_DELETED,
+        entity_type=AuditEntity.COMMUNITY_REPORT,
+        entity_id=report.id,
+        details={**_report_target(report), "status": report.status, "reason": report.reason},
+    )
+    db.delete(report)
+    db.commit()
+
+
 def _report_target(report: CommunityReport) -> dict[str, str]:
     if report.post_id is not None:
         return {"post_id": str(report.post_id)}

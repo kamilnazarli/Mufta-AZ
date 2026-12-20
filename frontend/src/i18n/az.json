@@ -1077,5 +1077,10 @@
   "Send a new confirmation link": "Yeni təsdiq linki göndər",
   "We sent a confirmation link to {{email}}. Open it to finish creating your account, then log in. The link works for 24 hours.": "{{email}} ünvanına təsdiq linki göndərdik. Hesabın yaradılmasını tamamlamaq üçün onu açın, sonra daxil olun. Link 24 saat etibarlıdır.",
   "No email after a few minutes? Check your spam folder, or send a new link.": "Bir neçə dəqiqədən sonra da məktub gəlməyib? Spam qovluğunu yoxlayın və ya yeni link göndərin.",
-  "To get a new confirmation link, try to log in: you will be offered one.": "Yeni təsdiq linki almaq üçün daxil olmağa çalışın: sizə təklif olunacaq."
+  "To get a new confirmation link, try to log in: you will be offered one.": "Yeni təsdiq linki almaq üçün daxil olmağa çalışın: sizə təklif olunacaq.",
+  "Delete report": "Şikayəti sil",
+  "Report deleted": "Şikayət silindi",
+  "Delete this report?": "Bu şikayət silinsin?",
+  "It is removed from this list for good. The post or comment stays as it is. The audit log keeps a record.": "Şikayət bu siyahıdan birdəfəlik silinir. Paylaşım və ya şərh olduğu kimi qalır. Audit jurnalında qeyd saxlanılır.",
+  "deleted a community report": "icma şikayətini sildi"
 }

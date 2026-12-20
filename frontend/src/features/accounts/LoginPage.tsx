@@ -12,14 +12,14 @@ import { ResendConfirmation } from "./ResendConfirmation";
 import { ApiError } from "@/shared/api/client";
 import { FormError, FormField } from "./FormField";
 
-/** Where to go after logging in: the page that sent the visitor here, or the account page. */
+/** Where to go after logging in: the page that sent the visitor here, or the home page. */
 function useReturnPath(): string {
   const location = useLocation();
   const from: unknown = (location.state as { from?: unknown } | null)?.from;
   // Only same-site paths, never a full URL.
   return typeof from === "string" && from.startsWith("/") && !from.startsWith("//")
     ? from
-    : "/account";
+    : "/";
 }
 
 export function LoginPage() {
