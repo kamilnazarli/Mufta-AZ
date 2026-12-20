@@ -28,6 +28,7 @@ const ACTIONS: Record<string, string> = {
   "kb_article.updated": N_("changed the help article"),
   "kb_article.published": N_("published the help article"),
   "kb_article.archived": N_("archived the help article"),
+  "message.contact_blocked": N_("tried to share contact details in a chat"),
 };
 
 const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
@@ -57,5 +58,7 @@ export function describeAuditEntry(entry: AuditEntry): { summary: string; note: 
               : entry.entity_type === "kb_article"
                 ? "/admin/help-articles"
                 : null;
-  return { summary, note: text(d.reason) ?? text(d.note), to };
+  // A refused chat message keeps only the kinds of contact details found ("phone, email").
+  const kinds = Array.isArray(d.kinds) ? d.kinds.filter((k): k is string => typeof k === "string").join(", ") : null;
+  return { summary, note: text(d.reason) ?? text(d.note) ?? text(kinds), to };
 }

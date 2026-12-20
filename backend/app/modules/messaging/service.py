@@ -12,9 +12,12 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.modules.accounts import service as accounts
+from app.modules.audit import service as audit
+from app.modules.audit.domain import AuditAction, AuditEntity
 from app.modules.community import service as community
 from app.modules.garages import service as garages
 from app.modules.garages.domain import VerificationStatus
+from app.modules.messaging.contact_filter import find_contacts
 from app.modules.messaging.domain import PREVIEW_LENGTH, THREAD_PAGE_SIZE, CounterpartKind, Side
 from app.modules.messaging.models import Conversation, Message
 from app.modules.notifications import service as notifications
@@ -141,12 +144,19 @@ def list_conversations(
 def open_conversation(
     db: Session, *, user_id: uuid.UUID, conversation_id: uuid.UUID, now: datetime
 ) -> ConversationView:
-    """The latest page of messages, oldest first. Opening marks the caller's side read."""
+    """The latest page of messages, oldest first. Opening marks the caller's side read,
+    with its new-message notifications, so the bell does not count chats already read."""
     conversation, side = _participant(db, user_id, conversation_id, lock=True)
     if side is Side.USER:
         conversation.user_read_at = now
     else:
         conversation.other_read_at = now
+    notifications.mark_messages_read(
+        db,
+        user_ids=_side_users(db, conversation, side),
+        conversation_id=conversation.id,
+        now=now,
+    )
     db.commit()
     messages, has_earlier = _page(db, conversation, side, before=None)
     view = _views(db, [conversation], user_id)[0]
@@ -203,6 +213,7 @@ def send_message(
     if conversation.blocked_by is not None:
         db.rollback()
         raise AppError(409, "conversation_blocked", "This conversation is blocked.")
+    _refuse_contact_details(db, user_id=user_id, conversation=conversation, body=body)
     db.add(
         Message(
             conversation_id=conversation.id, sender_id=user_id, sender_side=side.value, body=body
@@ -223,6 +234,34 @@ def send_message(
     )
     db.commit()
     return open_conversation(db, user_id=user_id, conversation_id=conversation.id, now=now)
+
+
+def _refuse_contact_details(
+    db: Session, *, user_id: uuid.UUID, conversation: Conversation, body: str
+) -> None:
+    """Contact goes through Mufta chats only (owner decision, 2026-12-19): a message with a
+    phone, email, link, messenger handle or street address is refused and the attempt is
+    audited. The audit keeps only the kinds found, never the details themselves."""
+    found = find_contacts(body)
+    if not found:
+        return
+    kinds = sorted({m.kind.value for m in found})
+    audit.record(
+        db,
+        actor_id=user_id,
+        action=AuditAction.MESSAGE_CONTACT_BLOCKED,
+        entity_type=AuditEntity.CONVERSATION,
+        entity_id=conversation.id,
+        details={"kinds": kinds},
+    )
+    db.commit()
+    raise AppError(
+        422,
+        "contact_info_not_allowed",
+        "Phone numbers, emails, links, social media handles and addresses "
+        "can't be shared in Mufta chats.",
+        details=[{"kind": m.kind.value, "text": m.text} for m in found],
+    )
 
 
 def set_blocked(

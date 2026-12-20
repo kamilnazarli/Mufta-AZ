@@ -176,6 +176,13 @@ PostgreSQL is the sole operational relational database for this project.
         another user they reach from a community post or comment. Garage
         staff reply as the garage. Messages are rate-limited and either
         side can block a conversation. Phones and emails stay hidden.
+    -   No contact details in chats (owner decision, 2026-12-19): in
+        every chat, a message with a phone number, email, link, messenger
+        handle or street address is refused (`422
+        contact_info_not_allowed`, the sender sees what was found) and
+        the attempt is written to the audit log (kinds only, never the
+        details). The check is `messaging/contact_filter.py`, on the
+        server. Garage profiles keep their public business contacts.
     -   Community posts have a title, text, a topic (a service category)
         and optionally the car's make, model and year. Text only until
         D-20. Comments, likes and reports; admins hide posts or comments.

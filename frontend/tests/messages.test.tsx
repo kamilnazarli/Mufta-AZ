@@ -43,6 +43,22 @@ describe("messages", () => {
     expect(within(link).getByText("Yes, 9 to 18.")).toBeInTheDocument();
   });
 
+  it("updates the bell once the open chat is read", async () => {
+    let read = false;
+    fakeApi({
+      ...me(),
+      "GET /notifications/unread-count": () => json({ unread: read ? 0 : 1 }),
+      "GET /conversations": () => json(page([CONVERSATION])),
+      "GET /conversations/cv-1": () => {
+        read = true;
+        return json(DETAIL);
+      },
+    });
+    renderApp("/messages/cv-1");
+    await screen.findByText("Are you open on Saturday?");
+    expect(await screen.findByRole("link", { name: "Notifications" })).toBeInTheDocument();
+  });
+
   it("sends a message and shows the server's thread", async () => {
     const fetchMock = fakeApi({
       ...me(),
@@ -54,7 +70,9 @@ describe("messages", () => {
     expect(await screen.findByText("Are you open on Saturday?")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "  Great, see you. " } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("Great, see you.")).toBeInTheDocument();
+    // The greyed-out copy is replaced by the server's once it answers.
+    await waitFor(() => expect(screen.queryByText("Sending…")).not.toBeInTheDocument());
+    expect(screen.getByText("Great, see you.")).toBeInTheDocument();
     const [init] = callsTo(fetchMock, "POST", "/conversations/cv-1/messages");
     expect(JSON.parse(String(init?.body))).toEqual({ body: "Great, see you." });
     expect(screen.getByLabelText("Your message")).toHaveValue("");
@@ -75,7 +93,9 @@ describe("messages", () => {
       expect(await screen.findByText("Are you open on Saturday?")).toBeInTheDocument();
       fireEvent.change(screen.getByLabelText("Your message"), { target: { value: "Thanks!" } });
       fireEvent.click(screen.getByRole("button", { name: "Send" }));
-      expect(await screen.findByText("Thanks!")).toBeInTheDocument();
+      // The greyed-out copy is replaced by the server's once it answers.
+    await waitFor(() => expect(screen.queryByText("Sending…")).not.toBeInTheDocument());
+    expect(screen.getByText("Thanks!")).toBeInTheDocument();
       expect(screen.getByLabelText("Your message")).toBeInTheDocument();
       expect(scroll).toHaveBeenCalled();
     } finally {
@@ -150,5 +170,70 @@ describe("messages", () => {
     expect(await screen.findByText("No messages yet. Say hello.")).toBeInTheDocument();
     await waitFor(() => expect(callsTo(fetchMock, "POST", "/conversations")).toHaveLength(1));
     expect(JSON.parse(String(callsTo(fetchMock, "POST", "/conversations")[0]?.body))).toEqual({ via_post_id: "p-1" });
+  });
+  it("sends with Enter and keeps Shift+Enter for a new line", async () => {
+    const fetchMock = fakeApi({
+      ...me(),
+      "GET /conversations": () => json(page([CONVERSATION])),
+      "GET /conversations/cv-1": () => json(DETAIL),
+      "POST /conversations/cv-1/messages": () =>
+        json({ ...DETAIL, messages: [...DETAIL.messages, { ...DETAIL.messages[0]!, id: "m-3", body: "On my way" }] }, 201),
+    });
+    renderApp("/messages/cv-1");
+    const box = await screen.findByLabelText("Your message");
+    fireEvent.change(box, { target: { value: "On my way" } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(callsTo(fetchMock, "POST", "/conversations/cv-1/messages")).toHaveLength(0);
+    fireEvent.keyDown(box, { key: "Enter" });
+    // The greyed-out copy is replaced by the server's once it answers.
+    await waitFor(() => expect(screen.queryByText("Sending…")).not.toBeInTheDocument());
+    expect(screen.getByText("On my way")).toBeInTheDocument();
+    expect(callsTo(fetchMock, "POST", "/conversations/cv-1/messages")).toHaveLength(1);
+    // The chat list sits beside the chat, with this chat marked as the open one and read.
+    const row = await screen.findByRole("link", { name: /Usta Servis/, current: "page" });
+    expect(row.textContent).not.toContain("Unread:");
+  });
+
+  it("refuses contact details, shows what was found and keeps the text", async () => {
+    fakeApi({
+      ...me(),
+      "GET /conversations/cv-1": () => json(DETAIL),
+      "POST /conversations/cv-1/messages": () =>
+        json(
+          {
+            error: {
+              code: "contact_info_not_allowed",
+              message: "Contact details can't be shared.",
+              details: [{ kind: "phone", text: "050 123 45 67" }],
+              request_id: null,
+            },
+          },
+          422,
+        ),
+    });
+    renderApp("/messages/cv-1");
+    const box = await screen.findByLabelText("Your message");
+    fireEvent.change(box, { target: { value: "Call me 050 123 45 67" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    const alert = await screen.findByText(/can't be shared in Mufta chats/);
+    expect(alert).toBeInTheDocument();
+    expect(screen.getByText("050 123 45 67").tagName).toBe("MARK");
+    expect(box).toHaveValue("Call me 050 123 45 67");
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+    expect(screen.queryByText("Call me 050 123 45 67", { selector: "p" })).not.toBeInTheDocument();
+  });
+
+  it("separates days in the chat", async () => {
+    const days = {
+      ...DETAIL,
+      messages: [
+        { ...DETAIL.messages[0]!, created_at: "2026-12-14T09:00:00Z" },
+        { ...DETAIL.messages[1]!, created_at: "2026-12-15T09:05:00Z" },
+      ],
+    };
+    fakeApi({ ...me(), "GET /conversations/cv-1": () => json(days) });
+    renderApp("/messages/cv-1");
+    expect(await screen.findByText("14 December 2026")).toBeInTheDocument();
+    expect(screen.getByText("15 December 2026")).toBeInTheDocument();
   });
 });

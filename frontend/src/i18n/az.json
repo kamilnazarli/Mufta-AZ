@@ -1064,5 +1064,13 @@
   "This question is not directly related to Mufta.az services. I can help you with car repair, choosing a garage, price quotes and booking.": "Bu sual Mufta.az xidmətləri ilə birbaşa əlaqəli deyil. Mən sizə avtomobil təmiri, servis seçimi, qiymət təklifləri və bron prosesi haqqında kömək edə bilərəm.",
   "I am sorry about that. If it is about a garage, you can write to it on the site; if you do not agree with a finished repair, you can open a dispute in your booking instead of confirming it. If something on the site is not clear, tell me what you want to do.": "Narahatlığa görə üzr istəyirəm. Problem servislə bağlıdırsa, ona saytda mesaj yaza bilərsiniz; bitmiş təmirlə razı deyilsinizsə, onu təsdiqləmək əvəzinə bronunuzda mübahisə aça bilərsiniz. Saytda nəsə aydın deyilsə, nə etmək istədiyinizi yazın.",
   "Hi! How can I help you?": "Salam! Sənə necə kömək edə bilərəm?",
-  "Write a question…": "Sualınızı yazın…"
+  "Write a question…": "Sualınızı yazın…",
+  "Yesterday": "Dünən",
+  "Chats": "Yazışmalar",
+  "Choose a chat to start messaging.": "Yazışmaq üçün söhbət seçin.",
+  "Found:": "Tapıldı:",
+  "Write a message…": "Mesaj yazın…",
+  "For your safety, keep contact on Mufta. Phone numbers, emails, links and addresses can't be sent in chats.": "Təhlükəsizliyiniz üçün əlaqəni Mufta-da saxlayın. Yazışmalarda telefon nömrəsi, e-poçt, link və ünvan göndərmək olmaz.",
+  "Phone numbers, emails, links, social media handles and addresses can't be shared in Mufta chats. Remove them and send again.": "Mufta yazışmalarında telefon nömrəsi, e-poçt, link, sosial şəbəkə adı və ünvan paylaşmaq olmaz. Onları silib yenidən göndərin.",
+  "tried to share contact details in a chat": "yazışmada əlaqə məlumatı paylaşmağa çalışdı"
 }

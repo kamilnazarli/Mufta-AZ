@@ -275,6 +275,8 @@ uv run python -m app.modules.garages.cli set-services --slug garage-name --categ
 uv run python -m app.modules.garages.cli suspend-garage --slug garage-name   # hide it
 uv run python -m app.modules.garages.cli seed-demo     # add or refresh demo garages
 uv run python -m app.modules.garages.cli remove-demo   # delete all demo garages
+# Local only: community posts and one example repair for this customer and verified garage (needs BRAKES):
+uv run python -m app.modules.demo.cli seed --customer-email customer@example.com --garage-slug garage-name
 ```
 
 Bookings the customer has not confirmed are completed automatically

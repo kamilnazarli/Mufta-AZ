@@ -17,13 +17,16 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly requestId: string | null;
+  /** Extra facts about the error, e.g. which contact details a chat message held. */
+  readonly details: unknown[];
 
-  constructor(status: number, code: string, message: string, requestId: string | null) {
+  constructor(status: number, code: string, message: string, requestId: string | null, details: unknown[] = []) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.details = details;
   }
 }
 
@@ -40,7 +43,8 @@ function isErrorEnvelope(body: unknown): body is ErrorEnvelope {
 async function toApiError(response: Response): Promise<ApiError> {
   const body: unknown = await response.json().catch(() => null);
   if (isErrorEnvelope(body)) {
-    return new ApiError(response.status, body.error.code, body.error.message, body.error.request_id);
+    const details = Array.isArray(body.error.details) ? body.error.details : [];
+    return new ApiError(response.status, body.error.code, body.error.message, body.error.request_id, details);
   }
   return new ApiError(response.status, "unknown_error", "Request failed.", null);
 }

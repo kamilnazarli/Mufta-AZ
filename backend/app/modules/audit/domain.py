@@ -35,6 +35,8 @@ class AuditAction(StrEnum):
     ARTICLE_UPDATED = "kb_article.updated"
     ARTICLE_PUBLISHED = "kb_article.published"
     ARTICLE_ARCHIVED = "kb_article.archived"
+    # A chat message refused because it held contact details (only their kinds are kept).
+    MESSAGE_CONTACT_BLOCKED = "message.contact_blocked"
 
 
 class AuditEntity(StrEnum):
@@ -45,3 +47,4 @@ class AuditEntity(StrEnum):
     DISPUTE = "dispute"
     SERVICE_CATEGORY = "service_category"
     KB_ARTICLE = "kb_article"
+    CONVERSATION = "conversation"

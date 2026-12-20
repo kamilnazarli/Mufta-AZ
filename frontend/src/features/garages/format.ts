@@ -47,15 +47,52 @@ export function formatTime(value: string): string {
   return value.slice(0, 5);
 }
 
-const formatters = new Map<string, Intl.DateTimeFormat>();
+type DateFormatter = { format: (date: Date) => string };
+
+const formatters = new Map<string, DateFormatter>();
+
+// Chrome has no Azerbaijani date names and shows "M12 19", so they are written out here.
+const AZ_MONTHS_LONG = [
+  "yanvar", "fevral", "mart", "aprel", "may", "iyun",
+  "iyul", "avqust", "sentyabr", "oktyabr", "noyabr", "dekabr",
+];
+const AZ_MONTHS_SHORT = ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avq", "sen", "okt", "noy", "dek"];
+const AZ_WEEKDAYS: Record<string, string> = {
+  Mon: "B.e.", Tue: "Ç.a.", Wed: "Ç.", Thu: "C.a.", Fri: "C.", Sat: "Ş.", Sun: "B.",
+};
+
+/** "B.e., 14 dek 2026, 10:00", with only the parts asked for. */
+function azerbaijaniFormat(options: Intl.DateTimeFormatOptions): DateFormatter {
+  const months = options.month === "long" ? AZ_MONTHS_LONG : AZ_MONTHS_SHORT;
+  // English parts are in every browser; only the names are replaced.
+  const english = new Intl.DateTimeFormat("en-GB", {
+    ...options,
+    ...(options.month ? { month: "numeric" } : {}),
+    ...(options.weekday ? { weekday: "short" } : {}),
+    timeZone: "Asia/Baku",
+  });
+  return {
+    format(date) {
+      const parts = Object.fromEntries(english.formatToParts(date).map((p) => [p.type, p.value]));
+      const weekday = parts.weekday ? AZ_WEEKDAYS[parts.weekday] : undefined;
+      const month = parts.month ? months[Number(parts.month) - 1] : undefined;
+      const day = [parts.day && Number(parts.day), month, parts.year].filter(Boolean).join(" ");
+      const time = parts.hour ? `${parts.hour}:${parts.minute}` : undefined;
+      return [weekday, day, time].filter(Boolean).join(", ");
+    },
+  };
+}
 
 /** Date (and time) formats in the interface language, always in Baku time. */
-export function bakuFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+export function bakuFormat(options: Intl.DateTimeFormatOptions): DateFormatter {
   const tag = locale();
   const key = `${tag}|${JSON.stringify(options)}`;
   let formatter = formatters.get(key);
   if (!formatter) {
-    formatter = new Intl.DateTimeFormat(tag, { ...options, timeZone: "Asia/Baku" });
+    formatter =
+      currentLanguage() === "az"
+        ? azerbaijaniFormat(options)
+        : new Intl.DateTimeFormat(tag, { ...options, timeZone: "Asia/Baku" });
     formatters.set(key, formatter);
   }
   return formatter;

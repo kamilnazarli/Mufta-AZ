@@ -6,10 +6,11 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
 import { notificationsApi } from "./api";
+import { BELL_REFRESH_EVENT } from "./refreshBell";
 
 const REFRESH_MS = 60_000;
 
-/** The header bell with the unread count, refreshed every minute and on each page change. */
+/** The header bell with the unread count, refreshed every minute, on each page change and by `refreshBell`. */
 export function NotificationBell({ className }: { className?: string }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
@@ -24,7 +25,10 @@ export function NotificationBell({ className }: { className?: string }) {
         .catch(() => undefined); // the bell is a hint: a failed refresh keeps the last count
     void load();
     const timer = window.setInterval(() => void load(), REFRESH_MS);
+    const refresh = () => void load();
+    window.addEventListener(BELL_REFRESH_EVENT, refresh);
     return () => {
+      window.removeEventListener(BELL_REFRESH_EVENT, refresh);
       controller.abort();
       window.clearInterval(timer);
     };

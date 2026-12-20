@@ -78,6 +78,23 @@ def mark_read(
     db.commit()
 
 
+def mark_messages_read(
+    db: Session, *, user_ids: Iterable[uuid.UUID], conversation_id: uuid.UUID, now: datetime
+) -> None:
+    """Mark these users' new-message notifications for one conversation read
+    (not committed: the caller's transaction owns it)."""
+    db.execute(
+        update(Notification)
+        .where(
+            Notification.user_id.in_(list(user_ids)),
+            Notification.read_at.is_(None),
+            Notification.kind == NotificationKind.MESSAGE_RECEIVED.value,
+            Notification.payload["conversation_id"].astext == str(conversation_id),
+        )
+        .values(read_at=now)
+    )
+
+
 def _view(n: Notification) -> NotificationView:
     return NotificationView(
         id=n.id,

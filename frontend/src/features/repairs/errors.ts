@@ -34,6 +34,9 @@ const MESSAGES: Record<string, string> = {
   storage_unavailable: N_("Photos cannot be saved right now. Please try again later."),
   report_resolved: N_("This report was already decided."),
   review_exists: N_("You already reviewed this repair."),
+  contact_info_not_allowed: N_(
+    "Phone numbers, emails, links, social media handles and addresses can't be shared in Mufta chats. Remove them and send again.",
+  ),
   conversation_blocked: N_("This conversation is blocked."),
   not_blocked_by_you: N_("Only the side that blocked this conversation can unblock it."),
   not_author: N_("Only the author can delete this."),
