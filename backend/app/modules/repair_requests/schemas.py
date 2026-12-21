@@ -123,11 +123,6 @@ class RepairRequestCreate(_Input):
     address_details: Address = Field(
         default=None, description="Exact address; shown only to the garage you book"
     )
-    garage_ids: list[uuid.UUID] = Field(
-        min_length=1,
-        max_length=20,
-        description="Garages to send the request to (the limit is a server setting, 5 now)",
-    )
 
 
 class RepairRequestUpdate(_Input):
@@ -256,7 +251,6 @@ class RepairRequestResponse(_FromView):
     longitude: float
     district: str
     address_details: str | None
-    recipients: list[GarageBrief]
     live_quote_count: int
     created_at: datetime
     updated_at: datetime

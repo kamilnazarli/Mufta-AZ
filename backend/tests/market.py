@@ -81,7 +81,6 @@ class Market:
             "longitude": HERE[1],
             "district": "Nəsimi",
             "address_details": "Füzuli küç. 10, mənzil 5",
-            "garage_ids": [str(self.garage_a), str(self.garage_b)],
         }
         body.update(overrides)
         return self.customer.post("/repair-requests", body)

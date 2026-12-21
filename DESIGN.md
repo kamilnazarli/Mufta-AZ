@@ -74,7 +74,7 @@ phases: (1) navigation, garage discovery and profiles, demo data;
 | Offers | **Itemized** (labor, parts and diagnostic lines; the server computes the total) with an explanation, duration, appointment options, notes and an **estimate vs. confirmed** flag. |
 | Media | **Photos now, videos later** (Phase 5). |
 | Contact | **In-app messages.** A user's own phone and email are never public. **Garage contacts are hidden too** (owner decision, 2026-12-21, replacing "garages show their public business contacts"): a garage's phone, email and website reach only admins and the garage's own staff. Public cards, profiles, requests and bookings never carry them; the profile shows a blurred placeholder and a message button. |
-| Request visibility | **The customer picks** which nearby, matching garages receive a request. |
+| Request visibility | **A live board** (owner decision, 2026-12-21, replacing "the customer picks"): every garage eligible under §8 (verified, real, accepting requests, offers the category, location within its service radius) sees an `OPEN` request and can quote; garages that become eligible later see it too. A garage that quoted keeps seeing the request in every status; others lose it once it is no longer `OPEN`. |
 | Cancelling | A customer can cancel a request **only before accepting an offer** (partly settles D-1). |
 | Garage accounts | **An admin creates** garages and their owner accounts (CLI for now). Garages start `PENDING`; an admin verifies them (D-16, see §16). |
 | Community moderation | Customers and garage staff can post. Reports go to an **admin review queue**; reported content stays visible until an admin hides it. |
@@ -83,12 +83,12 @@ phases: (1) navigation, garage discovery and profiles, demo data;
 | Frontend linting (2026-12-17) | **Approved:** ESLint as a frontend dev dependency, with the standard Vite + React + TypeScript set (`eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`, `globals`), an `npm run lint` script and a CI step. **Approved 2026-12-18:** because `typescript-eslint` does not support TypeScript 7 yet, `typescript` is installed as Microsoft's compatibility package `@typescript/typescript6` (for ESLint only) and TypeScript 7 as `@typescript/native`, which still provides `tsc` for typecheck and build. Drop the alias once `typescript-eslint` supports TypeScript 7. |
 | Country | Every map and location feature is limited to **Azerbaijan** (§8.1). |
 | Phase order (2026-12-13) | **Phase 3 before Phase 2.** |
-| Recipients (2026-12-13) | A request goes to **at most 5** garages the customer picks (setting `MAX_REQUEST_RECIPIENTS`). Premium users are to get 10 once subscriptions and payments are decided (D-18, D-3). |
+| Recipients (2026-12-13, **replaced 2026-12-21**) | Was: at most 5 garages the customer picks, 10 for premium users. Now every matching garage (row "Request visibility"); the `MAX_REQUEST_RECIPIENTS` setting and the `repair_request_recipients` table are gone. Matching garages are notified when the request is sent. |
 | Booking confirmation (2026-12-13) | Accepting a quote **confirms the booking at once** (D-10). |
 | Completion (2026-12-13) | The garage marks the repair **done**; the **customer confirms** it. Without an answer it **completes automatically 3 days** after the garage marked it done (D-12). |
 | Disputes (2026-12-13) | Instead of confirming, the customer can **open a dispute** with a reason. It goes to an **admin queue**; the admin decides: completed, or back to repair (partly settles D-2). |
 | Exact address (2026-12-13) | Shown **only to the booked garage** (D-19). |
-| Editing a request (2026-12-15) | The customer can edit the **title, description and exact address** only while the request is `OPEN` and **no offer** has been sent. Car, service, location and recipients are fixed. |
+| Editing a request (2026-12-15) | The customer can edit the **title, description and exact address** only while the request is `OPEN` and **no offer** has been sent. Car, service and location are fixed. |
 | Messages (2026-12-15) | Any logged-in user can message a **verified garage**, or **another user** reached from a community post or comment. Garage staff answer as the garage. Rate-limited; either side can **block** a conversation. Phones and emails stay hidden. **No contact details in chats** (2026-12-19): in every chat, a message with a phone number, email, link, messenger handle or street address is refused and the attempt is audited (kinds only). Garage contacts are hidden as well (2026-12-21, row "Contact"). **No contact details anywhere users write for each other** (2026-12-21): community posts and comments, garage questions and answers, review comments, the garage description, repair request title and description, quote notes and lines, booking status notes, progress updates, extra-work reasons, lines and decision notes, and dispute reasons are refused the same way (`422 contact_info_not_allowed` with `details` `[{kind, text}]`). A messenger app named on its own ("write me on WhatsApp", kind `messenger`) is refused too. The request's exact address is not checked (only the booked garage sees it). Every refusal sends all active admins a `CONTACT_BLOCKED` notification (`place`, `kinds`, `sender_name`, `user_id`; never the text); only chat refusals are also audited. Filter: `app/core/contact_filter.py`; guard: `app/modules/notifications/contact_guard.py`. |
 | Community posts (2026-12-15) | Title, text, a **topic** (a service category) and optionally the car's make, model and year. Text only until D-20. Comments, likes, reports; admins hide posts or comments. |
 | Deleting your own community content (2026-12-16) | Authors delete their own posts and comments. Deleted content disappears for everyone (deleting a post removes its comments from view) but stays in the database for moderation: admins still see it in reports, marked "deleted by the author". Admins cannot restore it. Erasing personal data on request is a separate privacy question. |
@@ -168,7 +168,7 @@ foreign keys between modules' tables are allowed.
 | `catalog` | Merged into `garages`: service categories live there, managed by admins at `/admin/categories` |
 | `community` | Posts, comments, likes, reports and the admin report queue (**built**, §5, §10) |
 | `messaging` | One-to-one in-app conversations with a verified garage or another user, blocking, rate limits (**built**, §5, §10) |
-| `repair_requests` | Requests, chosen recipient garages, itemized quotations and their totals, the garage feed, and acceptance as a building block for bookings (**built**). The planned `quotations` module is merged here: quotes never exist without their request. |
+| `repair_requests` | Requests on a live board for matching garages, itemized quotations and their totals, the garage feed, and acceptance as a building block for bookings (**built**). The planned `quotations` module is merged here: quotes never exist without their request. |
 | `matching` | Merged into `garages`: `eligible_garages` applies the §8 rules; offers are compared by price, duration, distance or rating |
 | `bookings` | Booking lifecycle and status history, progress updates, additional-work proposals, completion confirmation and auto-confirmation, disputes and the admin dispute queue (**built**). The planned `tracking` and `additional_work` modules are merged here because every rule they enforce locks the booking row. Progress and extra-work photos (**built** 2026-12-19, §9). |
 | `reviews` | Reviews of completed bookings |
@@ -468,11 +468,10 @@ Public output shows the author's display name ("Aysel M."), never an email.
 A `CHECK` keeps the location inside Azerbaijan (§8.1). Quote expiry is
 not built (D-9).
 
-#### `repair_request_recipients` (built)
-Primary key `(repair_request_id, garage_id)`. The garages the customer
-chose, at most `MAX_REQUEST_RECIPIENTS` (default 5; premium users are to
-get 10 once subscriptions exist, D-18). Each must be eligible (§8) when
-the request is created. Only recipients see the request in their feed.
+#### `repair_request_recipients` (dropped 2026-12-21)
+Held the garages the customer chose. Removed with the live board
+(migration `8d2f4b6a1c90`): which garages see a request is computed from
+§8 eligibility and the garage's own quotes, not stored.
 
 #### `quotations` (built)
 | Column | Type | Notes |
@@ -768,8 +767,9 @@ This keeps the customer's decision unambiguous.
    optionally uploads photos (§9).
 2. The server validates vehicle ownership and that the category is
    active, then stores the request as `OPEN`.
-3. The request becomes visible to eligible garages (§8), and they
-   receive in-app notifications.
+3. The request becomes visible to every eligible garage (§8), now and
+   while it stays `OPEN` (a live board, 2026-12-21). Garages eligible
+   when it is sent receive in-app notifications.
 
 ### 7.2 Submit quotation
 
@@ -1036,7 +1036,7 @@ complete) are idempotent by design, as described in §7.3.
 | Vehicles (**built**) | `GET/POST /vehicles`, `GET/PATCH/DELETE /vehicles/{id}`. `DELETE` archives the vehicle: it leaves the owner's list and new requests, and requests and bookings that used it keep showing it. Managed on the customer's **My cars** page (`/cars`). |
 | Repair requests (customer, **built**) | `GET /repair-requests/eligible-garages?category_id&lat&lon`; `GET/POST /repair-requests` (POST: 10 per customer per hour); `GET /repair-requests/{id}`; `PATCH /repair-requests/{id}` (title, symptoms, address_details; only while `OPEN` and before any offer, even a withdrawn one: 409 `request_has_offers`); `POST /repair-requests/{id}/cancel`; `POST /repair-requests/{id}/photos` (multipart, one file in `file`; 201 photo; 411 `length_required`, 413 `photo_too_large`, 415 `unsupported_photo`, 422 `too_many_photos`, 409 `request_has_offers`, 503 `storage_unavailable`; 60 uploads per customer per hour) and `DELETE /repair-requests/{id}/photos/{photo_id}`, under the same rule as `PATCH`. Request responses list `photos` (id, type, size, width, height, `url`). |
 | Quotations (customer, **built**) | `GET /repair-requests/{id}/quotations?sort=price\|duration\|distance\|rating`; `POST /repair-requests/{id}/quotations/{qid}/accept` (body `{appointment}`; 201 new booking, 200 on a repeat) |
-| Garage feed (**built**) | `GET /garage/{garage_id}/repair-requests?status=` (requests sent to this garage), `GET /garage/{garage_id}/repair-requests/{id}` (approximate location only) |
+| Garage feed (**built**) | `GET /garage/{garage_id}/repair-requests?status=` (`OPEN` requests the garage is eligible for now, plus every request it has quoted on), `GET /garage/{garage_id}/repair-requests/{id}` (approximate location only) |
 | Quotations (garage, **built**) | `POST /garage/{garage_id}/repair-requests/{id}/quotations`, `POST /garage/{garage_id}/quotations/{qid}/withdraw`, `GET /garage/{garage_id}/quotations` (each with `request_title`; the workspace's **My offers** tab) |
 | Bookings (**built**) | Customer: `GET /bookings?status&repair_request_id`, `GET /bookings/{id}`, `POST /bookings/{id}/confirm-completion`, `POST /bookings/{id}/dispute`. Garage: `GET /garage/{garage_id}/bookings`, `GET /garage/{garage_id}/bookings/{id}`, `POST /garage/{garage_id}/bookings/{id}/status` (`IN_REPAIR` or `AWAITING_CONFIRMATION`) |
 | Tracking (**built**) | `POST /garage/{garage_id}/bookings/{id}/progress`; updates are returned inside the booking, each with its `photos`. `POST .../progress/{update_id}/photos` (`multipart/form-data`, one `file`) and `DELETE .../progress/{update_id}/photos/{photo_id}` until the booking is completed (`409 booking_closed`) |
@@ -1416,7 +1416,7 @@ these may be implemented until the owner decides them.
 | D-15 | Hosting provider / region (data residency) | Deployment, S3 provider | **Partly decided 2026-12-20:** a free demo with made-up data on Render, Neon and Cloudflare R2. Hosting for real customers is still open. |
 | D-16 | Garage verification and onboarding procedure | Admin workflow, required documents | **Partly decided 2026-12-10:** an admin creates garages and their owner accounts (CLI); garages start `PENDING` and the admin sets `VERIFIED`. Required documents are still open. |
 | D-17 | Legal / privacy terms; garage partner agreement | Consent records, data retention | Open |
-| D-18 | Subscriptions in MVP or later? | Billing model | Excluded from MVP. The owner wants premium users to send a request to 10 garages instead of 5 (2026-12-13), once subscriptions exist. |
+| D-18 | Subscriptions in MVP or later? | Billing model | Excluded from MVP. The planned premium benefit (a request to 10 garages instead of 5, 2026-12-13) lapsed on 2026-12-21: every request now reaches all matching garages. |
 | D-19 | Contact disclosure: exact address and phone shown to the garage only after booking | Privacy, garage UX | Yes (proposed). **Decided 2026-12-10** that a user's own phone and email are never public; contact goes through in-app messages. |
 | D-20 | Photo storage and image dependencies | §9, all uploads (community, requests, progress) | **Decided** (owner, 2026-12-17; §1.1): S3-compatible storage through boto3, MinIO locally (SeaweedFS since 2026-12-18), Pillow for validation and EXIF stripping. Part (a) built 2026-12-18, part (b) 2026-12-19 (§17). |
 | D-21 | Map tile provider for production | Map pages | Public OpenStreetMap tiles in development. Their usage policy does not allow heavy production traffic; choose a provider before launch. |
@@ -1485,7 +1485,7 @@ in-app notifications, community and messages.
 |---|---|
 | Email/SMS/push notifications; production email provider (password reset and email verification are built, 2026-12-18) | **D-4** channels and provider |
 | Payments, refunds, booking payment status | **D-3** |
-| Premium users sending a request to 10 garages | **D-18** subscriptions |
+| ~~Premium users sending a request to 10 garages~~ (lapsed 2026-12-21: requests reach all matching garages) | **D-18** subscriptions |
 | Quote and request expiry | **D-9** |
 | Garage availability and appointment calendar | **D-5** |
 | Production deployment, backups, map tiles | **D-7**, **D-15**, **D-21** |

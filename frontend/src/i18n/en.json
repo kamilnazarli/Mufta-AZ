@@ -1,10 +1,6 @@
 {
   "Offered by {{count}} garages_one": "Offered by {{count}} garage",
   "Offered by {{count}} garages_other": "Offered by {{count}} garages",
-  "Send request to {{count}} garages_one": "Send request to {{count}} garage",
-  "Send request to {{count}} garages_other": "Send request to {{count}} garages",
-  "Sent to {{count}} garages; no offers yet_one": "Sent to {{count}} garage; no offers yet",
-  "Sent to {{count}} garages; no offers yet_other": "Sent to {{count}} garages; no offers yet",
   "{{count}} days_one": "{{count}} day",
   "{{count}} days_other": "{{count}} days",
   "{{count}} garages found_one": "{{count}} garage found",
@@ -22,5 +18,7 @@
   "{{count}} stars_one": "{{count}} star",
   "{{count}} stars_other": "{{count}} stars",
   "{{count}} photos added_one": "{{count}} photo added",
-  "{{count}} photos added_other": "{{count}} photos added"
+  "{{count}} photos added_other": "{{count}} photos added",
+  "Your request goes to all {{count}} garages that offer this service here, nearest first. Garages that join later see it too._one": "Your request goes to the {{count}} garage that offers this service here. Garages that join later see it too.",
+  "Your request goes to all {{count}} garages that offer this service here, nearest first. Garages that join later see it too._other": "Your request goes to all {{count}} garages that offer this service here, nearest first. Garages that join later see it too."
 }

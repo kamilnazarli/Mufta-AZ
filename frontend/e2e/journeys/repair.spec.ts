@@ -48,9 +48,8 @@ test("a customer gets a repair from request to review", async ({ browser }) => {
   await customer.getByRole("button", { name: "Use my location" }).click();
   await expect(customer.getByText(/Location set/)).toBeVisible();
   await customer.getByLabel("District").fill("Nəsimi");
-  await customer.getByRole("button", { name: "Find garages near this location" }).click();
-  await customer.getByRole("checkbox", { name: new RegExp(garage.name) }).check();
-  await customer.getByRole("button", { name: "Send request to 1 garage" }).click();
+  // No picking: the request goes to every matching garage (owner decision, 2026-12-21).
+  await customer.getByRole("button", { name: "Send request" }).click();
   await expect(customer.getByRole("heading", { level: 1, name: title })).toBeVisible();
   await expect(customer.getByText("Waiting for offers")).toBeVisible();
   if (withPhotos) await expectPhotoLoaded(customer);

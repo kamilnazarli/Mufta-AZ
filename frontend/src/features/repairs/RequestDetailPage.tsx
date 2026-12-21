@@ -96,7 +96,9 @@ function RequestView({ request, onChange }: { request: RepairRequest; onChange: 
             </Detail>
           </div>
           <div className="sm:col-span-2">
-            <Detail term={t("Sent to")}>{request.recipients.map((g) => g.name).join(", ") || "—"}</Detail>
+            <Detail term={t("Who sees it")}>
+              {t("Every verified garage that offers this service in this area, while the request is open.")}
+            </Detail>
           </div>
         </dl>
       </Card>

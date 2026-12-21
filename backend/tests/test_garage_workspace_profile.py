@@ -157,14 +157,14 @@ def test_owner_pauses_and_resumes_new_requests(market: Market) -> None:
     paused = market.staff_a.patch(_path(market), {"is_accepting_requests": False})
     assert paused.json()["is_accepting_requests"] is False
     assert _public(market)["is_accepting_requests"] is False
-    # A paused garage cannot be picked for a new request.
-    refused = market.new_request(garage_ids=[str(market.garage_a)])
-    assert refused.status_code == 422, refused.text
-    assert market.new_request(garage_ids=[str(market.garage_b)]).status_code == 201
+    # A paused garage does not see new requests.
+    request_id = market.new_request().json()["id"]
+    feed = f"/garage/{market.garage_a}/repair-requests"
+    assert market.staff_a.get(feed).json()["total"] == 0
 
     market.staff_a.patch(_path(market), {"is_accepting_requests": False})  # no change
     market.staff_a.patch(_path(market), {"is_accepting_requests": True})
-    assert market.new_request(garage_ids=[str(market.garage_a)]).status_code == 201
+    assert [r["id"] for r in market.staff_a.get(feed).json()["items"]] == [request_id]
     actions = [e["action"] for e in _audit(market, market.garage_a)]
     assert actions == ["garage.requests_resumed", "garage.requests_paused"]
 
@@ -176,16 +176,16 @@ def test_pausing_keeps_offers_already_sent(market: Market) -> None:
     offer = market.quote(market.staff_a, market.garage_a, sent.json()["id"])
     assert offer.status_code == 201, offer.text
     market.staff_a.patch(_path(market), {"is_accepting_requests": False})
-    # Requests already received stay in the feed and the offer stays live ...
+    # The request it quoted on stays in the feed and the offer stays live ...
     feed = market.staff_a.get(f"/garage/{market.garage_a}/repair-requests").json()
-    assert {r["id"] for r in feed["items"]} == {sent.json()["id"], waiting.json()["id"]}
+    assert {r["id"] for r in feed["items"]} == {sent.json()["id"]}
     accepted = market.customer.post(
         f"/repair-requests/{sent.json()['id']}/quotations/{offer.json()['id']}/accept", {}
     )
     assert accepted.status_code == 201, accepted.text
-    # ... but no new offers while paused (eligibility is checked again, DESIGN.md §8).
+    # ... but the other open request is off its board while paused (DESIGN.md §8).
     refused = market.quote(market.staff_a, market.garage_a, waiting.json()["id"])
-    assert error(refused) == "garage_not_eligible"
+    assert refused.status_code == 404
 
 
 # --- Working hours -------------------------------------------------------------------------
@@ -264,9 +264,11 @@ def test_owner_sets_services_prices_and_radius(market: Market) -> None:
     assert [c["code"] for c in public["services"]] == ["BRAKES", "TYRES"]
     assert public["starting_price"] == {"amount": "25.50", "currency": "AZN"}
 
-    # Engine dropped: the garage no longer receives engine requests.
+    # Engine dropped: engine requests are no longer on the garage's board.
     engine = market.new_request(service_category_id=str(market.categories["ENGINE"]))
-    assert engine.status_code == 422, engine.text
+    assert engine.status_code == 201, engine.text
+    feed = market.staff_a.get(f"/garage/{market.garage_a}/repair-requests").json()
+    assert feed["total"] == 0
 
     # Same again: nothing changes, nothing more in the log.
     market.staff_a.put(_path(market, "services"), body)

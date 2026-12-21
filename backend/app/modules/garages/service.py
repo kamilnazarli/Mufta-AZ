@@ -481,6 +481,30 @@ def eligible_garages(
     ]
 
 
+@dataclass(frozen=True)
+class RequestArea:
+    """Where and what a garage may take new requests for (DESIGN.md §8)."""
+
+    latitude: float
+    longitude: float
+    radius_km: float
+    category_ids: list[uuid.UUID]
+
+
+def request_area(db: Session, garage_id: uuid.UUID) -> RequestArea | None:
+    """None when the garage cannot take new requests (demo, not verified or paused)."""
+    found = repository.request_area(db, garage_id)
+    if found is None:
+        return None
+    garage, category_ids = found
+    return RequestArea(
+        float(garage.latitude),
+        float(garage.longitude),
+        float(garage.service_radius_km),
+        category_ids,
+    )
+
+
 def garage_summaries(
     db: Session, garage_ids: Iterable[uuid.UUID]
 ) -> dict[uuid.UUID, GarageSummaryView]:

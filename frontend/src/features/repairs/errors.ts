@@ -6,10 +6,9 @@ import { ApiError } from "@/shared/api/client";
 const MESSAGES: Record<string, string> = {
   invalid_vehicle: N_("Choose one of your cars."),
   invalid_category: N_("Choose a service category."),
-  no_garages: N_("Choose at least one garage."),
-  too_many_garages: N_("You chose too many garages for one request."),
-  garage_not_eligible:
-    N_("One of the garages can no longer take this request. Search for garages again and choose again."),
+  garage_not_eligible: N_(
+    "Your garage cannot send offers for this request right now. Check its verification, services, service radius and whether it accepts new requests.",
+  ),
   invalid_state_transition: N_("This action is no longer possible. Reload the page to see the latest status."),
   request_not_open: N_("This request no longer takes offers."),
   quotation_exists: N_("Your garage already has an offer on this request. Withdraw it to send a new one."),

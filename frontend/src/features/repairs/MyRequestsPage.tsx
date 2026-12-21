@@ -86,7 +86,7 @@ function CustomerRequests() {
                 {request.status === "OPEN" ? (
                   <p className="mt-2 text-sm font-medium text-sky-800">
                     {request.live_quote_count === 0
-                      ? t("Sent to {{count}} garages; no offers yet", { count: request.recipients.length })
+                      ? t("No offers yet")
                       : t("{{count}} offers to compare", { count: request.live_quote_count })}
                   </p>
                 ) : null}

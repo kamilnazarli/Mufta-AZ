@@ -8,7 +8,6 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
-from app.core.config import get_settings
 from app.db.session import get_sessionmaker
 from app.modules.repair_requests.models import Quotation
 from tests.market import API, HERE, Market, error, market
@@ -60,40 +59,52 @@ def test_customer_creates_a_request(market: Market) -> None:
     body = _created(market)
     assert body["status"] == "OPEN"
     assert body["address_details"] == "Füzuli küç. 10, mənzil 5"
-    assert {g["id"] for g in body["recipients"]} == {str(market.garage_a), str(market.garage_b)}
+    assert "recipients" not in body  # no picking: a live board (2026-12-21)
     assert body["vehicle"]["plate_number"] == "10-AB-123"
     assert body["category"]["code"] == "BRAKES"
     assert body["live_quote_count"] == 0
     assert "customer_id" not in body
 
 
-@pytest.mark.parametrize(
-    ("garage", "code"),
-    [
-        ("garage_pending", "garage_not_eligible"),
-        ("garage_far", "garage_not_eligible"),
-        ("garage_tyres", "garage_not_eligible"),
-        ("garage_demo", "garage_not_eligible"),
-    ],
-)
-def test_only_eligible_garages_can_receive_a_request(
-    market: Market, garage: str, code: str
-) -> None:
-    response = market.new_request(garage_ids=[str(getattr(market, garage))])
-    assert response.status_code == 422
-    assert error(response) == code
+def _feed(staff: Any, garage_id: uuid.UUID) -> set[str]:
+    return {r["id"] for r in staff.get(f"/garage/{garage_id}/repair-requests").json()["items"]}
 
 
-def test_recipient_limit_comes_from_settings(
-    market: Market, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("MAX_REQUEST_RECIPIENTS", "1")
-    get_settings.cache_clear()
-    response = market.new_request()
-    assert response.status_code == 422
-    assert error(response) == "too_many_garages"
-    # Duplicates count once.
-    assert market.new_request(garage_ids=[str(market.garage_a)] * 3).status_code == 201
+def test_a_request_reaches_every_matching_garage(market: Market) -> None:
+    """Owner decision 2026-12-21: no picking; every garage that offers the service and
+    serves the location sees the request and is notified. Pending, far, tyres-only and
+    demo garages do not match."""
+    brakes = _created(market)["id"]
+    engine = _created(market, service_category_id=str(market.categories["ENGINE"]))["id"]
+
+    assert _feed(market.staff_a, market.garage_a) == {brakes, engine}
+    assert _feed(market.staff_b, market.garage_b) == {brakes}  # B does no engine work
+    notified_b = market.staff_b.get("/notifications").json()["items"]
+    assert [n["payload"]["request_id"] for n in notified_b] == [brakes]
+    path = f"/garage/{market.garage_b}/repair-requests/{engine}"
+    assert market.staff_b.get(path).status_code == 404
+    assert market.quote(market.staff_b, market.garage_b, engine).status_code == 404
+
+
+def test_the_board_is_live(market: Market) -> None:
+    """A garage that starts offering the service later sees the open request; once the
+    request is booked, only garages that quoted on it keep it."""
+    engine = _created(market, service_category_id=str(market.categories["ENGINE"]))["id"]
+    services = {
+        "services": [{"category_code": "BRAKES"}, {"category_code": "ENGINE"}],
+        "service_radius_km": 15,
+    }
+    response = market.staff_b.put(f"/garage/{market.garage_b}/services", services)
+    assert response.status_code == 200, response.text
+    assert _feed(market.staff_b, market.garage_b) == {engine}
+
+    quote = market.quote(market.staff_a, market.garage_a, engine).json()
+    accepted = market.customer.post(
+        f"/repair-requests/{engine}/quotations/{quote['id']}/accept", {}
+    )
+    assert accepted.status_code == 201, accepted.text
+    assert _feed(market.staff_a, market.garage_a) == {engine}
+    assert _feed(market.staff_b, market.garage_b) == set()
 
 
 def test_request_input_is_validated(market: Market) -> None:
@@ -105,7 +116,7 @@ def test_request_input_is_validated(market: Market) -> None:
         ({"vehicle_id": str(uuid.uuid4())}, "invalid_vehicle"),
         ({"service_category_id": str(uuid.uuid4())}, "invalid_category"),
         ({"latitude": 55.75, "longitude": 37.6}, "location_outside_azerbaijan"),
-        ({"garage_ids": []}, "validation_error"),
+        ({"garage_ids": [str(uuid.uuid4())]}, "validation_error"),  # no picking any more
         ({"symptoms": "short"}, "validation_error"),
         ({"total": "10"}, "validation_error"),
         ({"status": "BOOKED"}, "validation_error"),
@@ -150,8 +161,8 @@ def test_status_filter(market: Market) -> None:
 # --- Garage feed ------------------------------------------------------------------------
 
 
-def test_garage_sees_requests_sent_to_it_without_the_exact_address(market: Market) -> None:
-    request_id = _created(market, garage_ids=[str(market.garage_a)])["id"]
+def test_garage_sees_matching_requests_without_the_exact_address(market: Market) -> None:
+    request_id = _created(market, service_category_id=str(market.categories["ENGINE"]))["id"]
     feed = market.staff_a.get(f"/garage/{market.garage_a}/repair-requests").json()
     assert [r["id"] for r in feed["items"]] == [request_id]
     item = feed["items"][0]
@@ -162,7 +173,7 @@ def test_garage_sees_requests_sent_to_it_without_the_exact_address(market: Marke
     assert item["customer_name"] == "Aysel T."
     assert item["my_quotation"] is None
 
-    # Garage B was not chosen: nothing in its feed, and the request is "not found".
+    # Garage B does no engine work: nothing in its feed, and the request is "not found".
     assert market.staff_b.get(f"/garage/{market.garage_b}/repair-requests").json()["total"] == 0
     path = f"/garage/{market.garage_b}/repair-requests/{request_id}"
     assert market.staff_b.get(path).status_code == 404
@@ -290,9 +301,9 @@ def test_garage_that_lost_eligibility_cannot_quote(market: Market) -> None:
         assert garage is not None
         garage.is_accepting_requests = False
         db.commit()
+    # Off the board: the request is no longer there for the garage.
     response = market.quote(market.staff_a, market.garage_a, request_id)
-    assert response.status_code == 409
-    assert error(response) == "garage_not_eligible"
+    assert response.status_code == 404
 
 
 def test_cancelled_request_takes_no_quotes(market: Market) -> None:
@@ -302,9 +313,11 @@ def test_cancelled_request_takes_no_quotes(market: Market) -> None:
     assert cancelled.json()["status"] == "CANCELLED"
     assert market.customer.post(f"/repair-requests/{request_id}/cancel").status_code == 200
 
-    response = market.quote(market.staff_b, market.garage_b, request_id)
+    # Garage A quoted, so it still sees the request; garage B never did, so it is gone.
+    response = market.quote(market.staff_a, market.garage_a, request_id)
     assert response.status_code == 409
     assert error(response) == "request_not_open"
+    assert market.quote(market.staff_b, market.garage_b, request_id).status_code == 404
     quotes = market.customer.get(f"/repair-requests/{request_id}/quotations").json()
     assert [(q["id"], q["status"]) for q in quotes] == [(quote_id, "NOT_SELECTED")]
     withdraw = market.staff_a.post(f"/garage/{market.garage_a}/quotations/{quote_id}/withdraw")
