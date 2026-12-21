@@ -23,7 +23,6 @@ export type GarageCard = {
   district: string | null;
   latitude: number;
   longitude: number;
-  phone: string | null;
   /** A fictional garage for development: always labelled as such. */
   is_demo: boolean;
   is_verified: boolean;
@@ -42,8 +41,6 @@ export type WorkingHours = { weekday: number; opens_at: string; closes_at: strin
 
 export type GarageProfile = GarageCard & {
   description: string | null;
-  email: string | null;
-  website: string | null;
   is_accepting_requests: boolean;
   photos: Photo[];
   service_prices: ServicePrice[];

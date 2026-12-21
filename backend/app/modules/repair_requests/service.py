@@ -33,6 +33,7 @@ from app.modules.media.domain import OwnerType, ProcessedPhoto
 from app.modules.media.service import PhotoView
 from app.modules.media.storage import Storage, StorageError
 from app.modules.notifications import service as notifications
+from app.modules.notifications.contact_guard import ContactPlace, refuse_contacts
 from app.modules.notifications.domain import NotificationKind
 from app.modules.repair_requests import repository
 from app.modules.repair_requests.domain import (
@@ -192,6 +193,9 @@ def create_request(
     db: Session, *, customer_id: uuid.UUID, data: NewRequest, max_recipients: int
 ) -> RequestView:
     _check_location(data.latitude, data.longitude)
+    # The exact address is not checked: only the booked garage sees it, and it is an address.
+    texts = [data.title, data.symptoms]
+    refuse_contacts(db, actor_id=customer_id, place=ContactPlace.REQUEST, texts=texts)
     try:
         vehicles.get_vehicle(db, owner_id=customer_id, vehicle_id=data.vehicle_id)
     except AppError:
@@ -306,6 +310,8 @@ def update_request(
     unknown = set(changes) - EDITABLE_FIELDS
     if unknown:
         raise AppError(422, "validation_error", "These fields cannot be changed.")
+    texts = [changes.get("title"), changes.get("symptoms")]  # not the exact address
+    refuse_contacts(db, actor_id=customer_id, place=ContactPlace.REQUEST, texts=texts)
     request = _owned(db, customer_id, request_id, lock=True)
     if request.status != RequestStatus.OPEN:
         db.rollback()
@@ -370,6 +376,8 @@ def submit_quotation(
     now: datetime,
 ) -> QuotationView:
     garage = _require_member(db, user_id, garage_id)
+    texts = [data.notes, *(i.description for i in data.items)]
+    refuse_contacts(db, actor_id=user_id, place=ContactPlace.QUOTE, texts=texts)
     _check_appointments(data.appointment_options, now)
     priced, totals = price_items(data.items)
     if totals.total <= 0:

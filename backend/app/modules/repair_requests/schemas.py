@@ -202,8 +202,6 @@ class GarageBrief(_FromView):
     city: str
     district: str | None
     address_line: str
-    phone: str | None
-    email: str | None
     latitude: float
     longitude: float
     rating: RatingResponse

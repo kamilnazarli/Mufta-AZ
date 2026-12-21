@@ -27,6 +27,7 @@ from app.modules.community.models import (
 from app.modules.garages import service as garages
 from app.modules.garages.service import CategoryView
 from app.modules.notifications import service as notifications
+from app.modules.notifications.contact_guard import ContactPlace, refuse_contacts
 from app.modules.notifications.domain import NotificationKind
 
 EXCERPT_LENGTH = 280
@@ -170,6 +171,12 @@ def author_of(
 def create_post(
     db: Session, *, author_id: uuid.UUID, author_role: AuthorRole, data: NewPost
 ) -> PostView:
+    refuse_contacts(
+        db,
+        actor_id=author_id,
+        place=ContactPlace.POST,
+        texts=[data.title, data.body, data.car_make, data.car_model],
+    )
     if garages.get_active_category(db, data.category_id) is None:
         raise AppError(422, "invalid_category", "Choose one of the listed topics.")
     post = CommunityPost(
@@ -190,6 +197,7 @@ def create_post(
 def add_comment(
     db: Session, *, author_id: uuid.UUID, author_role: AuthorRole, post_id: uuid.UUID, body: str
 ) -> PostView:
+    refuse_contacts(db, actor_id=author_id, place=ContactPlace.COMMENT, texts=[body])
     post = _visible_post(db, post_id)
     db.add(
         CommunityComment(

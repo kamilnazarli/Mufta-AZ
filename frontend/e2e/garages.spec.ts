@@ -16,7 +16,6 @@ function garage(id: string, name: string, lat: number, lon: number, category: (t
     district: null,
     latitude: lat,
     longitude: lon,
-    phone: "+994000000101",
     is_demo: true,
     is_verified: false,
     cover_photo: null,

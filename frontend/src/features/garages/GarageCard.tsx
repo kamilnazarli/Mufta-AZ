@@ -1,4 +1,4 @@
-import { MapPin, Navigation, Phone } from "lucide-react";
+import { MapPin, Navigation } from "lucide-react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 
@@ -105,13 +105,6 @@ export function GarageCard({ garage, saved }: { garage: Garage; saved: SavedGara
             )}
           </div>
           <div className="flex gap-2">
-            {garage.phone ? (
-              <Button asChild variant="outline" size="icon-lg">
-                <a href={`tel:${garage.phone}`} aria-label={`Call ${garage.name}`}>
-                  <Phone aria-hidden="true" />
-                </a>
-              </Button>
-            ) : null}
             <Button asChild size="lg">
               <Link to={`/garages/${garage.slug}`} aria-label={`View ${garage.name}`}>
                 {t("View")}

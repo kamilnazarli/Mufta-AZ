@@ -73,7 +73,7 @@ phases: (1) navigation, garage discovery and profiles, demo data;
 | Scope | Adds a **Community** feed (car questions and advice) and **in-app messaging**, beyond the original CLAUDE.md §3 list. |
 | Offers | **Itemized** (labor, parts and diagnostic lines; the server computes the total) with an explanation, duration, appointment options, notes and an **estimate vs. confirmed** flag. |
 | Media | **Photos now, videos later** (Phase 5). |
-| Contact | **In-app messages.** A user's own phone and email are never public. Garages show their public business phone and email. |
+| Contact | **In-app messages.** A user's own phone and email are never public. **Garage contacts are hidden too** (owner decision, 2026-12-21, replacing "garages show their public business contacts"): a garage's phone, email and website reach only admins and the garage's own staff. Public cards, profiles, requests and bookings never carry them; the profile shows a blurred placeholder and a message button. |
 | Request visibility | **The customer picks** which nearby, matching garages receive a request. |
 | Cancelling | A customer can cancel a request **only before accepting an offer** (partly settles D-1). |
 | Garage accounts | **An admin creates** garages and their owner accounts (CLI for now). Garages start `PENDING`; an admin verifies them (D-16, see §16). |
@@ -89,10 +89,10 @@ phases: (1) navigation, garage discovery and profiles, demo data;
 | Disputes (2026-12-13) | Instead of confirming, the customer can **open a dispute** with a reason. It goes to an **admin queue**; the admin decides: completed, or back to repair (partly settles D-2). |
 | Exact address (2026-12-13) | Shown **only to the booked garage** (D-19). |
 | Editing a request (2026-12-15) | The customer can edit the **title, description and exact address** only while the request is `OPEN` and **no offer** has been sent. Car, service, location and recipients are fixed. |
-| Messages (2026-12-15) | Any logged-in user can message a **verified garage**, or **another user** reached from a community post or comment. Garage staff answer as the garage. Rate-limited; either side can **block** a conversation. Phones and emails stay hidden. **No contact details in chats** (2026-12-19): in every chat, a message with a phone number, email, link, messenger handle or street address is refused and the attempt is audited (kinds only). Garage profiles keep their public business contacts. |
+| Messages (2026-12-15) | Any logged-in user can message a **verified garage**, or **another user** reached from a community post or comment. Garage staff answer as the garage. Rate-limited; either side can **block** a conversation. Phones and emails stay hidden. **No contact details in chats** (2026-12-19): in every chat, a message with a phone number, email, link, messenger handle or street address is refused and the attempt is audited (kinds only). Garage contacts are hidden as well (2026-12-21, row "Contact"). **No contact details anywhere users write for each other** (2026-12-21): community posts and comments, garage questions and answers, review comments, the garage description, repair request title and description, quote notes and lines, booking status notes, progress updates, extra-work reasons, lines and decision notes, and dispute reasons are refused the same way (`422 contact_info_not_allowed` with `details` `[{kind, text}]`). A messenger app named on its own ("write me on WhatsApp", kind `messenger`) is refused too. The request's exact address is not checked (only the booked garage sees it). Every refusal sends all active admins a `CONTACT_BLOCKED` notification (`place`, `kinds`, `sender_name`, `user_id`; never the text); only chat refusals are also audited. Filter: `app/core/contact_filter.py`; guard: `app/modules/notifications/contact_guard.py`. |
 | Community posts (2026-12-15) | Title, text, a **topic** (a service category) and optionally the car's make, model and year. Text only until D-20. Comments, likes, reports; admins hide posts or comments. |
 | Deleting your own community content (2026-12-16) | Authors delete their own posts and comments. Deleted content disappears for everyone (deleting a post removes its comments from view) but stays in the database for moderation: admins still see it in reports, marked "deleted by the author". Admins cannot restore it. Erasing personal data on request is a separate privacy question. |
-| Garage self-management (2026-12-16) | Only the garage's **`OWNER`** edits: description, public phone, email and website, working hours, services with starting prices and service radius, and the **pause new requests** switch. `STAFF` members can read the profile. **Name, address and map location stay admin-only.** Managing staff accounts stays CLI-only. While paused, customers cannot choose the garage and it cannot send new offers (eligibility, §8); offers already sent and bookings continue. |
+| Garage self-management (2026-12-16) | Only the garage's **`OWNER`** edits: description, business phone, email and website (seen only by admins and the garage), working hours, services with starting prices and service radius, and the **pause new requests** switch. `STAFF` members can read the profile. **Name, address and map location stay admin-only.** Managing staff accounts stays CLI-only. While paused, customers cannot choose the garage and it cannot send new offers (eligibility, §8); offers already sent and bookings continue. |
 | Suspending a garage (2026-12-16, D-22) | A suspended garage leaves search and receives no new requests. Customers can no longer accept offers it sent earlier (`409 garage_suspended`; the web client shows a note instead of the accept button). Bookings already made continue: its staff keep their logins, update progress and mark repairs done, and customers confirm or dispute as usual. Existing conversations continue in both directions; nobody can start a new conversation with it. |
 | Progress and extra-work photos (2026-12-19) | Garage staff add photos to a **progress update** while the booking is not `COMPLETED`, and to an **extra-work proposal** while it is `PENDING`. They **remove** photos under the same rule; afterwards the photos are fixed evidence. Uploading a photo sends **no extra notification** (the update or proposal already did). Dispute photos are **not** part of this work. |
 | Help assistant (2026-12-19, D-8) | **OpenAI** `gpt-6-luna` with embeddings (RAG) over the owner's FAQ; the `openai` package is approved; no pgvector or vector store. A chat button on every page, open to **everyone**, also without logging in: 10 questions an hour per person, 500 a day for the site. Questions are **not stored**. Articles that contradict the site or depend on open decisions stay drafts (§13). |
@@ -403,7 +403,7 @@ it is data, so changing it needs no code change.
 | slug | varchar(80), unique | URL name, `CHECK` format; made from the name with Azerbaijani letters transliterated |
 | name | varchar(120), not null | |
 | description | text | |
-| phone, email, website | nullable | **Public business** contacts only |
+| phone, email, website | nullable | Business contacts; only admins and the garage's staff see them (2026-12-21) |
 | address_line | varchar(255), not null | Azerbaijani style, e.g. "Səməd Vurğun küç. 41" |
 | city | varchar(80), not null, indexed | Filter options come from the data |
 | district | varchar(80) | e.g. "Nəsimi r." |
@@ -590,7 +590,8 @@ it (§9).
 `user_id` (FK, cascade), `kind` (CHECK: `REQUEST_RECEIVED`,
 `OFFER_RECEIVED`, `BOOKING_STATUS`, `PROGRESS_POSTED`,
 `EXTRA_WORK_PROPOSED`, `EXTRA_WORK_DECIDED`, `REVIEW_RECEIVED`,
-`MESSAGE_RECEIVED`, `POST_COMMENTED`), `payload` (jsonb: ids and names
+`MESSAGE_RECEIVED`, `POST_COMMENTED`, `CONTACT_BLOCKED` (admins only,
+2026-12-21)), `payload` (jsonb: ids and names
 only, no text in any language; the client writes the sentence),
 `read_at`, `created_at`. A partial index serves the unread count.
 Written in the same transaction as the action that causes it; the actor

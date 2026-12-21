@@ -215,7 +215,7 @@ describe("messages", () => {
     const box = await screen.findByLabelText("Your message");
     fireEvent.change(box, { target: { value: "Call me 050 123 45 67" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    const alert = await screen.findByText(/can't be shared in Mufta chats/);
+    const alert = await screen.findByText(/can't be shared on Mufta.az/);
     expect(alert).toBeInTheDocument();
     expect(screen.getByText("050 123 45 67").tagName).toBe("MARK");
     expect(box).toHaveValue("Call me 050 123 45 67");

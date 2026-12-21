@@ -27,7 +27,7 @@ import { useUserLocation } from "@/shared/map/locationContext";
 import { garagesApi } from "./api";
 import type { GarageProfile, Photo, WorkingHours } from "./api";
 import { MessageButton } from "@/features/messages/MessageButton";
-import { WEEKDAYS, bakuWeekday, formatDistance, formatMoney, formatPhone, formatTime, localName } from "./format";
+import { WEEKDAYS, bakuWeekday, formatDistance, formatMoney, formatTime, localName } from "./format";
 import { DemoBadge, OpenStatus, RatingSummary, SaveButton, VerifiedBadge } from "./parts";
 import { QuestionsSection, RatingBreakdown, ReviewsSection } from "./ProfileFeedback";
 import { useSavedGarages } from "./useSavedGarages";
@@ -168,14 +168,6 @@ function Profile({ garage }: { garage: GarageProfile }) {
           ) : null}
 
           <div className="flex flex-wrap gap-2">
-            {garage.phone ? (
-              <Button asChild size="lg">
-                <a href={`tel:${garage.phone}`}>
-                  <Phone aria-hidden="true" data-icon="inline-start" />
-                  {t("Call {{phone}}", { phone: formatPhone(garage.phone) })}
-                </a>
-              </Button>
-            ) : null}
             <SaveButton garage={garage} saved={saved} withLabel />
             {garage.is_verified ? (
               <MessageButton target={{ garage_id: garage.id }} size="lg" label={t("Message the garage")} />
@@ -476,35 +468,26 @@ function Location({ garage }: { garage: GarageProfile }) {
   );
 }
 
+/** Contacts stay hidden: customers reach the garage only through in-app messages. */
 function Contact({ garage }: { garage: GarageProfile }) {
   const { t } = useTranslation();
-  const website = safeWebsite(garage.website);
-  const rows = [
-    garage.phone && { icon: Phone, href: `tel:${garage.phone}`, text: formatPhone(garage.phone) },
-    garage.email && { icon: Mail, href: `mailto:${garage.email}`, text: garage.email },
-    website && { icon: Globe, href: website, text: website.replace(/^https?:\/\//, ""), external: true },
-  ].filter(Boolean) as { icon: typeof Phone; href: string; text: string; external?: boolean }[];
-
   return (
     <div className="grid gap-3 text-sm">
-      {rows.length === 0 ? <p className="text-slate-600">{t("No public contact details.")}</p> : null}
-      <ul className="grid gap-2">
-        {rows.map(({ icon: Icon, href, text, external }) => (
-          <li key={href}>
-            <a
-              href={href}
-              className="inline-flex items-center gap-2 break-all text-sky-700 hover:underline"
-              {...(external ? { target: "_blank", rel: "noopener noreferrer nofollow" } : {})}
-            >
-              <Icon className="size-4 shrink-0" aria-hidden="true" />
-              {text}
-            </a>
+      <ul className="grid gap-2" aria-hidden="true">
+        {[Phone, Mail, Globe].map((Icon, i) => (
+          <li key={i} className="flex items-center gap-2 text-slate-400">
+            <Icon className="size-4 shrink-0" />
+            {/* Fixed dummy text, blurred: the real contacts never reach the browser. */}
+            <span className="select-none blur-sm">{["+994 00 000 00 00", "info@garage.az", "garage.az"][i]}</span>
           </li>
         ))}
       </ul>
-      <p className="text-xs text-slate-500">
-        {t("These are the garage's business contacts.")}
+      <p className="text-slate-600">
+        {t("Contact details are hidden. Write to the garage through Mufta.az messages.")}
       </p>
+      {garage.is_verified ? (
+        <MessageButton target={{ garage_id: garage.id }} label={t("Message the garage")} />
+      ) : null}
     </div>
   );
 }
@@ -516,7 +499,3 @@ function fullAddress(garage: GarageProfile): string {
 }
 
 
-/** Only plain web links: never `javascript:` or other schemes. */
-function safeWebsite(url: string | null): string | null {
-  return url && /^https?:\/\/[^\s]+$/i.test(url) ? url : null;
-}

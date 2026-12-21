@@ -35,6 +35,7 @@ export type AdminGarage = {
   description: string | null;
   phone: string | null;
   email: string | null;
+  website: string | null;
   address_line: string;
   city: string;
   district: string | null;

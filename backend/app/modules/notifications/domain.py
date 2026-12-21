@@ -14,3 +14,4 @@ class NotificationKind(StrEnum):
     REVIEW_RECEIVED = "REVIEW_RECEIVED"  # garage: a customer reviewed a repair
     MESSAGE_RECEIVED = "MESSAGE_RECEIVED"  # anyone: a new in-app message
     POST_COMMENTED = "POST_COMMENTED"  # anyone: someone commented on your post
+    CONTACT_BLOCKED = "CONTACT_BLOCKED"  # admins: someone tried to share contact details

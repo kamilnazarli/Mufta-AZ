@@ -230,8 +230,8 @@ export function AdminNewGaragePage({ user }: { user: User }) {
         <Card title={t("Garage")}>
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField label={t("Name")} required maxLength={120} value={draft.name} onChange={set("name")} />
-            <FormField label={t("Public phone (optional)")} type="tel" placeholder="+994501234567" value={draft.phone} onChange={set("phone")} />
-            <FormField label={t("Public email (optional)")} type="email" value={draft.email} onChange={set("email")} />
+            <FormField label={t("Business phone (optional)")} type="tel" placeholder="+994501234567" value={draft.phone} onChange={set("phone")} />
+            <FormField label={t("Business email (optional)")} type="email" value={draft.email} onChange={set("email")} />
             <FormField label={t("Address")} required maxLength={255} value={draft.address_line} onChange={set("address_line")} />
             <FormField label={t("City")} required maxLength={80} value={draft.city} onChange={set("city")} />
             <FormField label={t("District (optional)")} maxLength={80} value={draft.district} onChange={set("district")} />
@@ -372,8 +372,9 @@ function GarageDetails({ garage, onChange }: { garage: AdminGarage; onChange: (g
           <Detail term={t("Coordinates")}>
             {garage.latitude.toFixed(5)}, {garage.longitude.toFixed(5)}
           </Detail>
-          <Detail term={t("Public phone")}>{garage.phone ?? "—"}</Detail>
-          <Detail term={t("Public email")}>{garage.email ?? "—"}</Detail>
+          <Detail term={t("Business phone")}>{garage.phone ?? "—"}</Detail>
+          <Detail term={t("Business email")}>{garage.email ?? "—"}</Detail>
+          <Detail term={t("Website")}>{garage.website ?? "—"}</Detail>
           <Detail term={t("Accepting requests")}>{garage.is_accepting_requests ? t("Yes") : t("No")}</Detail>
           <Detail term={t("Added")}>{formatDate(garage.created_at)}</Detail>
         </dl>

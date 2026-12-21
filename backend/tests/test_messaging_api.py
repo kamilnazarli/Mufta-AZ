@@ -228,6 +228,10 @@ def test_contact_details_are_refused_in_every_chat(market: Market) -> None:
     # The whole number: "050" alone can also turn up in an ID or a timestamp.
     assert "0501234567" not in str(entries).replace(" ", "")
     assert "gmail" not in str(entries)
+    # Admins are also notified of each attempt (2026-12-21), without the details.
+    alerts = market.admin.get("/notifications").json()["items"]
+    assert [n["payload"]["place"] for n in alerts if n["kind"] == "CONTACT_BLOCKED"] == ["chat"] * 3
+    assert "gmail" not in str(alerts)
 
     # Ordinary repair talk still goes through, prices and mileage included.
     ok = _send(market.staff_a, garage_chat, "Pads are 85 AZN, your car has 150 000 km, 9 to 18.")

@@ -57,6 +57,7 @@ from app.modules.media.domain import OwnerType, ProcessedPhoto
 from app.modules.media.service import PhotoView
 from app.modules.media.storage import Storage, StorageError
 from app.modules.notifications import service as notifications
+from app.modules.notifications.contact_guard import ContactPlace, refuse_contacts
 from app.modules.notifications.domain import NotificationKind
 from app.modules.repair_requests import service as repair_requests
 from app.modules.repair_requests.service import QuotationView, VehicleBrief
@@ -296,6 +297,7 @@ def open_dispute(
     auto_days: int,
 ) -> BookingView:
     """The customer disagrees that the repair is done: an admin will decide."""
+    refuse_contacts(db, actor_id=customer_id, place=ContactPlace.DISPUTE, texts=[reason])
     settle_overdue(db, now=now, auto_days=auto_days, conditions=[Booking.id == booking_id])
     booking = _locked_for_customer(db, customer_id, booking_id)
     status = BookingStatus(booking.status)
@@ -323,6 +325,7 @@ def review_booking(
 
     One review per booking; reviews cannot be edited (D-13: no edits, no window).
     """
+    refuse_contacts(db, actor_id=customer_id, place=ContactPlace.REVIEW, texts=[comment])
     settle_overdue(db, now=now, auto_days=auto_days, conditions=[Booking.id == booking_id])
     booking = _locked_for_customer(db, customer_id, booking_id)
     if booking.status != BookingStatus.COMPLETED:
@@ -366,6 +369,7 @@ def decide_proposal(
     auto_days: int,
 ) -> BookingView:
     """Approve or reject extra work. Repeating the same decision is safe; changing it is a 409."""
+    refuse_contacts(db, actor_id=customer_id, place=ContactPlace.BOOKING_NOTE, texts=[note])
     booking = _locked_for_customer(db, customer_id, booking_id)
     proposal = repository.get_proposal(db, proposal_id, lock=True)
     if proposal is None or proposal.booking_id != booking.id:
@@ -440,6 +444,7 @@ def change_status(
 ) -> BookingView:
     """Start the repair, or mark it done. Repeating the current status is safe."""
     booking = _locked_for_garage(db, user_id, garage_id, booking_id)
+    refuse_contacts(db, actor_id=user_id, place=ContactPlace.BOOKING_NOTE, texts=[note])
     current = BookingStatus(booking.status)
     if current is not target:
         _require_move(db, current, target, Actor.GARAGE)
@@ -470,6 +475,7 @@ def post_progress(
     auto_days: int,
 ) -> BookingView:
     booking = _locked_for_garage(db, user_id, garage_id, booking_id)
+    refuse_contacts(db, actor_id=user_id, place=ContactPlace.PROGRESS, texts=[message])
     if BookingStatus(booking.status) not in PROGRESS_ALLOWED:
         db.rollback()
         raise AppError(409, "booking_closed", "This booking is completed.")
@@ -490,6 +496,8 @@ def propose_additional_work(
     now: datetime,
     auto_days: int,
 ) -> BookingView:
+    texts = [reason, *(i.description for i in items)]
+    refuse_contacts(db, actor_id=user_id, place=ContactPlace.EXTRA_WORK, texts=texts)
     lines = [(i, line_total(i.quantity, i.unit_price)) for i in items]
     labor = sum(t for i, t in lines if i.kind is ProposalItemKind.LABOR)
     parts = sum(t for i, t in lines if i.kind is ProposalItemKind.PART)

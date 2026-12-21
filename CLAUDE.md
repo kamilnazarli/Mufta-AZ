@@ -106,8 +106,11 @@ PostgreSQL is the sole operational relational database for this project.
         confirmed.
     -   Photos now, videos later.
     -   Contact goes through in-app messages. A user's own phone and
-        email are never public; garages show their public business
-        contacts.
+        email are never public. Garages' phone, email and website are
+        hidden too: only admins and the garage's own staff see them; the
+        API never sends them to customers or the public, and the profile
+        shows a blurred placeholder with a message button (owner
+        decision, 2026-12-21).
     -   The customer picks which garages receive a request, and can
         cancel only before accepting an offer.
     -   Admins create garages and their owner accounts (CLI); garages
@@ -192,8 +195,21 @@ PostgreSQL is the sole operational relational database for this project.
         handle or street address is refused (`422
         contact_info_not_allowed`, the sender sees what was found) and
         the attempt is written to the audit log (kinds only, never the
-        details). The check is `messaging/contact_filter.py`, on the
-        server. Garage profiles keep their public business contacts.
+        details). The check is `app/core/contact_filter.py`, on the
+        server. Garage contacts are hidden too (2026-12-21, above).
+    -   No contact details anywhere users write for each other (owner
+        decisions, 2026-12-21): besides chats, community posts and
+        comments, garage questions and answers, reviews, the garage's
+        "About" text, repair request titles and descriptions, quotes
+        (notes and lines), booking status notes, progress updates,
+        extra-work proposals and decisions, and dispute reasons are
+        refused the same way (`422 contact_info_not_allowed`, nothing
+        saved). Naming a messenger app is refused too ("write me on
+        WhatsApp"). The request's exact address is not checked: only the
+        booked garage sees it. Every refusal notifies all admins
+        (`CONTACT_BLOCKED`: who, where and which kinds, never the text);
+        the guard is `notifications/contact_guard.py`. Only chat
+        refusals are also written to the audit log.
     -   Community posts have a title, text, a topic (a service category)
         and optionally the car's make, model and year. Text only until
         D-20. Comments, likes and reports; admins hide posts or comments,
@@ -203,7 +219,8 @@ PostgreSQL is the sole operational relational database for this project.
         Authors delete their own posts and comments: gone for everyone,
         kept for admins' moderation (owner decision, 2026-12-16).
     -   In-app notifications (a bell with an unread count) for the
-        repair workflow, new messages and comments on your posts. No
+        repair workflow, new messages and comments on your posts, and
+        for admins, refused contact details (2026-12-21). No
         email, SMS or push notifications until D-4 (account emails for
         password reset and verification are the only email).
 -   Garage self-management (owner decision, 2026-12-16; details in

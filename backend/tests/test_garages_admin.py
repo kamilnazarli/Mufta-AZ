@@ -302,7 +302,7 @@ def test_cli_create_and_verify_garage(
     assert "ehmed-usta" in out
     assert PASSWORD not in out
     assert cli.main(["verify-garage", "--slug", "ehmed-usta"]) == 0
-    assert demo_on.get(f"{API}/garages/ehmed-usta").json()["phone"] == "+994000009999"
+    assert "phone" not in demo_on.get(f"{API}/garages/ehmed-usta").json()
 
 
 @pytest.mark.parametrize(

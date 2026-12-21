@@ -65,7 +65,6 @@ class GarageCardResponse(_FromView):
     district: str | None
     latitude: float
     longitude: float
-    phone: str | None = Field(description="Public business phone")
     is_demo: bool = Field(description="Fictional garage for development; not a real business")
     is_verified: bool = Field(description="Verified by Mufta.az (never true for demo garages)")
     cover_photo: PhotoResponse | None
@@ -91,8 +90,6 @@ class WorkingHoursResponse(_FromView):
 
 class GarageProfileResponse(GarageCardResponse):
     description: str | None
-    email: str | None
-    website: str | None
     is_accepting_requests: bool
     photos: list[PhotoResponse]
     service_prices: list[ServicePriceResponse]
@@ -184,8 +181,9 @@ class AdminGarageResponse(_FromView):
     slug: str
     name: str
     description: str | None
-    phone: str | None = Field(description="Public business phone")
-    email: str | None = Field(description="Public business email")
+    phone: str | None = Field(description="Business phone (admins and the garage only)")
+    email: str | None = Field(description="Business email (hidden)")
+    website: str | None
     address_line: str
     city: str
     district: str | None
@@ -226,8 +224,8 @@ class CreateGarageRequest(BaseModel):
 
     name: GarageName
     description: Description | None = None
-    phone: Phone | None = Field(default=None, description="Public business phone, +994…")
-    email: Email | None = Field(default=None, description="Public business email")
+    phone: Phone | None = Field(default=None, description="Business phone, +994… (hidden)")
+    email: Email | None = Field(default=None, description="Business email (hidden)")
     address_line: Line255
     city: Line80
     district: Line80 | None = None
@@ -342,8 +340,8 @@ class OwnProfileResponse(_FromView):
     verification_status: str
     is_demo: bool
     description: str | None
-    phone: str | None = Field(description="Public business phone")
-    email: str | None = Field(description="Public business email")
+    phone: str | None = Field(description="Business phone (admins and the garage only)")
+    email: str | None = Field(description="Business email (hidden)")
     website: str | None
     is_accepting_requests: bool = Field(description="Off: no new repair requests reach the garage")
     service_radius_km: float
@@ -360,8 +358,8 @@ class UpdateOwnProfileRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     description: Description | None = None
-    phone: Phone | None = Field(default=None, description="Public business phone, +994…")
-    email: Email | None = Field(default=None, description="Public business email")
+    phone: Phone | None = Field(default=None, description="Business phone, +994… (hidden)")
+    email: Email | None = Field(default=None, description="Business email (hidden)")
     website: Website | None = Field(default=None, description="http:// or https:// address")
     is_accepting_requests: bool | None = Field(
         default=None, description="Pause (false) or resume (true) new repair requests"

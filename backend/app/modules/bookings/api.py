@@ -78,7 +78,7 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
     415: {"description": "Not a readable JPEG, PNG or WebP photo (`unsupported_photo`)"},
     422: {
         "description": "Invalid input, `invalid_appointment`, `total_not_positive`, "
-        "`too_many_photos` or `photo_missing`"
+        "`too_many_photos`, `photo_missing` or `contact_info_not_allowed` (review comment)"
     },
     429: {"description": "Too many uploads (`rate_limited`); see Retry-After"},
     503: {"description": "Photo storage is unavailable (`storage_unavailable`)"},

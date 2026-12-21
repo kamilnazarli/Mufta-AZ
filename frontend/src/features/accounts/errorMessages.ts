@@ -6,6 +6,12 @@ export type ErrorField = "email" | "password" | "full_name" | "form";
 
 const MESSAGES: Record<string, { field: ErrorField; text: string }> = {
   invalid_credentials: { field: "form", text: N_("Email or password is incorrect.") },
+  contact_info_not_allowed: {
+    field: "form",
+    text: N_(
+      "Phone numbers, emails, links, messenger apps (WhatsApp, Telegram…) and addresses can't be shared on Mufta.az. Remove them and try again.",
+    ),
+  },
   account_disabled: { field: "form", text: N_("This account has been disabled. Please contact support.") },
   email_taken: { field: "email", text: N_("An account with this email already exists. Try logging in.") },
   password_too_short: { field: "password", text: N_("Use at least 10 characters.") },

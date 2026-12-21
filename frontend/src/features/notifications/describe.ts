@@ -1,7 +1,24 @@
 import type { Role } from "@/features/accounts/api";
-import { i18n } from "@/i18n";
+import { i18n, N_ } from "@/i18n";
 
 import type { AppNotification } from "./api";
+
+/** Where a refused text was written (CONTACT_BLOCKED). */
+const PLACES: Record<string, string> = {
+  chat: N_("a chat"),
+  post: N_("a community post"),
+  comment: N_("a comment"),
+  question: N_("a question to a garage"),
+  answer: N_("a garage's answer"),
+  review: N_("a review"),
+  garage_description: N_("a garage description"),
+  request: N_("a repair request"),
+  quote: N_("an offer"),
+  booking_note: N_("a booking note"),
+  progress: N_("a progress update"),
+  extra_work: N_("an extra-work proposal"),
+  dispute: N_("a dispute"),
+};
 
 /** The sentence and link for one notification. Garage staff open bookings in their workspace. */
 export function describeNotification(n: AppNotification, role: Role): { text: string; to: string | null } {
@@ -37,6 +54,15 @@ export function describeNotification(n: AppNotification, role: Role): { text: st
       };
     case "POST_COMMENTED":
       return { text: t("{{name}} commented on your post {{title}}", { name: p.sender_name ?? i18n.t("Someone") }), to: p.post_id ? `/community/${p.post_id}` : null };
+    case "CONTACT_BLOCKED":
+      return {
+        text: t("{{name}} tried to share contact details ({{kinds}}) in {{place}}. It was not sent.", {
+          name: p.sender_name ?? i18n.t("Someone"),
+          kinds: (p.kinds ?? []).join(", "),
+          place: i18n.t(PLACES[p.place ?? ""] ?? N_("a text")),
+        }),
+        to: "/admin/users",
+      };
   }
 }
 

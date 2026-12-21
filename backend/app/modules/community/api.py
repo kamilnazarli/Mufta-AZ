@@ -48,7 +48,7 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
     401: {"description": "Not logged in"},
     403: {"description": "Admins cannot post, or CSRF check failed"},
     404: {"description": "No such post or comment, or it was hidden (`not_found`)"},
-    422: {"description": "Invalid input, or `invalid_category`"},
+    422: {"description": "Invalid input, `invalid_category` or `contact_info_not_allowed`"},
     429: {"description": "Too many posts, comments or reports (`rate_limited`)"},
 }
 

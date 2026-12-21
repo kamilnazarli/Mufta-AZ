@@ -100,4 +100,12 @@ describe("describeNotification", () => {
       expect(result.text).not.toBe("");
     }
   });
+
+  it("tells admins who tried to share contact details, and where", () => {
+    const n = note({ kind: "CONTACT_BLOCKED", payload: { place: "quote", kinds: ["messenger", "phone"], sender_name: "Usta" } });
+    expect(describeNotification(n, "ADMIN")).toEqual({
+      text: "Usta tried to share contact details (messenger, phone) in an offer. It was not sent.",
+      to: "/admin/users",
+    });
+  });
 });

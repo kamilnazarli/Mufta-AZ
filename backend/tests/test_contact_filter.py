@@ -1,8 +1,8 @@
-"""Contact details in chat messages (owner decision, 2026-12-19)."""
+"""Contact details in chats (2026-12-19) and public texts (2026-12-21)."""
 
 import pytest
 
-from app.modules.messaging.contact_filter import ContactKind, find_contacts
+from app.core.contact_filter import ContactKind, find_contacts
 
 
 @pytest.mark.parametrize(
@@ -36,6 +36,13 @@ from app.modules.messaging.contact_filter import ContactKind, find_contacts
         # Messenger handles.
         ("instagram: usta_baku", ContactKind.HANDLE),
         ("Telegram - ustabaku", ContactKind.HANDLE),
+        # Naming a messenger app is enough (owner decision, 2026-12-21).
+        ("Write me on WhatsApp", ContactKind.MESSENGER),
+        ("wp-dən yazın", ContactKind.MESSENGER),
+        ("Vatsapda danışaq", ContactKind.MESSENGER),
+        ("I saw your Instagram page, nice work", ContactKind.MESSENGER),
+        ("напишите в телеграм", ContactKind.MESSENGER),
+        ("Viber var?", ContactKind.MESSENGER),
         ("yaz @usta_baku", ContactKind.HANDLE),
         # Street addresses.
         ("Nizami küçəsi 25-ə gəlin", ContactKind.ADDRESS),
@@ -71,7 +78,6 @@ def test_finds_contact_details(text: str, kind: ContactKind) -> None:
         "Between 10 and 12 o'clock",
         "Yasamal rayonunda, 28 May metrosunun yanında",
         "Nizami küçəsində yaşayıram",
-        "I saw your Instagram page, nice work",
         "See mufta.az/garages/usta-baku for our services",
         "https://mufta.az/help",
         "e.g. brake pads and discs",

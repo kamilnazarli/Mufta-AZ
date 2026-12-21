@@ -259,7 +259,7 @@ the CLI.
 ### Garage profile (web, garage owners)
 
 In the garage workspace, **Garage profile** (`/garage/{id}/profile`) lets
-the garage's owner change its description and public contacts, working
+the garage's owner change its description and business contacts (only admins and the garage see them), working
 hours, services with starting prices, service radius, and pause or resume
 new requests. Other staff members see the page read-only. The garage's
 name, address and map location are changed by an admin. Every change is

@@ -18,8 +18,6 @@ const GARAGE: GarageBrief = {
   city: "Baku",
   district: "Nəsimi",
   address_line: "1 Nizami St",
-  phone: "+994501234567",
-  email: null,
   latitude: 40.4,
   longitude: 49.86,
   rating: { average: 4.5, count: 12 },
