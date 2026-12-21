@@ -9,15 +9,16 @@ import uuid
 from collections.abc import Iterable, Sequence
 from datetime import datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from app.core.geo import haversine_km_sql
+from app.modules.garages.service import RequestArea
 from app.modules.repair_requests.domain import QuotationStatus, RequestStatus
 from app.modules.repair_requests.models import (
     Quotation,
     QuotationItem,
     RepairRequest,
-    RepairRequestRecipient,
 )
 
 LIVE_QUOTE = (QuotationStatus.SUBMITTED.value, QuotationStatus.ACCEPTED.value)
@@ -64,60 +65,48 @@ def list_for_customer(
 def list_for_garage(
     db: Session,
     garage_id: uuid.UUID,
+    area: RequestArea | None,
     *,
     statuses: Sequence[str] | None,
     limit: int,
     offset: int,
 ) -> tuple[list[RepairRequest], int]:
-    """Requests sent to the garage, newest first."""
-    conditions = [RepairRequestRecipient.garage_id == garage_id]
+    """What the garage sees, newest first (owner decision 2026-12-21, a live board): every
+    OPEN request in its area, plus every request it has quoted on."""
+    quoted = select(Quotation.id).where(
+        Quotation.repair_request_id == RepairRequest.id, Quotation.garage_id == garage_id
+    )
+    visible: list[ColumnElement[bool]] = [quoted.exists()]
+    if area is not None:
+        visible.append(
+            and_(
+                RepairRequest.status == RequestStatus.OPEN.value,
+                RepairRequest.service_category_id.in_(area.category_ids),
+                haversine_km_sql(
+                    area.latitude, area.longitude, RepairRequest.latitude, RepairRequest.longitude
+                )
+                <= area.radius_km,
+            )
+        )
+    conditions = [or_(*visible)]
     if statuses:
         conditions.append(RepairRequest.status.in_(statuses))
-    base = select(RepairRequest).join(
-        RepairRequestRecipient, RepairRequestRecipient.repair_request_id == RepairRequest.id
-    )
-    total = db.scalar(select(func.count()).select_from(base.where(*conditions).subquery())) or 0
+    base = select(RepairRequest).where(*conditions)
+    total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
     items = db.scalars(
-        base.where(*conditions)
-        .order_by(RepairRequest.created_at.desc(), RepairRequest.id.desc())
+        base.order_by(RepairRequest.created_at.desc(), RepairRequest.id.desc())
         .limit(limit)
         .offset(offset)
     ).all()
     return list(items), total
 
 
-def add_recipients(db: Session, request_id: uuid.UUID, garage_ids: Iterable[uuid.UUID]) -> None:
-    for garage_id in garage_ids:
-        db.add(RepairRequestRecipient(repair_request_id=request_id, garage_id=garage_id))
-
-
-def recipients_of(
-    db: Session, request_ids: Iterable[uuid.UUID]
-) -> dict[uuid.UUID, list[uuid.UUID]]:
-    ids = list(request_ids)
-    result: dict[uuid.UUID, list[uuid.UUID]] = {i: [] for i in ids}
-    if not ids:
-        return result
-    rows = db.execute(
-        select(RepairRequestRecipient.repair_request_id, RepairRequestRecipient.garage_id)
-        .where(RepairRequestRecipient.repair_request_id.in_(ids))
-        .order_by(RepairRequestRecipient.created_at, RepairRequestRecipient.garage_id)
+def has_quote_from(db: Session, request_id: uuid.UUID, garage_id: uuid.UUID) -> bool:
+    """Whether the garage ever quoted on the request (any status)."""
+    statement = select(Quotation.id).where(
+        Quotation.repair_request_id == request_id, Quotation.garage_id == garage_id
     )
-    for request_id, garage_id in rows:
-        result[request_id].append(garage_id)
-    return result
-
-
-def is_recipient(db: Session, request_id: uuid.UUID, garage_id: uuid.UUID) -> bool:
-    return (
-        db.scalar(
-            select(RepairRequestRecipient.garage_id).where(
-                RepairRequestRecipient.repair_request_id == request_id,
-                RepairRequestRecipient.garage_id == garage_id,
-            )
-        )
-        is not None
-    )
+    return db.scalar(statement.limit(1)) is not None
 
 
 def live_quote_counts(db: Session, request_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, int]:

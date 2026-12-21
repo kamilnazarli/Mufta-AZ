@@ -26,9 +26,9 @@ def _upload(actor: Actor, request_id: str, raw: bytes | None = None, **kwargs: A
     )
 
 
-def _request(market: Market, garages: list[Any] | None = None) -> str:
-    ids = [str(g) for g in (garages or [market.garage_a, market.garage_b])]
-    response = market.new_request(garage_ids=ids)
+def _request(market: Market, category: str = "BRAKES") -> str:
+    # BRAKES reaches garages A and B; ENGINE only A (B does no engine work).
+    response = market.new_request(service_category_id=str(market.categories[category]))
     assert response.status_code == 201, response.text
     request_id: str = response.json()["id"]
     return request_id
@@ -195,7 +195,7 @@ def test_storage_outage_saves_nothing(market: Market, storage: MemoryStorage) ->
 def test_customer_recipient_garages_and_admins_open_photos(
     market: Market, storage: MemoryStorage
 ) -> None:
-    request_id = _request(market, [market.garage_a])
+    request_id = _request(market, "ENGINE")
     photo = _upload(market.customer, request_id).json()
 
     for actor in (market.customer, market.staff_a, market.admin):
@@ -203,7 +203,7 @@ def test_customer_recipient_garages_and_admins_open_photos(
         assert response.status_code == 302, actor.email
         assert response.headers["location"].startswith("https://storage.test/media/")
         assert response.headers["cache-control"] == "no-store"
-    # Not sent to garage B; another customer has nothing to do with it.
+    # Not on garage B's board; another customer has nothing to do with it.
     for actor in (market.staff_b, market.other_customer):
         response = _open(actor, photo["url"])
         assert response.status_code == 404, actor.email

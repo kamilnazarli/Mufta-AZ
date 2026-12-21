@@ -15,7 +15,7 @@ import { useUserLocation } from "@/shared/map/locationContext";
 import { useResource } from "@/shared/api/useResource";
 import { useToast } from "@/shared/ui/toastContext";
 
-import { MAX_RECIPIENTS, requestsApi, vehiclesApi } from "./api";
+import { requestsApi, vehiclesApi } from "./api";
 import type { EligibleGarage, Vehicle } from "./api";
 import { describeRepairError } from "./errors";
 import { ManageCarsLink } from "./MyCarsPage";
@@ -25,7 +25,7 @@ import { Card, Empty, Loaded, Page, SelectField, TextAreaField } from "./ui";
 
 const GarageMap = lazy(() => import("@/features/garages/GarageMap"));
 
-/** /requests/new: describe the problem, set the location, choose up to 5 garages. */
+/** /requests/new: describe the problem and set the location. Every matching garage sees it (a live board). */
 export function NewRequestPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -44,7 +44,6 @@ export function NewRequestPage() {
   const [address, setAddress] = useState("");
   const [eligible, setEligible] = useState<EligibleGarage[] | null>(null);
   const [searching, setSearching] = useState(false);
-  const [chosen, setChosen] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [photos, setPhotos] = useState<File[]>([]);
@@ -53,7 +52,6 @@ export function NewRequestPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- The garage list belongs to the previous category and location.
     setEligible(null);
-    setChosen([]);
   }, [categoryId, point]);
 
   useEffect(() => {
@@ -84,12 +82,6 @@ export function NewRequestPage() {
     }
   }
 
-  function toggle(id: string) {
-    setChosen((current) =>
-      current.includes(id) ? current.filter((g) => g !== id) : current.length < MAX_RECIPIENTS ? [...current, id] : current,
-    );
-  }
-
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!point || pending) return;
@@ -105,7 +97,6 @@ export function NewRequestPage() {
         longitude: point.lon,
         district,
         address_details: address.trim() || null,
-        garage_ids: chosen,
       });
       // The request exists now: a photo that fails is reported, and can be added again on the request page.
       const failed = await uploadPhotos((file) => requestsApi.addPhoto(created.id, file), photos, (message) =>
@@ -115,7 +106,7 @@ export function NewRequestPage() {
         title: t("Request sent"),
         description: failed
           ? t("Some photos were not added. You can add them on the request page.")
-          : t("The garages you chose can now send offers."),
+          : t("Garages that offer this service in your area can now send offers."),
       });
       void navigate(`/requests/${created.id}`, { replace: true });
     } catch (err) {
@@ -126,12 +117,12 @@ export function NewRequestPage() {
 
   const ready =
     vehicleId && categoryId && title.trim().length >= 3 && symptoms.trim().length >= 10 && point &&
-    district.trim().length >= 2 && chosen.length > 0;
+    district.trim().length >= 2;
 
   return (
     <Page
       title={t("New repair request")}
-      intro={t("Garages you choose see the problem, your car and the area. Your phone number and email stay private.")}
+      intro={t("Every garage that offers this service in your area sees the problem, your car and the area, and can send an offer. Your phone number and email stay private.")}
       back={{ to: "/requests", label: t("My Requests") }}
     >
       <form onSubmit={(e) => void submit(e)} className="grid gap-6" noValidate>
@@ -242,38 +233,25 @@ export function NewRequestPage() {
           </div>
         </Card>
 
-        <Card title={t("4. Choose garages (up to {{count}})", { count: MAX_RECIPIENTS })}>
+        <Card title={t("4. Garages that will see it")}>
           {!categoryId || !point ? (
             <p className="text-slate-600">{t("Choose a service and a location first.")}</p>
           ) : eligible === null ? (
-            <Button type="button" onClick={() => void findGarages()} disabled={searching}>
-              {searching ? t("Searching…") : t("Find garages near this location")}
+            <Button type="button" variant="outline" onClick={() => void findGarages()} disabled={searching}>
+              {searching ? t("Searching…") : t("Show matching garages")}
             </Button>
           ) : eligible.length === 0 ? (
             <Empty>
-              {t("No verified garage offers this service at this location yet. Try another service or location.")}
+              {t("No verified garage offers this service here yet. You can still send the request: garages that start offering it here will see it.")}
             </Empty>
           ) : (
-            <fieldset className="grid gap-2">
-              <legend className="mb-2 text-sm text-slate-600">
-                {t("Verified garages that offer this service and serve this area, nearest first.")}{" "}
-                {t("{{chosen}}/{{max}} chosen.", { chosen: chosen.length, max: MAX_RECIPIENTS })}
-              </legend>
-              {eligible.map(({ garage, distance_km }) => {
-                const checked = chosen.includes(garage.id);
-                const full = !checked && chosen.length >= MAX_RECIPIENTS;
-                return (
-                  <label
-                    key={garage.id}
-                    className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 ${checked ? "border-sky-400 bg-sky-50" : "border-slate-200"} ${full ? "opacity-60" : ""}`}
-                  >
-                    <input
-                      type="checkbox"
-                      className="size-4"
-                      checked={checked}
-                      disabled={full}
-                      onChange={() => toggle(garage.id)}
-                    />
+            <div className="grid gap-2">
+              <p className="text-sm text-slate-600">
+                {t("Your request goes to all {{count}} garages that offer this service here, nearest first. Garages that join later see it too.", { count: eligible.length })}
+              </p>
+              <ul className="grid gap-2">
+                {eligible.map(({ garage, distance_km }) => (
+                  <li key={garage.id} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
                     <span className="flex-1">
                       <span className="font-medium">{garage.name}</span>
                       <span className="block text-sm text-slate-600">
@@ -286,17 +264,17 @@ export function NewRequestPage() {
                         ? `${formatRating(garage.rating.average)} (${garage.rating.count})`
                         : t("No reviews")}
                     </span>
-                  </label>
-                );
-              })}
-            </fieldset>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </Card>
 
         <FormError message={error} />
         <div>
           <Button type="submit" size="lg" className="h-11 px-6 text-base" disabled={!ready || pending}>
-            {pending ? t("Sending…") : chosen.length ? t("Send request to {{count}} garages", { count: chosen.length }) : t("Send request")}
+            {pending ? t("Sending…") : t("Send request")}
           </Button>
         </div>
       </form>

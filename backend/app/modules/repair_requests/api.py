@@ -71,8 +71,8 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
     413: {"description": "The photo is larger than the limit (`photo_too_large`)"},
     415: {"description": "Not a readable JPEG, PNG or WebP photo (`unsupported_photo`)"},
     422: {
-        "description": "Invalid input, `invalid_vehicle`, `invalid_category`, `no_garages`, "
-        "`too_many_garages`, `garage_not_eligible`, `location_outside_azerbaijan`, "
+        "description": "Invalid input, `invalid_vehicle`, `invalid_category`, "
+        "`location_outside_azerbaijan`, `contact_info_not_allowed`, "
         "`invalid_appointment`, `total_not_positive`, `too_many_photos`, `photo_missing`"
     },
     429: {"description": "Too many new requests or uploads (`rate_limited`); see Retry-After"},
@@ -99,9 +99,10 @@ StatusFilter = Annotated[
 @router.get(
     "/eligible-garages",
     response_model=list[EligibleGarageResponse],
-    summary="Garages you can send a request to, nearest first",
+    summary="Garages that would see a request here now, nearest first",
     description="Verified garages that offer the category and serve the location "
-    "(rule-based: category, service radius, accepting requests). The location is not stored.",
+    "(rule-based: category, service radius, accepting requests); at most 30. A request is "
+    "posted to all of them, and to garages that match later. The location is not stored.",
     responses=_errors(401, 403, 422),
 )
 def eligible_garages(
@@ -118,7 +119,7 @@ def eligible_garages(
     "",
     status_code=status.HTTP_201_CREATED,
     response_model=RepairRequestResponse,
-    summary="Send a repair request to garages you choose",
+    summary="Post a repair request to every matching garage (a live board)",
     responses=_errors(401, 403, 422, 429),
 )
 def create_request(
@@ -135,12 +136,7 @@ def create_request(
             headers={"Retry-After": str(wait)},
         )
     data = service.NewRequest(**body.model_dump())
-    created = service.create_request(
-        db,
-        customer_id=user.id,
-        data=data,
-        max_recipients=get_settings().max_request_recipients,
-    )
+    created = service.create_request(db, customer_id=user.id, data=data)
     limiter.record(key)
     return created
 

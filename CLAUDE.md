@@ -111,8 +111,11 @@ PostgreSQL is the sole operational relational database for this project.
         API never sends them to customers or the public, and the profile
         shows a blurred placeholder with a message button (owner
         decision, 2026-12-21).
-    -   The customer picks which garages receive a request, and can
-        cancel only before accepting an offer.
+    -   A request is a live board (owner decision, 2026-12-21): every
+        verified garage that offers the service and serves the location
+        sees it while it is open and can send an offer; garages that
+        match later see it too. The customer does not pick garages, and
+        can cancel only before accepting an offer.
     -   Admins create garages and their owner accounts (CLI); garages
         start `PENDING` and an admin verifies them.
     -   Community posts by customers and garage staff; reports go to an
@@ -121,9 +124,11 @@ PostgreSQL is the sole operational relational database for this project.
     `DESIGN.md` §1.1 and §6):
     -   Phase 3 (requests, quotes, bookings) is built before Phase 2
         (community).
-    -   A request goes to at most 5 garages the customer picks. Premium
-        users are to get 10 once subscriptions and payments are
-        decided; until then the limit is one setting for everyone.
+    -   Requests reach every matching garage (2026-12-21, above; this
+        replaces "at most 5 garages the customer picks", and with it the
+        planned premium limit of 10). Matching garages are notified when
+        the request is sent. After booking, only garages that quoted
+        keep seeing it.
     -   Accepting a quote confirms the booking at once (D-10).
     -   The garage marks the repair done; the customer then confirms
         it. It completes automatically 3 days after the garage marked

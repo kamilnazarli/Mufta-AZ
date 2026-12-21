@@ -167,9 +167,7 @@ def seed_repair(
                 longitude=longitude,
                 district="Nərimanov",
                 address_details=None,
-                garage_ids=[garage_id],
             ),
-            max_recipients=1,
         )
         clock.now += timedelta(hours=2)
         start = (clock.now + timedelta(days=2)).replace(minute=0, second=0, microsecond=0)

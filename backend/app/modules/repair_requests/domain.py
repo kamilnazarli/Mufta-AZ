@@ -1,8 +1,9 @@
 """Repair request and quotation rules. Pure Python: no I/O, no framework imports.
 
 Owner decisions (DESIGN.md §1.1):
-- The customer picks which garages receive a request (at most
-  `MAX_REQUEST_RECIPIENTS`, a setting; 5 for everyone until premium exists).
+- A request is a live board (2026-12-21): every garage that matches it (service,
+  service radius, verified, accepting requests) sees it while it is open; the
+  customer does not pick garages.
 - A customer cancels a request only before accepting an offer.
 - Offers are itemized (labor, parts, diagnostic lines); the server computes
   every total. An offer is flagged as an estimate or a confirmed price.

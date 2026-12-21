@@ -17,7 +17,6 @@ from sqlalchemy import (
     cast,
     delete,
     func,
-    literal,
     null,
     nulls_last,
     or_,
@@ -26,6 +25,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.core.geo import haversine_km_sql
 from app.modules.garages.domain import SortOrder, VerificationStatus
 from app.modules.garages.models import (
     Garage,
@@ -38,8 +38,6 @@ from app.modules.garages.models import (
     SavedGarage,
     ServiceCategory,
 )
-
-_EARTH_RADIUS_KM = 6371.0088
 
 
 @dataclass(frozen=True)
@@ -84,15 +82,7 @@ def visible(include_demo: bool) -> ColumnElement[bool]:
 
 def _distance_km(lat: float, lon: float) -> ColumnElement[float]:
     """Haversine distance from (lat, lon) to the garage, in kilometres."""
-    lat1 = func.radians(literal(lat, Float))
-    lat2 = func.radians(cast(Garage.latitude, Float))
-    d_lat = lat2 - lat1
-    d_lon = func.radians(cast(Garage.longitude, Float)) - func.radians(literal(lon, Float))
-    a = func.power(func.sin(d_lat / 2), 2) + func.cos(lat1) * func.cos(lat2) * func.power(
-        func.sin(d_lon / 2), 2
-    )
-    # least() guards asin against rounding just above 1.
-    return 2 * _EARTH_RADIUS_KM * func.asin(func.least(1.0, func.sqrt(a)))
+    return haversine_km_sql(lat, lon, Garage.latitude, Garage.longitude)
 
 
 def _escape_like(text: str) -> str:
@@ -507,3 +497,22 @@ def garage_ids_of_member(db: Session, user_id: uuid.UUID) -> list[uuid.UUID]:
     return list(
         db.scalars(select(GarageMembership.garage_id).where(GarageMembership.user_id == user_id))
     )
+
+
+def request_area(db: Session, garage_id: uuid.UUID) -> tuple[Garage, list[uuid.UUID]] | None:
+    """The garage and its service categories, if it may take new requests (the same rule
+    as `eligible_for_request`, minus the location)."""
+    garage = db.scalar(
+        select(Garage).where(
+            Garage.id == garage_id,
+            Garage.is_demo.is_(False),
+            Garage.verification_status == VerificationStatus.VERIFIED.value,
+            Garage.is_accepting_requests.is_(True),
+        )
+    )
+    if garage is None:
+        return None
+    categories = db.scalars(
+        select(GarageService.service_category_id).where(GarageService.garage_id == garage_id)
+    )
+    return garage, list(categories)

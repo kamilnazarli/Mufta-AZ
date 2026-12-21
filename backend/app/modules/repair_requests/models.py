@@ -12,11 +12,9 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
-    PrimaryKeyConstraint,
     SmallInteger,
     String,
     Text,
-    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -84,23 +82,6 @@ class RepairRequest(UUIDPrimaryKey, Timestamps, Base):
         String(20), nullable=False, server_default=RequestStatus.OPEN.value
     )
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class RepairRequestRecipient(Base):
-    """A garage the customer chose to send the request to."""
-
-    __tablename__ = "repair_request_recipients"
-    __table_args__ = (PrimaryKeyConstraint("repair_request_id", "garage_id"),)
-
-    repair_request_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("repair_requests.id", ondelete="CASCADE"), nullable=False
-    )
-    garage_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("garages.id", ondelete="RESTRICT"), nullable=False, index=True
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
-    )
 
 
 class Quotation(UUIDPrimaryKey, Timestamps, Base):

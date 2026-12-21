@@ -108,7 +108,6 @@ class RequestView:
     longitude: float
     district: str
     address_details: str | None
-    recipients: list[GarageSummaryView]
     live_quote_count: int
     created_at: datetime
     updated_at: datetime
@@ -118,7 +117,7 @@ class RequestView:
 
 @dataclass(frozen=True)
 class GarageRequestView:
-    """What a garage the request was sent to sees: no exact address, no contacts."""
+    """What a garage on the request's live board sees: no exact address, no contacts."""
 
     id: uuid.UUID
     status: RequestStatus
@@ -147,7 +146,6 @@ class NewRequest:
     longitude: float
     district: str
     address_details: str | None
-    garage_ids: list[uuid.UUID]
 
 
 @dataclass(frozen=True)
@@ -180,7 +178,8 @@ ELIGIBLE_LIST_LIMIT = 30
 def list_eligible_garages(
     db: Session, *, category_id: uuid.UUID, lat: float, lon: float
 ) -> list[garages.EligibleGarageView]:
-    """Garages the customer may send a request to, nearest first (rule-based, §8)."""
+    """Garages that will see a request here, nearest first (rule-based, §8). The customer
+    no longer picks among them (owner decision, 2026-12-21); the page shows how many."""
     _check_location(lat, lon)
     if garages.get_active_category(db, category_id) is None:
         raise AppError(422, "invalid_category", "Choose one of the listed service categories.")
@@ -189,9 +188,9 @@ def list_eligible_garages(
     )
 
 
-def create_request(
-    db: Session, *, customer_id: uuid.UUID, data: NewRequest, max_recipients: int
-) -> RequestView:
+def create_request(db: Session, *, customer_id: uuid.UUID, data: NewRequest) -> RequestView:
+    """Post a request on the live board (owner decision, 2026-12-21): every garage it
+    matches now is notified, and garages that match later see it while it is open."""
     _check_location(data.latitude, data.longitude)
     # The exact address is not checked: only the booked garage sees it, and it is an address.
     texts = [data.title, data.symptoms]
@@ -202,32 +201,6 @@ def create_request(
         raise AppError(422, "invalid_vehicle", "Choose one of your vehicles.") from None
     if garages.get_active_category(db, data.service_category_id) is None:
         raise AppError(422, "invalid_category", "Choose one of the listed service categories.")
-
-    chosen = list(dict.fromkeys(data.garage_ids))  # drop duplicates, keep order
-    if not chosen:
-        raise AppError(422, "no_garages", "Choose at least one garage.")
-    if len(chosen) > max_recipients:
-        raise AppError(
-            422,
-            "too_many_garages",
-            f"You can send a request to at most {max_recipients} garages.",
-        )
-    eligible = {
-        e.garage.id
-        for e in garages.eligible_garages(
-            db,
-            category_id=data.service_category_id,
-            lat=data.latitude,
-            lon=data.longitude,
-            garage_ids=chosen,
-        )
-    }
-    if any(garage_id not in eligible for garage_id in chosen):
-        raise AppError(
-            422,
-            "garage_not_eligible",
-            "One of the chosen garages cannot take this request. Refresh the list and try again.",
-        )
 
     request = RepairRequest(
         customer_id=customer_id,
@@ -243,8 +216,10 @@ def create_request(
     )
     db.add(request)
     db.flush()
-    repository.add_recipients(db, request.id, chosen)
-    for garage_id in chosen:
+    matching = garages.eligible_garages(
+        db, category_id=data.service_category_id, lat=data.latitude, lon=data.longitude
+    )
+    for garage_id in (e.garage.id for e in matching):
         notifications.notify(
             db,
             garages.member_user_ids(db, garage_id),
@@ -351,7 +326,12 @@ def garage_feed(
 ) -> tuple[list[GarageRequestView], int]:
     garage = _require_member(db, user_id, garage_id)
     items, total = repository.list_for_garage(
-        db, garage_id, statuses=_values(statuses), limit=limit, offset=offset
+        db,
+        garage_id,
+        garages.request_area(db, garage_id),
+        statuses=_values(statuses),
+        limit=limit,
+        offset=offset,
     )
     return _garage_request_views(db, garage, items), total
 
@@ -361,7 +341,7 @@ def garage_request(
 ) -> GarageRequestView:
     garage = _require_member(db, user_id, garage_id)
     request = repository.get_request(db, request_id)
-    if request is None or not repository.is_recipient(db, request_id, garage_id):
+    if request is None or not _visible_to_garage(db, request, garage_id):
         raise _request_not_found()
     return _garage_request_views(db, garage, [request])[0]
 
@@ -384,7 +364,7 @@ def submit_quotation(
         raise AppError(422, "total_not_positive", "The offer total must be more than 0 AZN.")
 
     request = repository.get_request(db, request_id, lock=True)  # lock order: request first
-    if request is None or not repository.is_recipient(db, request_id, garage_id):
+    if request is None or not _visible_to_garage(db, request, garage_id):
         db.rollback()
         raise _request_not_found()
     if RequestStatus(request.status) is not RequestStatus.OPEN:
@@ -686,7 +666,7 @@ def can_view_request_photos(
     if request.customer_id == user_id:
         return True
     for garage_id in garages.member_garage_ids(db, user_id):
-        if not repository.is_recipient(db, request_id, garage_id):
+        if not _visible_to_garage(db, request, garage_id):
             continue
         if RequestStatus(request.status) is RequestStatus.OPEN:
             return True
@@ -694,6 +674,22 @@ def can_view_request_photos(
         if quote is not None and QuotationStatus(quote.status) is QuotationStatus.ACCEPTED:
             return True
     return False
+
+
+def _visible_to_garage(db: Session, request: RepairRequest, garage_id: uuid.UUID) -> bool:
+    """The live board (owner decision, 2026-12-21): an open request the garage matches now,
+    or one it has quoted on. The same rule as `repository.list_for_garage`."""
+    if repository.has_quote_from(db, request.id, garage_id):
+        return True
+    return RequestStatus(request.status) is RequestStatus.OPEN and bool(
+        garages.eligible_garages(
+            db,
+            category_id=request.service_category_id,
+            lat=float(request.latitude),
+            lon=float(request.longitude),
+            garage_ids=[garage_id],
+        )
+    )
 
 
 def _require_changeable(db: Session, request: RepairRequest) -> None:
@@ -770,8 +766,6 @@ def _request_views(db: Session, requests: list[RepairRequest]) -> list[RequestVi
     if not requests:
         return []
     ids = [r.id for r in requests]
-    recipients = repository.recipients_of(db, ids)
-    summaries = garages.garage_summaries(db, {g for gs in recipients.values() for g in gs})
     categories = garages.categories_by_id(db, {r.service_category_id for r in requests})
     vehicle_map = _vehicle_briefs(db, list({r.vehicle_id for r in requests}))
     counts = repository.live_quote_counts(db, ids)
@@ -789,7 +783,6 @@ def _request_views(db: Session, requests: list[RepairRequest]) -> list[RequestVi
             longitude=float(r.longitude),
             district=r.district,
             address_details=r.address_details,
-            recipients=[summaries[g] for g in recipients[r.id] if g in summaries],
             live_quote_count=counts.get(r.id, 0),
             created_at=r.created_at,
             updated_at=r.updated_at,

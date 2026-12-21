@@ -37,7 +37,6 @@ _DATA_TABLES = (
     "bookings",
     "quotation_items",
     "quotations",
-    "repair_request_recipients",
     "repair_requests",
     "saved_garages",
     "garage_questions",

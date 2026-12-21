@@ -111,7 +111,6 @@ export type RepairRequest = {
   longitude: number;
   district: string;
   address_details: string | null;
-  recipients: GarageBrief[];
   live_quote_count: number;
   created_at: string;
   updated_at: string;
@@ -141,7 +140,6 @@ export type RepairRequestInput = {
   longitude: number;
   district: string;
   address_details: string | null;
-  garage_ids: string[];
 };
 
 export type GarageRepairRequest = {
@@ -378,6 +376,3 @@ export const adminApi = {
   resolve: (disputeId: string, resolution: DisputeResolution, note: string) =>
     apiPost<AdminDispute>(`/admin/disputes/${enc(disputeId)}/resolve`, { resolution, note }),
 };
-
-/** The most garages one request can go to (server setting; the server has the final say). */
-export const MAX_RECIPIENTS = 5;
