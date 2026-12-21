@@ -994,7 +994,6 @@
   "Go to your account": "Hesabınıza keçin",
   "Your email is already confirmed.": "E-poçtunuz artıq təsdiqlənib.",
   "Photos of your workshop help customers choose your garage.": "Emalatxananızın fotoları müştərilərə servisinizi seçməyə kömək edir.",
-  "Everyone can see these photos on your public page. The first photo is the cover in search results.": "Bu fotoları ictimai səhifənizdə hamı görür. Birinci foto axtarış nəticələrində əsas foto kimi göstərilir.",
   "Remove this photo?": "Bu foto silinsin?",
   "It is deleted for good and disappears from the garage's public page.": "Foto həmişəlik silinir və servisin ictimai səhifəsindən yox olur.",
   "Remove photo": "Fotonu sil",
@@ -1093,5 +1092,6 @@
   "No offers yet": "Hələ təklif yoxdur",
   "Who sees it": "Kim görür",
   "Every verified garage that offers this service in this area, while the request is open.": "Sorğu açıq olduğu müddətdə bu ərazidə bu xidməti göstərən hər təsdiqlənmiş servis.",
-  "Your garage cannot send offers for this request right now. Check its verification, services, service radius and whether it accepts new requests.": "Servisiniz hazırda bu sorğuya təklif göndərə bilməz. Təsdiqi, xidmətləri, xidmət radiusunu və yeni sorğu qəbul edib-etmədiyini yoxlayın."
+  "Your garage cannot send offers for this request right now. Check its verification, services, service radius and whether it accepts new requests.": "Servisiniz hazırda bu sorğuya təklif göndərə bilməz. Təsdiqi, xidmətləri, xidmət radiusunu və yeni sorğu qəbul edib-etmədiyini yoxlayın.",
+  "Everyone can see these photos on your public page. The first photo is the cover in search results. Photos are cropped to the same 3:2 shape.": "Bu fotoları ictimai səhifənizdə hamı görür. Birinci foto axtarış nəticələrində əsas foto kimi göstərilir. Fotolar eyni 3:2 formasına kəsilir."
 }

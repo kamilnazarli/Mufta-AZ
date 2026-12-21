@@ -16,6 +16,9 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 # Longest side after processing.
 MAX_DIMENSION = 2560
+# Garage photos all get one shape and size (owner decision, 2026-12-21): centre-cropped
+# to 3:2 and at most 1600×1067. Smaller photos are cropped, never enlarged.
+GARAGE_PHOTO_SIZE = (1600, 1067)
 # Decoded size limit: refuses "decompression bombs" (a small file that
 # expands to a huge image in memory). 50 megapixels covers phone cameras.
 MAX_PIXELS = 50_000_000
@@ -46,17 +49,24 @@ class ProcessedPhoto:
 _one_at_a_time = threading.Lock()
 
 
-def process_photo(raw: bytes) -> ProcessedPhoto:
+def process_photo(raw: bytes, *, fit: tuple[int, int] | None = None) -> ProcessedPhoto:
     """Check that `raw` is a JPEG, PNG or WebP image and return a clean copy.
 
-    Raises PhotoRejected for anything else, for corrupt files and for
-    images too large to decode safely.
+    With `fit`, the photo is centre-cropped to that shape and shrunk to at most
+    that size (never enlarged). Raises PhotoRejected for anything else, for
+    corrupt files and for images too large to decode safely.
     """
     with _one_at_a_time:
-        return _process(raw)
+        return _process(raw, fit)
 
 
-def _process(raw: bytes) -> ProcessedPhoto:
+def _fit(image: Image.Image, size: tuple[int, int]) -> Image.Image:
+    ratio = size[0] / size[1]
+    width = min(size[0], image.width, round(image.height * ratio))
+    return ImageOps.fit(image, (width, max(1, round(width / ratio))), Image.Resampling.LANCZOS)
+
+
+def _process(raw: bytes, fit: tuple[int, int] | None) -> ProcessedPhoto:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -85,6 +95,8 @@ def _process(raw: bytes) -> ProcessedPhoto:
     ) as exc:
         raise PhotoRejected("The file is not a readable JPEG, PNG or WebP photo.") from exc
 
+    if fit is not None:
+        image = _fit(image, fit)
     out = io.BytesIO()
     if image_format == "JPEG":
         if image.mode not in ("RGB", "L"):

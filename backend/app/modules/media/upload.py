@@ -23,9 +23,12 @@ UPLOAD_DESCRIPTION = (
 )
 
 
-async def receive_photo(request: Request, limiter: RateLimiter, key: str) -> ProcessedPhoto:
+async def receive_photo(
+    request: Request, limiter: RateLimiter, key: str, *, fit: tuple[int, int] | None = None
+) -> ProcessedPhoto:
     """Read the `file` field of a `multipart/form-data` upload and return a
-    cleaned copy. Counts against `limiter` under `key` once the photo is valid.
+    cleaned copy (cropped to `fit`, if given; see `process_photo`). Counts
+    against `limiter` under `key` once the photo is valid.
 
     Raises AppError 411, 413, 415, 422 (`photo_missing`) or 429.
     """
@@ -52,7 +55,7 @@ async def receive_photo(request: Request, limiter: RateLimiter, key: str) -> Pro
     if len(raw) > limit:
         raise _too_large(limit)
     try:
-        photo = await run_in_threadpool(process_photo, raw)
+        photo = await run_in_threadpool(process_photo, raw, fit=fit)
     except PhotoRejected as exc:
         raise AppError(415, "unsupported_photo", str(exc)) from None
     limiter.record(key)

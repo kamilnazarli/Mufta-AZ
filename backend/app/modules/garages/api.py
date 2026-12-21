@@ -50,6 +50,7 @@ from app.modules.garages.schemas import (
     UpdateCategoryRequest,
     UpdateOwnProfileRequest,
 )
+from app.modules.media.domain import GARAGE_PHOTO_SIZE
 from app.modules.media.schemas import PhotoResponse
 from app.modules.media.service import PhotoView
 from app.modules.media.storage import Storage, get_storage
@@ -753,7 +754,9 @@ def set_own_services(
     status_code=status.HTTP_201_CREATED,
     response_model=PhotoResponse,
     summary="Add a public photo of the garage",
-    description="Owner only. The oldest photo is the cover. " + UPLOAD_DESCRIPTION,
+    description="Owner only. The oldest photo is the cover. "
+    + UPLOAD_DESCRIPTION
+    + " Garage photos are then centre-cropped to 3:2, at most 1600×1067 px.",
     responses={
         **_WORKSPACE_ERRORS,
         411: {"description": "The upload does not state its size (`length_required`)"},
@@ -768,7 +771,7 @@ async def add_own_photo(
     garage_id: uuid.UUID, request: Request, db: DbDep, user: GarageStaffDep, storage: StorageDep
 ) -> PhotoView:
     limiter: RateLimiter = request.app.state.garage_limiters.photos
-    photo = await receive_photo(request, limiter, str(user.id))
+    photo = await receive_photo(request, limiter, str(user.id), fit=GARAGE_PHOTO_SIZE)
     return await run_in_threadpool(
         workspace.add_photo,
         db,

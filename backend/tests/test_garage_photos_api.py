@@ -1,11 +1,13 @@
 """API tests for garage photos (DESIGN.md §9): the owner uploads them, everyone sees
 them while the garage is listed, and admins can remove any."""
 
+import io
 import uuid
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app.core.config import get_settings
 from tests.market import API, Actor, Market, error, market
@@ -147,3 +149,11 @@ def test_uploads_are_checked(
     _added(market)
     assert error(_upload(market.staff_a, path)) == "too_many_photos"
     get_settings.cache_clear()
+
+
+def test_garage_photos_are_stored_as_3_by_2(market: Market, storage: MemoryStorage) -> None:
+    response = _upload(market.staff_a, _path(market, "photos"), image_bytes("JPEG", (900, 1200)))
+    assert response.status_code == 201, response.text
+    [(data, _)] = storage.files.values()
+    with Image.open(io.BytesIO(data)) as stored:
+        assert stored.size == (900, 600)

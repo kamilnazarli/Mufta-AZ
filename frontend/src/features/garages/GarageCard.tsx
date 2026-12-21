@@ -22,7 +22,7 @@ export function GarageCard({ garage, saved }: { garage: Garage; saved: SavedGara
       aria-labelledby={headingId}
       className="group flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md"
     >
-      <div className="relative aspect-[16/9] bg-slate-100">
+      <div className="relative aspect-[3/2] bg-slate-100">
         {garage.cover_photo ? (
           <img
             src={garage.cover_photo.url}
@@ -120,7 +120,7 @@ export function GarageCard({ garage, saved }: { garage: Garage; saved: SavedGara
 export function GarageCardSkeleton() {
   return (
     <div aria-hidden="true" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <div className="aspect-[16/9] animate-pulse bg-slate-100" />
+      <div className="aspect-[3/2] animate-pulse bg-slate-100" />
       <div className="grid gap-3 p-4">
         <div className="h-5 w-2/3 animate-pulse rounded bg-slate-100" />
         <div className="h-4 w-1/2 animate-pulse rounded bg-slate-100" />

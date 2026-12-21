@@ -79,10 +79,11 @@ function ProfileEditor({ initial }: { initial: OwnProfile }) {
       <RequestsCard profile={profile} onSaved={setProfile} />
       <AboutCard profile={profile} onSaved={setProfile} />
       <PhotosCard
+        wide
         photos={profile.photos}
         editable={profile.can_edit}
         emptyText={t("Photos of your workshop help customers choose your garage.")}
-        note={t("Everyone can see these photos on your public page. The first photo is the cover in search results.")}
+        note={t("Everyone can see these photos on your public page. The first photo is the cover in search results. Photos are cropped to the same 3:2 shape.")}
         limitMessage={PHOTO_LIMIT}
         upload={(file) => ownProfileApi.addPhoto(id, file)}
         onRemove={(photo) => ownProfileApi.removePhoto(id, photo.id)}

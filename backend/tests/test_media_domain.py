@@ -5,7 +5,12 @@ import io
 import pytest
 from PIL import Image
 
-from app.modules.media.domain import MAX_DIMENSION, PhotoRejected, process_photo
+from app.modules.media.domain import (
+    GARAGE_PHOTO_SIZE,
+    MAX_DIMENSION,
+    PhotoRejected,
+    process_photo,
+)
 from tests.photos import GPS_IFD, image_bytes
 
 
@@ -72,3 +77,19 @@ def test_refuses_images_too_large_to_decode_safely() -> None:
     assert len(raw) < 1_000_000
     with pytest.raises(PhotoRejected):
         process_photo(raw)
+
+
+@pytest.mark.parametrize(
+    ("size", "expected"),
+    [
+        ((4000, 3000), (1600, 1067)),  # 4:3 camera photo: cropped, then shrunk
+        ((1080, 1920), (1080, 720)),  # portrait phone photo: a 3:2 band from the middle
+        ((2400, 800), (1200, 800)),  # panorama: the sides are cut
+        ((600, 400), (600, 400)),  # already 3:2 and small: left as it is, never enlarged
+    ],
+)
+def test_garage_photos_get_one_shape(size: tuple[int, int], expected: tuple[int, int]) -> None:
+    photo = process_photo(image_bytes("JPEG", size), fit=GARAGE_PHOTO_SIZE)
+    assert (photo.width, photo.height) == expected
+    with Image.open(io.BytesIO(photo.data)) as reopened:
+        assert reopened.size == expected

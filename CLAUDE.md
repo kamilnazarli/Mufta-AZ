@@ -156,7 +156,9 @@ PostgreSQL is the sole operational relational database for this project.
     §1.1 and §9): only the garage's `OWNER` adds and removes them, at
     most 10, and the first is the cover. Everyone sees them without
     logging in while the garage is listed. Admins can remove any, with
-    a reason.
+    a reason. All are one standard (owner decision, 2026-12-21): the
+    server centre-crops each new one to 3:2, at most 1600×1067, and
+    every screen shows them at 3:2.
 -   Demo hosting (owner decision, 2026-12-20, D-15): a free public demo
     on Render (website and API in one service), Neon (PostgreSQL) and
     Cloudflare R2 (photos). Made-up data only. Account emails go through

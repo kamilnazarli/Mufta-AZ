@@ -17,10 +17,13 @@ export function PhotoGallery({
   photos,
   onRemove,
   busy = false,
+  wide = false,
 }: {
   photos: Photo[];
   onRemove?: (photo: Photo) => void;
   busy?: boolean;
+  /** 3:2 tiles, the shape garage photos are stored in; square otherwise. */
+  wide?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -31,7 +34,7 @@ export function PhotoGallery({
             href={photo.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="block aspect-square overflow-hidden rounded-lg border border-slate-200 bg-slate-100"
+            className={`block ${wide ? "aspect-[3/2]" : "aspect-square"} overflow-hidden rounded-lg border border-slate-200 bg-slate-100`}
           >
             <img
               src={photo.url}
@@ -179,8 +182,10 @@ export function PhotosCard({
   upload,
   onRemove,
   refresh,
+  wide = false,
 }: {
   photos: Photo[];
+  wide?: boolean;
   editable: boolean;
   emptyText: string;
   note?: string;
@@ -224,7 +229,7 @@ export function PhotosCard({
     <Card title={t("Photos")}>
       <div className="grid gap-4">
         {photos.length ? (
-          <PhotoGallery photos={photos} onRemove={editable ? (p) => void remove(p) : undefined} busy={busy} />
+          <PhotoGallery photos={photos} onRemove={editable ? (p) => void remove(p) : undefined} busy={busy} wide={wide} />
         ) : (
           <p className="text-sm text-slate-600">{emptyText}</p>
         )}
