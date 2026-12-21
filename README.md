@@ -1,12 +1,128 @@
 # Mufta.az
 
-Automotive repair marketplace for Baku: customers compare itemized garage
-quotations, book a garage, and follow repair progress.
+**A car repair marketplace for Baku, Azerbaijan.** A car owner describes a
+problem once; every verified garage that offers that service in the area sees
+the request and can send an **itemized offer** (labor, parts, diagnostics).
+The customer compares the offers, books one, and follows the repair through
+**photo-verified progress updates**. Extra work always needs the customer's
+approval first.
 
-- Draft technical design: [`DESIGN.md`](DESIGN.md)
+The site is in **Azerbaijani and English**. It is a pilot (MVP) built as a
+modular monolith: React + TypeScript in front, Python + FastAPI and PostgreSQL
+behind.
+
+- Technical design and decisions: [`DESIGN.md`](DESIGN.md)
 - Free public demo on Render: [`docs/render-demo.md`](docs/render-demo.md)
 
-## Layout
+> All garages, people and repairs in these screenshots are made up. Garages
+> marked **Demo** are fictional examples; "Nümunə" means "sample".
+
+## Screenshots
+
+| | |
+|---|---|
+| **Home page**<br>![Home page](docs/screenshots/01-home.png) | **Garage search** with service filters, ratings and starting prices<br>![Garage search](docs/screenshots/02-garage-search.png) |
+| **Map view** (Leaflet + OpenStreetMap, limited to Azerbaijan)<br>![Garage map](docs/screenshots/03-garage-map.png) | **Garage profile**: photos (one 3:2 standard), services, reviews, location. Contact details stay hidden; customers write through in-app messages<br>![Garage profile](docs/screenshots/04-garage-profile.png) |
+| **New repair request**: car, problem, photos, location on the map<br>![New repair request](docs/screenshots/06-new-request.png) | **Comparing offers**: itemized lines; the server calculates every total<br>![Comparing offers](docs/screenshots/07-compare-offers.png) |
+| **Repair progress**: status history, progress photos, approved extra work, review<br>![Repair progress](docs/screenshots/08-repair-progress.png) | **Garage workspace** (Azerbaijani interface): open requests that match the garage<br>![Garage workspace](docs/screenshots/09-garage-workspace.png) |
+| **Community**: car questions and advice from drivers and garages<br>![Community](docs/screenshots/05-community.png) | |
+
+## What it does
+
+**Customers**
+- Register with email and password (the email must be confirmed before the first login), and add their cars.
+- Post a repair request: car, service, description, optional photos, location on the map. The exact address is shown only to the garage they book.
+- The request is a **live board**: every verified garage that offers the service and covers the location sees it while it is open, including garages that join later.
+- Compare itemized offers (estimate or confirmed price, duration, start times) and accept one: the booking is confirmed at once.
+- Follow the repair: status changes, progress notes and photos. Approve or reject any extra work before the garage does it.
+- Confirm the finished repair (or it completes on its own after 3 days), open a dispute if something is wrong, and leave a review.
+
+**Garages**
+- Edit their profile: description, photos, working hours, services with starting prices, service radius; pause new requests.
+- See matching requests (district and approximate location only), send itemized offers, run bookings, post progress with photos, propose extra work.
+
+**Admins**
+- Verify or suspend garages, manage service categories, users and help articles; decide disputes; moderate community reports and reviews; read the audit log.
+
+**For everyone**
+- Community posts, comments, likes and reports; in-app messages; a notification bell.
+- **No contact details between users**: phone numbers, emails, links, street addresses and messenger names ("write me on WhatsApp") are refused in every text users write for each other, and admins are notified.
+- A **help assistant** (round chat button) that answers from admin-approved articles.
+
+## Architecture
+
+```
+Browser: React + TypeScript (Tailwind CSS, shadcn/ui, i18next, Leaflet)
+   │  HTTPS JSON REST API (/api/v1), session cookie + CSRF token
+   ▼
+FastAPI backend (Python): one modular monolith
+   ├── PostgreSQL (SQLAlchemy, Alembic migrations)
+   ├── S3-compatible storage for photos (SeaweedFS locally, Cloudflare R2 for the demo)
+   ├── SMTP for account emails (confirm email, reset password)
+   └── OpenAI for the help assistant only, behind an adapter
+```
+
+- **Modular monolith**: one application, split into modules (`accounts`,
+  `vehicles`, `garages`, `repair_requests`, `bookings`, `messaging`,
+  `community`, `notifications`, `media`, `knowledge`, `audit`). Each module has
+  its API, schemas, service, domain rules and data access; modules call each
+  other only through their service functions. Accepting an offer and creating
+  the booking happen in **one database transaction** with a row lock, so an
+  offer can never be accepted twice.
+- **Security**: server-side sessions in PostgreSQL (`HttpOnly` cookie, at most
+  7 days, 24 hours of inactivity), CSRF protection and an `Origin` check,
+  password hashing, role and ownership checks on the server for every action,
+  rate limits, security headers. Photos are checked from their content,
+  re-encoded to remove GPS and other metadata, and kept in private storage.
+- **Matching** is rule-based and explainable: service, distance within the
+  garage's service radius, verified, accepting requests. It is not AI.
+
+### Help assistant (RAG)
+
+Written directly on the official `openai` Python package, with no LlamaIndex,
+LangChain or vector database (`backend/app/modules/knowledge/`):
+
+1. Obvious junk is answered without calling the AI; emails, phone numbers and
+   car plates are removed from the question.
+2. The question is embedded (`text-embedding-3-large`) and compared with every
+   published article (its question, answer and other phrasings); the 5 closest
+   are kept. With a few dozen articles this is done in memory.
+3. The model (`gpt-6-luna`) answers **only from those articles**, in a fixed
+   structured format: an outcome, the answer, the articles it used.
+4. The server checks the answer: no valid source, or a number (price, deadline)
+   the sources do not contain, turns it into "not covered".
+
+Questions are not stored; limits are 10 questions an hour per person and 500 a
+day for the site. 152 sample questions measure the answers
+(`python -m app.modules.knowledge.cli evaluate`).
+
+### Database
+
+32 tables in PostgreSQL, all created by Alembic migrations. The diagrams are
+generated from the SQLAlchemy models (sources in [`docs/diagrams/`](docs/diagrams/)).
+
+**Core marketplace tables** (every column):
+
+![Core marketplace ER diagram](docs/diagrams/er-core-marketplace.png)
+
+**All tables** (keys and links only): [`docs/diagrams/er-overview.png`](docs/diagrams/er-overview.png)
+
+### Tech stack
+
+| Area | Choice |
+|---|---|
+| Frontend | React + TypeScript, Vite, Tailwind CSS + shadcn/ui, i18next (Azerbaijani, English) |
+| Maps | Leaflet + OpenStreetMap |
+| Backend | Python, FastAPI, Pydantic |
+| Database | PostgreSQL, SQLAlchemy, Alembic |
+| Files | S3-compatible object storage, Pillow |
+| AI | OpenAI (help assistant only) |
+| Tests | Pytest (about 670 tests against a real PostgreSQL), Vitest, Playwright |
+| Delivery | Docker, GitHub Actions CI, Render + Neon + Cloudflare R2 for the demo |
+
+## Development
+
+### Layout
 
 ```
 backend/    FastAPI + SQLAlchemy + Alembic (Python, managed with uv)
@@ -15,13 +131,13 @@ docker/     Local container helpers (Postgres init scripts)
 .github/    CI (GitHub Actions)
 ```
 
-## Prerequisites
+### Prerequisites
 
 - Python 3.12+ and [uv](https://docs.astral.sh/uv/)
 - Node.js 26 LTS (same as CI)
 - Docker Desktop
 
-## Run locally
+### Run locally
 
 ```sh
 cp .env.example .env                    # set local Postgres and photo storage passwords
@@ -52,7 +168,7 @@ npm run dev                             # http://localhost:5173
 Or run Postgres, SeaweedFS and the API together: `docker compose up --build`.
 SeaweedFS serves the S3 API at http://localhost:8333 (the `S3_*` keys from `.env`).
 
-## Share the dev version (Cloudflare quick tunnel)
+### Share the dev version (Cloudflare quick tunnel)
 
 Lets teammates try the app from your PC over HTTPS. It is for feedback only,
 not production: it uses your dev database, and stops when your PC or the
@@ -93,7 +209,7 @@ Photos do not work through the tunnel: their links point at
 Stop the tunnel (Ctrl+C) when the review is over. Anyone with the address can
 use the site while it runs.
 
-## Checks
+### Checks
 
 Backend (from `backend/`):
 
@@ -142,7 +258,7 @@ Never point `E2E_DATABASE_URL` at the dev or production database.
 Add shadcn/ui components with `npx shadcn@latest add <component>`; they are
 generated into `frontend/src/components/ui/`.
 
-## Languages
+### Languages
 
 The web client is in Azerbaijani (default) and English, switched with
 **AZ | EN** in the header. Wrap every user-facing string in `t("…")`
@@ -151,7 +267,7 @@ with `N_("…")`; the English text is the key. Add the Azerbaijani to
 `frontend/src/i18n/az.json` (and English plural forms to `en.json`):
 `npm test` fails on a missing translation. See `DESIGN.md` §12.
 
-## API conventions so far
+### API conventions
 
 - All endpoints live under `/api/v1`. OpenAPI docs: `/api/docs`.
 - Every error uses one envelope:
@@ -161,13 +277,13 @@ with `N_("…")`; the English text is the key. Add the Azerbaijani to
   `details` is always a list.
 - Health: `GET /api/v1/health` (liveness), `GET /api/v1/health/ready` (database reachable).
 
-## Accounts
+### Accounts
 
 Email + password login with server-side sessions (details: `DESIGN.md` §11).
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/v1/auth/register` | Create a customer account and log in |
+| `POST /api/v1/auth/register` | Create a customer account and email a confirmation link; it can log in once the email is confirmed |
 | `POST /api/v1/auth/login` | Log in |
 | `POST /api/v1/auth/logout` | Log out |
 | `GET /api/v1/auth/me` | The logged-in user |
@@ -193,7 +309,7 @@ Email + password login with server-side sessions (details: `DESIGN.md` §11).
   last two are opened from emailed links). The frontend learns who is logged in from `GET /auth/me`; it never
   stores tokens itself.
 
-### Email in local development
+#### Email in local development
 
 Password reset and email confirmation send email through `app/core/email.py`.
 
@@ -220,7 +336,7 @@ Password reset and email confirmation send email through `app/core/email.py`.
 - Links in emails point at `FRONTEND_BASE_URL` (default `http://localhost:5173`).
   Set it to the tunnel address when sharing the dev version.
 
-## Garages
+### Garages
 
 Garage search, profiles, questions and saved garages (details: `DESIGN.md`
 §5, §8 and §10).
@@ -245,7 +361,7 @@ Frontend pages: `/garages` (search, filters, list or map, "use my location")
 and `/garages/{slug}` (profile). Filters live in the URL, so a filtered page
 can be shared. The visitor's location is kept in memory only.
 
-### Garage and user administration (web)
+#### Garage and user administration (web)
 
 Admins manage garages and accounts in the web client: `/admin/garages`
 (create a garage with its owner account, verify, suspend, set services),
@@ -256,7 +372,7 @@ profile changes). The API is under `/api/v1/admin/`
 (`DESIGN.md` §10). Admin accounts themselves are still created only with
 the CLI.
 
-### Garage profile (web, garage owners)
+#### Garage profile (web, garage owners)
 
 In the garage workspace, **Garage profile** (`/garage/{id}/profile`) lets
 the garage's owner change its description and business contacts (only admins and the garage see them), working
@@ -265,7 +381,7 @@ new requests. Other staff members see the page read-only. The garage's
 name, address and map location are changed by an admin. Every change is
 in the admin audit log.
 
-### Garage administration (CLI, from `backend/`)
+#### Garage administration (CLI, from `backend/`)
 
 ```sh
 # Create a PENDING garage and its owner account (prompts for the password):
@@ -289,7 +405,7 @@ example from a daily scheduled job:
 uv run python -m app.modules.bookings.cli complete-overdue
 ```
 
-### Help assistant
+#### Help assistant
 
 The chat button on every page answers from the published help articles with OpenAI
 (`DESIGN.md` §13). Admins write, publish and archive articles at
@@ -310,7 +426,7 @@ works. After changing articles, the model or the prompt, check the answers to
 uv run python -m app.modules.knowledge.cli evaluate
 ```
 
-### Demo data
+#### Demo data
 
 - Ten fictional garages, each labelled "Demo" and never verified. Phones use the
   unassigned `+994 00` range and emails the reserved `.example` domain.
@@ -320,7 +436,7 @@ uv run python -m app.modules.knowledge.cli evaluate
 - Their photos are CC0 stock photos from Wikimedia Commons; sources are listed
   in `frontend/public/demo/garages/CREDITS.md`.
 
-### Maps
+#### Maps
 
 Maps use Leaflet with OpenStreetMap tiles, stay within Azerbaijan, and always
 show the "© OpenStreetMap contributors" credit. The public

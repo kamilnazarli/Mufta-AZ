@@ -126,8 +126,8 @@ function RequestsCard({ profile, onSaved }: CardProps) {
         </p>
         <p className="text-sm text-slate-600">
           {accepting
-            ? t("Pause when you are on holiday or fully booked. While paused, customers cannot choose your garage and you cannot send new offers.")
-            : t("Customers cannot choose your garage and you cannot send new offers. Offers you already sent and your bookings carry on as normal.")}
+            ? t("Pause when you are on holiday or fully booked. While paused, your garage does not see new requests and cannot send new offers.")
+            : t("Your garage does not see new requests and cannot send new offers. Offers you already sent and your bookings carry on as normal.")}
         </p>
         {profile.verification_status === "VERIFIED" ? null : (
           <p className="text-sm text-amber-800">

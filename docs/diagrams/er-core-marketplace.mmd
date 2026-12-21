@@ -1,0 +1,219 @@
+erDiagram
+  users {
+    uuid id PK
+    varchar_254 email UK
+    text password_hash
+    varchar_120 full_name
+    varchar_20 phone
+    varchar_20 role
+    varchar_2 preferred_language
+    boolean is_active
+    timestamptz email_verified_at
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  vehicles {
+    uuid id PK
+    uuid owner_id FK
+    varchar_60 make
+    varchar_60 model
+    smallint year
+    varchar_20 fuel_type
+    varchar_20 transmission
+    varchar_15 plate_number
+    varchar_17 vin
+    timestamptz archived_at
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  service_categories {
+    uuid id PK
+    varchar_40 code UK
+    varchar_80 name_en
+    varchar_80 name_az
+    smallint position
+    boolean is_active
+  }
+  garages {
+    uuid id PK
+    varchar_80 slug UK
+    varchar_120 name
+    text description
+    varchar_20 phone
+    varchar_254 email
+    varchar_255 website
+    varchar_255 address_line
+    varchar_80 city
+    varchar_80 district
+    numeric_9__6 latitude
+    numeric_9__6 longitude
+    numeric_5__1 service_radius_km
+    varchar_20 verification_status
+    boolean is_demo
+    boolean is_accepting_requests
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  garage_services {
+    uuid garage_id PK,FK
+    uuid service_category_id PK,FK
+    bigint price_from
+    varchar_3 currency
+  }
+  repair_requests {
+    uuid id PK
+    uuid customer_id FK
+    uuid vehicle_id FK
+    uuid service_category_id FK
+    varchar_120 title
+    text symptoms
+    numeric_9__6 latitude
+    numeric_9__6 longitude
+    varchar_80 district
+    varchar_500 address_details
+    varchar_20 status
+    timestamptz cancelled_at
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  quotations {
+    uuid id PK
+    uuid repair_request_id FK
+    uuid garage_id FK
+    uuid submitted_by FK
+    varchar_20 status
+    varchar_20 price_type
+    bigint labor_total
+    bigint parts_total
+    bigint diagnostic_total
+    bigint total
+    varchar_3 currency
+    integer estimated_duration_hours
+    text notes
+    timestamptz_array appointment_options
+    timestamptz decided_at
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  quotation_items {
+    uuid id PK
+    uuid quotation_id FK
+    smallint position
+    varchar_20 kind
+    varchar_255 description
+    numeric_10__2 quantity
+    bigint unit_price
+    bigint line_total
+  }
+  bookings {
+    uuid id PK
+    uuid repair_request_id FK,UK
+    uuid quotation_id FK,UK
+    uuid customer_id FK
+    uuid garage_id FK
+    varchar_30 status
+    timestamptz scheduled_for
+    timestamptz done_marked_at
+    timestamptz completed_at
+    varchar_20 completion_source
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  booking_status_events {
+    uuid id PK
+    uuid booking_id FK
+    uuid actor_id FK
+    varchar_30 from_status
+    varchar_30 to_status
+    varchar_20 actor_role
+    varchar_1000 note
+    timestamptz created_at
+  }
+  progress_updates {
+    uuid id PK
+    uuid booking_id FK
+    uuid author_id FK
+    text message
+    timestamptz created_at
+  }
+  additional_work_proposals {
+    uuid id PK
+    uuid booking_id FK
+    uuid proposed_by FK
+    uuid decided_by FK
+    text reason
+    bigint labor_total
+    bigint parts_total
+    bigint total
+    varchar_3 currency
+    varchar_20 status
+    timestamptz decided_at
+    varchar_1000 decision_note
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  additional_work_items {
+    uuid id PK
+    uuid proposal_id FK
+    smallint position
+    varchar_20 kind
+    varchar_255 description
+    numeric_10__2 quantity
+    bigint unit_price
+    bigint line_total
+  }
+  booking_disputes {
+    uuid id PK
+    uuid booking_id FK
+    uuid raised_by FK
+    uuid resolved_by FK
+    text reason
+    varchar_20 status
+    varchar_20 resolution
+    timestamptz resolved_at
+    varchar_1000 resolution_note
+    timestamptz created_at
+  }
+  garage_reviews {
+    uuid id PK
+    uuid garage_id FK
+    uuid author_id FK
+    uuid booking_id FK,UK
+    uuid hidden_by_id FK
+    varchar_120 author_name
+    smallint rating
+    varchar_2000 comment
+    boolean is_demo
+    timestamptz created_at
+    timestamptz hidden_at
+    varchar_500 hidden_reason
+  }
+  users ||--o{ vehicles : "owner_id"
+  garages ||--o{ garage_services : "garage_id"
+  service_categories ||--o{ garage_services : "service_category_id"
+  users ||--o{ repair_requests : "customer_id"
+  service_categories ||--o{ repair_requests : "service_category_id"
+  vehicles ||--o{ repair_requests : "vehicle_id"
+  garages ||--o{ quotations : "garage_id"
+  repair_requests ||--o{ quotations : "repair_request_id"
+  users ||--o{ quotations : "submitted_by"
+  quotations ||--o{ quotation_items : "quotation_id"
+  users ||--o{ bookings : "customer_id"
+  garages ||--o{ bookings : "garage_id"
+  quotations ||--o| bookings : "quotation_id"
+  repair_requests ||--o| bookings : "repair_request_id"
+  users |o--o{ booking_status_events : "actor_id"
+  bookings ||--o{ booking_status_events : "booking_id"
+  users ||--o{ progress_updates : "author_id"
+  bookings ||--o{ progress_updates : "booking_id"
+  bookings ||--o{ additional_work_proposals : "booking_id"
+  users |o--o{ additional_work_proposals : "decided_by"
+  users ||--o{ additional_work_proposals : "proposed_by"
+  additional_work_proposals ||--o{ additional_work_items : "proposal_id"
+  bookings ||--o{ booking_disputes : "booking_id"
+  users ||--o{ booking_disputes : "raised_by"
+  users |o--o{ booking_disputes : "resolved_by"
+  users |o--o{ garage_reviews : "author_id"
+  bookings |o--o| garage_reviews : "booking_id"
+  garages ||--o{ garage_reviews : "garage_id"
+  users |o--o{ garage_reviews : "hidden_by_id"

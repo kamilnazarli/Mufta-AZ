@@ -1,0 +1,214 @@
+erDiagram
+  account_tokens {
+    uuid id PK
+    uuid user_id FK
+  }
+  additional_work_items {
+    uuid id PK
+    uuid proposal_id FK
+  }
+  additional_work_proposals {
+    uuid id PK
+    uuid booking_id FK
+    uuid proposed_by FK
+    uuid decided_by FK
+  }
+  attachments {
+    uuid id PK
+    uuid uploaded_by FK
+  }
+  audit_log {
+    uuid id PK
+    uuid actor_id FK
+  }
+  booking_disputes {
+    uuid id PK
+    uuid booking_id FK
+    uuid raised_by FK
+    uuid resolved_by FK
+  }
+  booking_status_events {
+    uuid id PK
+    uuid booking_id FK
+    uuid actor_id FK
+  }
+  bookings {
+    uuid id PK
+    uuid repair_request_id FK,UK
+    uuid quotation_id FK,UK
+    uuid customer_id FK
+    uuid garage_id FK
+  }
+  community_comments {
+    uuid id PK
+    uuid post_id FK
+    uuid author_id FK
+    uuid hidden_by_id FK
+  }
+  community_likes {
+    uuid post_id PK,FK
+    uuid user_id PK,FK
+  }
+  community_posts {
+    uuid id PK
+    uuid author_id FK
+    uuid category_id FK
+    uuid hidden_by_id FK
+  }
+  community_reports {
+    uuid id PK
+    uuid post_id FK
+    uuid comment_id FK
+    uuid reporter_id FK
+    uuid resolved_by_id FK
+  }
+  conversations {
+    uuid id PK
+    uuid user_id FK
+    uuid garage_id FK
+    uuid other_user_id FK
+  }
+  garage_memberships {
+    uuid id PK
+    uuid user_id FK
+    uuid garage_id FK
+  }
+  garage_photos {
+    uuid id PK
+    uuid garage_id FK
+  }
+  garage_questions {
+    uuid id PK
+    uuid garage_id FK
+    uuid author_id FK
+    uuid answered_by FK
+  }
+  garage_reviews {
+    uuid id PK
+    uuid garage_id FK
+    uuid author_id FK
+    uuid booking_id FK,UK
+    uuid hidden_by_id FK
+  }
+  garage_services {
+    uuid garage_id PK,FK
+    uuid service_category_id PK,FK
+  }
+  garage_working_hours {
+    uuid garage_id PK,FK
+    smallint weekday PK
+  }
+  garages {
+    uuid id PK
+  }
+  kb_articles {
+    uuid id PK
+  }
+  messages {
+    uuid id PK
+    uuid conversation_id FK
+    uuid sender_id FK
+  }
+  notifications {
+    uuid id PK
+    uuid user_id FK
+  }
+  progress_updates {
+    uuid id PK
+    uuid booking_id FK
+    uuid author_id FK
+  }
+  quotation_items {
+    uuid id PK
+    uuid quotation_id FK
+  }
+  quotations {
+    uuid id PK
+    uuid repair_request_id FK
+    uuid garage_id FK
+    uuid submitted_by FK
+  }
+  repair_requests {
+    uuid id PK
+    uuid customer_id FK
+    uuid vehicle_id FK
+    uuid service_category_id FK
+  }
+  saved_garages {
+    uuid user_id PK,FK
+    uuid garage_id PK,FK
+  }
+  service_categories {
+    uuid id PK
+  }
+  sessions {
+    uuid id PK
+    uuid user_id FK
+  }
+  users {
+    uuid id PK
+  }
+  vehicles {
+    uuid id PK
+    uuid owner_id FK
+  }
+  users ||--o{ account_tokens : "user_id"
+  additional_work_proposals ||--o{ additional_work_items : "proposal_id"
+  bookings ||--o{ additional_work_proposals : "booking_id"
+  users |o--o{ additional_work_proposals : "decided_by"
+  users ||--o{ additional_work_proposals : "proposed_by"
+  users ||--o{ attachments : "uploaded_by"
+  users |o--o{ audit_log : "actor_id"
+  bookings ||--o{ booking_disputes : "booking_id"
+  users ||--o{ booking_disputes : "raised_by"
+  users |o--o{ booking_disputes : "resolved_by"
+  users |o--o{ booking_status_events : "actor_id"
+  bookings ||--o{ booking_status_events : "booking_id"
+  users ||--o{ bookings : "customer_id"
+  garages ||--o{ bookings : "garage_id"
+  quotations ||--o| bookings : "quotation_id"
+  repair_requests ||--o| bookings : "repair_request_id"
+  users ||--o{ community_comments : "author_id"
+  users |o--o{ community_comments : "hidden_by_id"
+  community_posts ||--o{ community_comments : "post_id"
+  community_posts ||--o{ community_likes : "post_id"
+  users ||--o{ community_likes : "user_id"
+  users ||--o{ community_posts : "author_id"
+  service_categories ||--o{ community_posts : "category_id"
+  users |o--o{ community_posts : "hidden_by_id"
+  community_comments |o--o{ community_reports : "comment_id"
+  community_posts |o--o{ community_reports : "post_id"
+  users ||--o{ community_reports : "reporter_id"
+  users |o--o{ community_reports : "resolved_by_id"
+  garages |o--o{ conversations : "garage_id"
+  users |o--o{ conversations : "other_user_id"
+  users ||--o{ conversations : "user_id"
+  garages ||--o{ garage_memberships : "garage_id"
+  users ||--o{ garage_memberships : "user_id"
+  garages ||--o{ garage_photos : "garage_id"
+  users |o--o{ garage_questions : "answered_by"
+  users ||--o{ garage_questions : "author_id"
+  garages ||--o{ garage_questions : "garage_id"
+  users |o--o{ garage_reviews : "author_id"
+  bookings |o--o| garage_reviews : "booking_id"
+  garages ||--o{ garage_reviews : "garage_id"
+  users |o--o{ garage_reviews : "hidden_by_id"
+  garages ||--o{ garage_services : "garage_id"
+  service_categories ||--o{ garage_services : "service_category_id"
+  garages ||--o{ garage_working_hours : "garage_id"
+  conversations ||--o{ messages : "conversation_id"
+  users ||--o{ messages : "sender_id"
+  users ||--o{ notifications : "user_id"
+  users ||--o{ progress_updates : "author_id"
+  bookings ||--o{ progress_updates : "booking_id"
+  quotations ||--o{ quotation_items : "quotation_id"
+  garages ||--o{ quotations : "garage_id"
+  repair_requests ||--o{ quotations : "repair_request_id"
+  users ||--o{ quotations : "submitted_by"
+  users ||--o{ repair_requests : "customer_id"
+  service_categories ||--o{ repair_requests : "service_category_id"
+  vehicles ||--o{ repair_requests : "vehicle_id"
+  garages ||--o{ saved_garages : "garage_id"
+  users ||--o{ saved_garages : "user_id"
+  users ||--o{ sessions : "user_id"
+  users ||--o{ vehicles : "owner_id"

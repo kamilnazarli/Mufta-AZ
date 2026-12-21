@@ -190,7 +190,7 @@ function Profile({ garage }: { garage: GarageProfile }) {
             )}
             <p id="request-service-note" className="mt-2 text-sm text-slate-600">
               {garage.is_accepting_requests
-                ? t("Describe the problem, choose this and other nearby garages, and compare their offers.")
+                ? t("Describe the problem: this garage and every other garage that offers the service in your area can send an offer, and you compare them.")
                 : t("This garage is not taking new requests at the moment.")}
             </p>
           </div>

@@ -80,7 +80,7 @@ const FEED_FILTERS: { value: RequestStatus | ""; label: string }[] = [
   { value: "CANCELLED", label: N_("Cancelled") },
 ];
 
-/** /garage/:garageId: requests sent to this garage and its bookings. */
+/** /garage/:garageId: open requests on this garage's live board, its offers and its bookings. */
 export function GarageDashboardPage() {
   const { t } = useTranslation();
   const { garageId = "" } = useParams();
@@ -90,7 +90,7 @@ export function GarageDashboardPage() {
   return (
     <Page
       title={t("Garage workspace")}
-      intro={t("Requests customers sent to your garage, your offers and your bookings.")}
+      intro={t("Open requests that match your services and area, your offers and your bookings.")}
       actions={
         <Button asChild variant="outline">
           <Link to={`/garage/${garageId}/profile`}>{t("Garage profile")}</Link>

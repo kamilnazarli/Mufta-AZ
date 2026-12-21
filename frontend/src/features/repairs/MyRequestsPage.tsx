@@ -28,7 +28,7 @@ function CustomerRequests() {
   return (
     <Page
       title={t("My Requests")}
-      intro={t("Describe a repair once and receive itemized offers from garages you choose.")}
+      intro={t("Describe a repair once and receive itemized offers from every matching garage nearby.")}
       actions={
         <div className="flex gap-2">
           <Button asChild variant="outline" size="lg" className="h-10 px-4">

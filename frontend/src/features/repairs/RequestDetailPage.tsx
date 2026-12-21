@@ -298,7 +298,7 @@ function Offers({ request }: { request: RepairRequest }) {
       <Loaded resource={quotes}>
         {(list) =>
           list.length === 0 ? (
-            <Empty>{t("No offers yet. Garages you chose can send one while the request is open.")}</Empty>
+            <Empty>{t("No offers yet. Garages that offer this service in your area can send one while the request is open.")}</Empty>
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
               {list.map((quote) => (
