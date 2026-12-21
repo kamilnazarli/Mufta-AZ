@@ -21,10 +21,8 @@ behind.
 
 | | |
 |---|---|
-| **Home page**<br>![Home page](docs/screenshots/01-home.png) | **Garage search** with service filters, ratings and starting prices<br>![Garage search](docs/screenshots/02-garage-search.png) |
-| **Map view** (Leaflet + OpenStreetMap, limited to Azerbaijan)<br>![Garage map](docs/screenshots/03-garage-map.png) | **Garage profile**: photos (one 3:2 standard), services, reviews, location. Contact details stay hidden; customers write through in-app messages<br>![Garage profile](docs/screenshots/04-garage-profile.png) |
-| **New repair request**: car, problem, photos, location on the map<br>![New repair request](docs/screenshots/06-new-request.png) | **Comparing offers**: itemized lines; the server calculates every total<br>![Comparing offers](docs/screenshots/07-compare-offers.png) |
-| **Repair progress**: status history, progress photos, approved extra work, review<br>![Repair progress](docs/screenshots/08-repair-progress.png) | **Garage workspace** (Azerbaijani interface): open requests that match the garage<br>![Garage workspace](docs/screenshots/09-garage-workspace.png) |
+| **Home page**<br>![Home page](docs/screenshots/01-home.png) | **Garage profile**: photos (one 3:2 standard), services, reviews, location. Contact details stay hidden; customers write through in-app messages<br>![Garage profile](docs/screenshots/04-garage-profile.png) |
+| **Comparing offers**: itemized lines; the server calculates every total<br>![Comparing offers](docs/screenshots/07-compare-offers.png) | **Repair progress**: status history, progress photos, approved extra work, review<br>![Repair progress](docs/screenshots/08-repair-progress.png) |
 | **Community**: car questions and advice from drivers and garages<br>![Community](docs/screenshots/05-community.png) | |
 
 ## What it does
@@ -100,10 +98,6 @@ day for the site. 152 sample questions measure the answers
 
 32 tables in PostgreSQL, all created by Alembic migrations. The diagrams are
 generated from the SQLAlchemy models (sources in [`docs/diagrams/`](docs/diagrams/)).
-
-**Core marketplace tables** (every column):
-
-![Core marketplace ER diagram](docs/diagrams/er-core-marketplace.png)
 
 **All tables** (keys and links only): [`docs/diagrams/er-overview.png`](docs/diagrams/er-overview.png)
 
