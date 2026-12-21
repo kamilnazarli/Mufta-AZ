@@ -12,7 +12,8 @@ export type NotificationKind =
   | "EXTRA_WORK_DECIDED"
   | "REVIEW_RECEIVED"
   | "MESSAGE_RECEIVED"
-  | "POST_COMMENTED";
+  | "POST_COMMENTED"
+  | "CONTACT_BLOCKED";
 
 /** Ids and labels the server sends so the client can word and link a notification. */
 export type NotificationPayload = Partial<{
@@ -27,6 +28,10 @@ export type NotificationPayload = Partial<{
   status: string;
   approved: boolean;
   rating: number;
+  /** CONTACT_BLOCKED (admins only): where it was written and which kinds were found. */
+  place: string;
+  kinds: string[];
+  user_id: string;
 }>;
 
 export type AppNotification = {

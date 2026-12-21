@@ -75,6 +75,7 @@ def test_accepting_creates_a_confirmed_booking(market: Market) -> None:
     assert datetime.fromisoformat(booking["scheduled_for"]) == datetime.fromisoformat(slot)
     assert booking["agreed_price"]["total"]["amount"] == "135.50"
     assert booking["garage"]["id"] == str(market.garage_a)
+    assert not {"phone", "email"} & booking["garage"].keys()  # contact goes through messages
     assert [e["to_status"] for e in booking["events"]] == ["CONFIRMED"]
 
     request = market.customer.get(f"/repair-requests/{request_id}").json()
@@ -493,6 +494,8 @@ def test_review_input_is_validated(market: Market) -> None:
     ):
         response = _review(market, booking["id"], body)
         assert response.status_code == 422, body
+    with_phone = _review(market, booking["id"], {"rating": 5, "comment": "Call 055 123 45 67"})
+    assert error(with_phone) == "contact_info_not_allowed"
     assert market.customer.get(f"/bookings/{booking['id']}").json()["review"] is None
 
 

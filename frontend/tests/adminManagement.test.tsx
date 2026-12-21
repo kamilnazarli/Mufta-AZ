@@ -36,6 +36,7 @@ const GARAGE: AdminGarage = {
   description: null,
   phone: "+994501112233",
   email: null,
+  website: null,
   address_line: "Nizami küç. 5",
   city: "Bakı",
   district: "Səbail",
@@ -105,7 +106,7 @@ describe("admin garages", () => {
 
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: " Yeni Usta " } });
     fireEvent.change(screen.getByLabelText("Address"), { target: { value: "Nizami küç. 5" } });
-    fireEvent.change(screen.getByLabelText("Public phone (optional)"), { target: { value: "+994501112233" } });
+    fireEvent.change(screen.getByLabelText("Business phone (optional)"), { target: { value: "+994501112233" } });
     fireEvent.click(screen.getByRole("button", { name: "Click map in Baku" }));
     fireEvent.change(screen.getByLabelText("Owner's full name"), { target: { value: "Elçin Məmmədov" } });
     fireEvent.change(screen.getByLabelText("Owner's login email"), { target: { value: "owner@yeni.example" } });

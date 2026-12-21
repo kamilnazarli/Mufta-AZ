@@ -82,7 +82,7 @@ class Garage(UUIDPrimaryKey, Timestamps, Base):
     slug: Mapped[str] = mapped_column(String(SLUG_MAX_LENGTH), nullable=False, unique=True)
     name: Mapped[str] = mapped_column(String(NAME_MAX_LENGTH), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Public business contact details (shown on the profile).
+    # Business contacts: only admins and the garage see them (owner decision, 2026-12-21).
     phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     email: Mapped[str | None] = mapped_column(String(254), nullable=True)
     website: Mapped[str | None] = mapped_column(String(255), nullable=True)

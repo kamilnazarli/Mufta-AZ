@@ -114,6 +114,18 @@ def test_post_input_is_validated(market: Market, overrides: dict[str, Any]) -> N
     assert _post(market, **overrides).status_code == 422
 
 
+def test_posts_and_comments_with_contact_details_are_refused(market: Market) -> None:
+    for overrides in ({"body": "Write me on WhatsApp 050 123 45 67"}, {"title": "See usta.az"}):
+        response = _post(market, **overrides)
+        assert (response.status_code, error(response)) == (422, "contact_info_not_allowed")
+    post_id = _post(market).json()["id"]
+    comment = market.staff_a.post(
+        f"/community/posts/{post_id}/comments", {"body": "Mail us: info@usta.az"}
+    )
+    assert (comment.status_code, error(comment)) == (422, "contact_info_not_allowed")
+    assert market.customer.get(f"/community/posts/{post_id}").json()["comment_count"] == 0
+
+
 def test_unknown_topic_is_refused(market: Market) -> None:
     response = _post(market, category_id=str(uuid.uuid4()))
     assert response.status_code == 422

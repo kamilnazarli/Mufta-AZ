@@ -243,7 +243,7 @@ def test_card_contents(api_client: TestClient, world: World) -> None:
     assert nasimi["is_demo"] is False
     assert nasimi["distance_km"] is None
     assert nasimi["latitude"] == pytest.approx(40.3791)
-    assert "email" not in nasimi
+    assert not {"phone", "email", "website"} & nasimi.keys()
 
     assert cards["gence-servis"]["starting_price"] is None  # price on request
     assert cards["gence-servis"]["is_open_now"] is None  # hours not listed
@@ -361,7 +361,8 @@ def test_profile(api_client: TestClient, world: World) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["description"] == "Nəsimi Avto description"
-    assert body["email"] == "nasimi-avto@example.az"
+    # Contacts stay hidden; customers reach the garage through in-app messages.
+    assert not {"phone", "email", "website"} & body.keys()
     assert body["is_accepting_requests"] is True
     assert [p["alt"] for p in body["photos"]] == ["Front", "Workshop"]
     assert [
@@ -409,6 +410,21 @@ def test_asking_a_question(api_client: TestClient, world: World) -> None:
     listed = api_client.get(path).json()
     assert [q["id"] for q in listed["items"]] == [question["id"]]
     assert "kamal@example.az" not in str(listed)
+
+
+def test_questions_and_answers_with_contact_details_are_refused(
+    api_client: TestClient, world: World
+) -> None:
+    question_id = _ask(api_client, "nasimi-avto")
+    response = api_client.post(
+        f"{API}/garages/nasimi-avto/questions",
+        json={"question": "What is your number? Mine is 050 123 45 67"},
+        headers=_csrf(api_client),
+    )
+    assert (response.status_code, _error(response)) == (422, "contact_info_not_allowed")
+    _login(api_client, world.staff_email)
+    response = _answer(api_client, "nasimi-avto", question_id, "Write to info@nasimi.az")
+    assert (response.status_code, _error(response)) == (422, "contact_info_not_allowed")
 
 
 @pytest.mark.parametrize("text", ["", "Hi?", "x" * 1001])

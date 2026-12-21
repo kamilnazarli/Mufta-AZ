@@ -39,6 +39,7 @@ from app.modules.garages.models import (
 from app.modules.garages.repository import GarageRow, ListQuery
 from app.modules.media import service as media
 from app.modules.media.domain import OwnerType
+from app.modules.notifications.contact_guard import ContactPlace, refuse_contacts
 
 # --- Views (no ORM objects leave this module) ---------------------------------
 
@@ -79,7 +80,6 @@ class GarageCardView:
     district: str | None
     latitude: float
     longitude: float
-    phone: str | None
     is_demo: bool
     is_verified: bool
     cover_photo: PhotoView | None
@@ -106,8 +106,6 @@ class HoursView:
 @dataclass(frozen=True)
 class GarageProfileView(GarageCardView):
     description: str | None
-    email: str | None
-    website: str | None
     is_accepting_requests: bool
     photos: list[PhotoView] = field(default_factory=list)
     service_prices: list[ServicePriceView] = field(default_factory=list)
@@ -229,8 +227,6 @@ def get_profile(
     return GarageProfileView(
         **{name: getattr(card, name) for name in GarageCardView.__dataclass_fields__},
         description=garage.description,
-        email=garage.email,
-        website=garage.website,
         is_accepting_requests=garage.is_accepting_requests,
         photos=photos,
         service_prices=[ServicePriceView(_category(c), price) for _, c, price in services],
@@ -357,6 +353,7 @@ def ask_question(
     db: Session, *, slug: str, include_demo: bool, author_id: uuid.UUID, text: str
 ) -> QuestionView:
     garage = _visible_by_slug(db, slug, include_demo)
+    refuse_contacts(db, actor_id=author_id, place=ContactPlace.QUESTION, texts=[text])
     question = GarageQuestion(garage_id=garage.id, author_id=author_id, question=text)
     db.add(question)
     db.commit()
@@ -377,6 +374,7 @@ def answer_question(
     garage = repository.get_by_slug(db, slug)
     if garage is None or repository.membership_role(db, user_id, garage.id) is None:
         raise _question_not_found()
+    refuse_contacts(db, actor_id=user_id, place=ContactPlace.ANSWER, texts=[text])
     question = repository.get_question(db, garage.id, question_id, for_update=True)
     if question is None:
         raise _question_not_found()
@@ -429,7 +427,8 @@ def my_memberships(db: Session, *, user_id: uuid.UUID) -> list[MembershipView]:
 class GarageSummaryView:
     """What other modules show about a garage next to a request, quote or booking.
 
-    Only public business details: name, address and business contacts.
+    Only public business details: name and address. Contacts stay hidden: customers and
+    garages talk only through in-app messages (owner decision, 2026-12-21).
     """
 
     id: uuid.UUID
@@ -438,8 +437,6 @@ class GarageSummaryView:
     city: str
     district: str | None
     address_line: str
-    phone: str | None
-    email: str | None
     latitude: float
     longitude: float
     rating: RatingView
@@ -529,8 +526,6 @@ def _summary(garage: Garage, average: float | None, count: int) -> GarageSummary
         city=garage.city,
         district=garage.district,
         address_line=garage.address_line,
-        phone=garage.phone,
-        email=garage.email,
         latitude=float(garage.latitude),
         longitude=float(garage.longitude),
         rating=RatingView(round(average, 2) if average is not None else None, count),
@@ -606,7 +601,6 @@ def _card(
         district=garage.district,
         latitude=float(garage.latitude),
         longitude=float(garage.longitude),
-        phone=garage.phone,
         is_demo=garage.is_demo,
         # Demo garages are never presented as verified businesses.
         is_verified=(

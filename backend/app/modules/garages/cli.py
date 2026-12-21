@@ -165,7 +165,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     create.add_argument("--district")
     create.add_argument("--lat", required=True)
     create.add_argument("--lon", required=True)
-    create.add_argument("--phone", help="Public business phone, E.164 (+994...)")
+    create.add_argument("--phone", help="Business phone, E.164 (+994...); hidden")
     create.add_argument("--owner-email", required=True)
     create.add_argument("--owner-name", required=True)
     create.add_argument(

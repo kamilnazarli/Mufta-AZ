@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -444,6 +444,13 @@ def create_garage_staff(
         email_verified=True,
     )
     return user.id
+
+
+def active_admin_ids(db: Session) -> list[uuid.UUID]:
+    """Every active admin account, for notifications only admins receive."""
+    return list(
+        db.scalars(select(User.id).where(User.role == Role.ADMIN.value, User.is_active.is_(True)))
+    )
 
 
 def public_names(db: Session, user_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:

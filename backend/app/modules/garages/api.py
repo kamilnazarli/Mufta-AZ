@@ -86,7 +86,8 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
     404: {"description": "No such listed garage or question (`not_found`)"},
     422: {
         "description": "Invalid input, `location_required`, `location_outside_azerbaijan`, "
-        "`location_incomplete` or `unknown_category`"
+        "`location_incomplete`, `unknown_category` or `contact_info_not_allowed` "
+        "(a question or answer with contact details)"
     },
     429: {"description": "Too many questions (`rate_limited`); see Retry-After"},
 }
@@ -681,10 +682,13 @@ def own_profile(garage_id: uuid.UUID, db: DbDep, user: GarageStaffDep) -> worksp
 @workspace_router.patch(
     "/profile",
     response_model=OwnProfileResponse,
-    summary="Change the description, public contacts or the 'accepting new requests' switch",
+    summary="Change the description, contacts or the 'accepting new requests' switch",
     description="Owner only. Only the fields sent change; null clears a contact. "
     "Name, address and location are changed by an admin.",
-    responses={**_WORKSPACE_ERRORS, 422: {"description": "Invalid field"}},
+    responses={
+        **_WORKSPACE_ERRORS,
+        422: {"description": "Invalid field, or `contact_info_not_allowed` (description)"},
+    },
 )
 def update_own_profile(
     garage_id: uuid.UUID, body: UpdateOwnProfileRequest, db: DbDep, user: GarageStaffDep

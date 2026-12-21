@@ -105,7 +105,7 @@ def test_owner_edits_description_and_contacts(market: Market) -> None:
     assert body["email"] == "garage-a@example.az"  # not sent: unchanged
     public = _public(market)
     assert public["description"] == "Brakes and engines since 2005."
-    assert public["website"] == "https://garage-a.az"
+    assert "website" not in public  # only admins and the garage see contacts
 
     # null clears a field.
     cleared = market.staff_a.patch(_path(market), {"website": None, "email": None}).json()
@@ -140,6 +140,7 @@ def test_profile_input_is_validated(market: Market) -> None:
         {"website": "garage-a.az"},
         {"description": ""},
         {"description": "x" * 2001},
+        {"description": "Call us on WhatsApp: 050 123 45 67"},  # contacts stay hidden
         {"name": "New name"},  # admin-only
         {"latitude": 40.4, "longitude": 49.8},  # admin-only
         {"address_line": "Elsewhere"},

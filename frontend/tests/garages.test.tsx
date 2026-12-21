@@ -50,7 +50,6 @@ function garage(overrides: Partial<GarageCard> = {}): GarageCard {
     district: "Nəsimi r.",
     latitude: 40.385,
     longitude: 49.827,
-    phone: "+994000000101",
     is_demo: true,
     is_verified: false,
     cover_photo: { url: "/demo/garages/workshop.jpg", alt: "Workshop entrance" },
@@ -72,7 +71,6 @@ const SECOND = garage({
   rating: { average: null, count: 0 },
   starting_price: null,
   is_open_now: null,
-  phone: null,
   services: [CATEGORIES[1]!],
 });
 
@@ -133,10 +131,7 @@ describe("Garage list", () => {
     expect(card.getByText("Open now")).toBeInTheDocument();
     expect(card.getByText("20 AZN")).toBeInTheDocument();
     expect(card.getByRole("img", { name: "Workshop entrance" })).toBeInTheDocument();
-    expect(card.getByRole("link", { name: "Call Nəsimi Motor Klinika" })).toHaveAttribute(
-      "href",
-      "tel:+994000000101",
-    );
+    expect(card.queryByRole("link", { name: /call/i })).not.toBeInTheDocument(); // contacts stay hidden
     expect(card.getByRole("link", { name: "View Nəsimi Motor Klinika" })).toHaveAttribute(
       "href",
       "/garages/nesimi-motor-klinika",

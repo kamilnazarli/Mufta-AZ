@@ -206,7 +206,7 @@ function AboutCard({ profile, onSaved }: CardProps) {
           />
           <div className="grid gap-4 sm:grid-cols-3">
             <FormField
-              label={t("Public phone")}
+              label={t("Business phone")}
               type="tel"
               autoComplete="off"
               value={phone}
@@ -215,7 +215,7 @@ function AboutCard({ profile, onSaved }: CardProps) {
               error={phoneError}
             />
             <FormField
-              label={t("Public email")}
+              label={t("Business email")}
               type="email"
               autoComplete="off"
               value={email}
@@ -230,6 +230,9 @@ function AboutCard({ profile, onSaved }: CardProps) {
               error={websiteError}
             />
           </div>
+          <p className="text-sm text-slate-600">
+            {t("Only Mufta.az sees your phone, email and website. Customers write to you through Mufta.az messages.")}
+          </p>
         </fieldset>
         <dl className="grid gap-1 rounded-xl bg-slate-50 p-4 text-sm">
           <dt className="font-medium">

@@ -321,6 +321,7 @@ class AdminGarageView:
     description: str | None
     phone: str | None
     email: str | None
+    website: str | None
     address_line: str
     city: str
     district: str | None
@@ -406,6 +407,7 @@ def _admin_views(db: Session, garages: list[Garage]) -> list[AdminGarageView]:
             description=g.description,
             phone=g.phone,
             email=g.email,
+            website=g.website,
             address_line=g.address_line,
             city=g.city,
             district=g.district,

@@ -33,9 +33,8 @@ export function BookingSummary({ booking, audience }: { booking: Booking; audien
           {request.address_details ? `, ${request.address_details}` : ""}
         </Detail>
         {audience === "customer" && booking.garage ? (
-          <Detail term={t("Garage contact")}>
+          <Detail term={t("Garage address")}>
             {booking.garage.address_line}, {booking.garage.city}
-            {booking.garage.phone ? ` · ${booking.garage.phone}` : ""}
           </Detail>
         ) : null}
         <div className="sm:col-span-2">

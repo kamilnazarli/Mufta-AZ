@@ -63,8 +63,6 @@ export type GarageBrief = {
   city: string;
   district: string | null;
   address_line: string;
-  phone: string | null;
-  email: string | null;
   latitude: number;
   longitude: number;
   rating: Rating;

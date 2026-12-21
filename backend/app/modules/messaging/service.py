@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.contact_filter import find_contacts
 from app.core.errors import AppError
 from app.modules.accounts import service as accounts
 from app.modules.audit import service as audit
@@ -17,10 +18,10 @@ from app.modules.audit.domain import AuditAction, AuditEntity
 from app.modules.community import service as community
 from app.modules.garages import service as garages
 from app.modules.garages.domain import VerificationStatus
-from app.modules.messaging.contact_filter import find_contacts
 from app.modules.messaging.domain import PREVIEW_LENGTH, THREAD_PAGE_SIZE, CounterpartKind, Side
 from app.modules.messaging.models import Conversation, Message
 from app.modules.notifications import service as notifications
+from app.modules.notifications.contact_guard import ContactPlace, refuse_contacts
 from app.modules.notifications.domain import NotificationKind
 
 
@@ -240,28 +241,20 @@ def _refuse_contact_details(
     db: Session, *, user_id: uuid.UUID, conversation: Conversation, body: str
 ) -> None:
     """Contact goes through Mufta chats only (owner decision, 2026-12-19): a message with a
-    phone, email, link, messenger handle or street address is refused and the attempt is
-    audited. The audit keeps only the kinds found, never the details themselves."""
+    phone, email, link, messenger handle or name, or street address is refused, the attempt
+    is audited and the admins are notified (2026-12-21). Only the kinds found are kept,
+    never the details themselves."""
     found = find_contacts(body)
-    if not found:
-        return
-    kinds = sorted({m.kind.value for m in found})
-    audit.record(
-        db,
-        actor_id=user_id,
-        action=AuditAction.MESSAGE_CONTACT_BLOCKED,
-        entity_type=AuditEntity.CONVERSATION,
-        entity_id=conversation.id,
-        details={"kinds": kinds},
-    )
-    db.commit()
-    raise AppError(
-        422,
-        "contact_info_not_allowed",
-        "Phone numbers, emails, links, social media handles and addresses "
-        "can't be shared in Mufta chats.",
-        details=[{"kind": m.kind.value, "text": m.text} for m in found],
-    )
+    if found:
+        audit.record(
+            db,
+            actor_id=user_id,
+            action=AuditAction.MESSAGE_CONTACT_BLOCKED,
+            entity_type=AuditEntity.CONVERSATION,
+            entity_id=conversation.id,
+            details={"kinds": sorted({m.kind.value for m in found})},
+        )
+    refuse_contacts(db, actor_id=user_id, place=ContactPlace.CHAT, texts=[body])
 
 
 def set_blocked(

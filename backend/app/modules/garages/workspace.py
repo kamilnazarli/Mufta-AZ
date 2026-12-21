@@ -30,6 +30,7 @@ from app.modules.media import service as media
 from app.modules.media.domain import OwnerType, ProcessedPhoto
 from app.modules.media.service import PhotoView
 from app.modules.media.storage import Storage, StorageError
+from app.modules.notifications.contact_guard import ContactPlace, refuse_contacts
 
 SERVICE_RADIUS_MAX_KM = Decimal(500)
 
@@ -86,6 +87,13 @@ def update_profile(
 ) -> OwnProfileView:
     """Change the description, public contacts and/or the 'accepting new requests' switch."""
     garage = _owned_garage(db, user_id, garage_id)
+    # The description is public; the contacts are not (owner decisions, 2026-12-21).
+    refuse_contacts(
+        db,
+        actor_id=user_id,
+        place=ContactPlace.GARAGE_DESCRIPTION,
+        texts=[changes.get("description")],
+    )
     changed: dict[str, object] = {}
     for name, value in changes.items():
         if name not in PROFILE_FIELDS:  # pragma: no cover - the schema only sends these

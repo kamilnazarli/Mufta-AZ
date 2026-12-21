@@ -78,7 +78,7 @@ describe("garage profile (workspace)", () => {
     renderApp(`${BASE}/profile`);
     expect(await screen.findByRole("heading", { name: "Garage profile" })).toBeInTheDocument();
     expect(screen.getByLabelText("About the garage")).toHaveValue("Brakes since 2005.");
-    expect(screen.getByLabelText("Public phone")).toHaveValue("+994501234567");
+    expect(screen.getByLabelText("Business phone")).toHaveValue("+994501234567");
     expect(screen.getByText(/To change the garage's name, address or map location/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Name/)).not.toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Monday" })).toBeChecked();
@@ -110,7 +110,7 @@ describe("garage profile (workspace)", () => {
   it("checks contacts before sending", async () => {
     const fetchMock = api();
     renderApp(`${BASE}/profile`);
-    fireEvent.change(await screen.findByLabelText("Public phone"), { target: { value: "050 123 45 67" } });
+    fireEvent.change(await screen.findByLabelText("Business phone"), { target: { value: "050 123 45 67" } });
     fireEvent.change(screen.getByLabelText("Website"), { target: { value: "avto.az" } });
     expect(screen.getByText("Use the international format, e.g. +994501234567.")).toBeInTheDocument();
     expect(screen.getByText(/Start with https:\/\//)).toBeInTheDocument();

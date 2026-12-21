@@ -1,7 +1,10 @@
-"""Find contact details in a chat message (owner decision, 2026-12-19).
+"""Find contact details in chats (owner decision, 2026-12-19) and in public texts:
+community posts and comments, garage questions and answers, reviews and garage
+descriptions, repair requests, quotes and booking notes (owner decisions, 2026-12-21).
 
-Mufta chats must not carry phone numbers, emails, links, messenger handles or
-street addresses: contact goes through the site. A message that contains any
+Mufta texts must not carry phone numbers, emails, links, messenger handles or
+street addresses, or even name a messenger app ("write me on WhatsApp"): contact
+goes through the site. A message that contains any
 of them is refused, not changed. This is a deterrent for casual sharing, not
 an airtight filter: numbers written out as words, for example, still pass.
 
@@ -21,6 +24,7 @@ class ContactKind(StrEnum):
     EMAIL = "email"
     LINK = "link"
     HANDLE = "handle"
+    MESSENGER = "messenger"  # a messenger app named, with no handle (2026-12-21)
     ADDRESS = "address"
 
 
@@ -61,6 +65,14 @@ _MESSENGER_HANDLE = re.compile(
     r"\b(?:whatsapp|whats app|wp|vatsap|vatsapp|watsap|watsapp|telegram|teleqram|tg|"
     r"instagram|insta|ig|viber|imo|signal|facebook|fb|tiktok|skype)"
     r"\s*[:\-–=]\s*[a-z0-9_.]{3,}"
+)
+# A messenger app named on its own. Long names match with any ending, so Azerbaijani
+# suffixes count ("vatsapda", "telegramdan"); short ones only as whole words. Left out:
+# "signal" (turn signal), "телега" (a cart) and "tg", "ig", "fb", which are too common.
+_MESSENGER_NAME = re.compile(
+    r"\b(?:whats ?app|vatsapp?|votsapp?|watsapp?|telegram|teleqram|instagram|instaqram|"
+    r"viber|vayber|facebook|tiktok|skype|ватсап|вотсап|вацап|телеграм|инстаграм|вайбер|"
+    r"фейсбук|тикток|скайп)\w*|\b(?:wp|imo|insta|инста)\b"
 )
 
 # Street words followed by a house number: "Nizami küçəsi 25", "Azadlıq pr. 12".
@@ -128,6 +140,8 @@ def find_contacts(text: str) -> list[ContactMatch]:
         add(ContactKind.HANDLE, m)
     for m in _HANDLE.finditer(normalized):
         add(ContactKind.HANDLE, m)
+    for m in _MESSENGER_NAME.finditer(normalized):
+        add(ContactKind.MESSENGER, m)
     for m in _DIGIT_RUN.finditer(normalized):
         if _is_phone(m.group(), normalized[m.end() :]):
             add(ContactKind.PHONE, m)

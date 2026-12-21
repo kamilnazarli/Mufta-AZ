@@ -32,7 +32,6 @@ function profile(overrides: Partial<GarageProfile> = {}): GarageProfile {
     district: "Nəsimi r.",
     latitude: 40.385,
     longitude: 49.827,
-    phone: "+994000000101",
     is_demo: true,
     is_verified: false,
     cover_photo: { url: "/demo/garages/workbench.jpg", alt: "Workbench" },
@@ -42,8 +41,6 @@ function profile(overrides: Partial<GarageProfile> = {}): GarageProfile {
     starting_price: { amount: "20.00", currency: "AZN" },
     is_open_now: true,
     description: "Engine diagnostics with a printed report.",
-    email: "nesimi@mufta-demo.example",
-    website: "https://nesimi.example",
     is_accepting_requests: true,
     photos: [
       { url: "/demo/garages/workbench.jpg", alt: "Workbench" },
@@ -104,14 +101,13 @@ afterEach(() => {
 });
 
 describe("Garage profile", () => {
-  it("shows the garage's details, prices, hours and contacts", async () => {
+  it("shows the garage's details, prices and hours", async () => {
     profileApi();
     renderApp(`/garages/${SLUG}`);
 
     expect(await screen.findByRole("heading", { level: 1, name: "Nəsimi Motor Klinika" })).toBeInTheDocument();
     expect(screen.getByText(/this garage is fictional/i)).toBeInTheDocument();
     expect(screen.getByLabelText("Rated 4.6 out of 5 from 5 reviews")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Call +994 00 000 01 01" })).toHaveAttribute("href", "tel:+994000000101");
     expect(document.title).toBe("Nəsimi Motor Klinika | Mufta.az");
 
     const prices = section("Services and prices");
@@ -130,13 +126,6 @@ describe("Garage profile", () => {
     expect(location.getByRole("link", { name: /get directions/i }).getAttribute("href")).toContain(
       "openstreetmap.org/directions",
     );
-
-    const contact = section("Contact");
-    expect(contact.getByRole("link", { name: "nesimi@mufta-demo.example" })).toHaveAttribute(
-      "href",
-      "mailto:nesimi@mufta-demo.example",
-    );
-    expect(contact.getByRole("link", { name: "nesimi.example" })).toHaveAttribute("rel", "noopener noreferrer nofollow");
   });
 
   it("starts a service request from the profile", async () => {
@@ -146,12 +135,13 @@ describe("Garage profile", () => {
     expect(await screen.findByRole("link", { name: "Request service" })).toHaveAttribute("href", "/requests/new");
   });
 
-  it("never links a website that is not http(s)", async () => {
-    profileApi({ [`GET /garages/${SLUG}`]: () => json(profile({ website: "javascript:alert(1)" })) });
+  it("hides the garage's contacts and offers messages instead", async () => {
+    profileApi();
     renderApp(`/garages/${SLUG}`);
 
     const contact = within(await screen.findByRole("region", { name: "Contact" }));
-    expect(contact.queryByText(/javascript/)).not.toBeInTheDocument();
+    expect(contact.getByText(/contact details are hidden/i)).toBeInTheDocument();
+    expect(document.querySelector('a[href^="tel:"], a[href^="mailto:"]')).toBeNull();
   });
 
   it("says when hours and reviews are missing", async () => {
